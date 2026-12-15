@@ -45,6 +45,7 @@ class InitProgressPrinter:
     _DEFAULT_TOTAL_BUILDERS = 3
 
     def __init__(self, *, enabled: bool | None = None, total_builders: int | None = None) -> None:
+        self._enabled = enabled is not False
         force_terminal = None if enabled is None else bool(enabled)
         self.console = Console(
             file=sys.stdout,
@@ -57,12 +58,15 @@ class InitProgressPrinter:
         self._status: Status | None = None
 
     def _emit(self, text: str) -> None:
-        click.echo(text)
+        if self._enabled:
+            click.echo(text)
 
     def _bar(self, content: str) -> str:
         return click.style("│  ", fg="cyan", bold=True) + content
 
     def _start_spinner(self, text: str) -> None:
+        if not self._enabled:
+            return
         self._stop_spinner()
         self._status = Status(
             text,
