@@ -1,5 +1,8 @@
 """FolderFingerprint 差异计算 (compute_cache_diff / diff_out) 单元测试。"""
+import os
 from pathlib import Path
+
+import pytest
 
 from yasa_mcp.util.fingerprint_util import FolderFingerprint
 
@@ -77,3 +80,40 @@ class TestCalculateIncrementalDiffOut:
         cache_path = tmp_path / "fp2.json"
         h = FolderFingerprint.calculate_incremental(root, cache_path)
         assert isinstance(h, str) and len(h) == 32
+
+def test_incremental_detects_same_size_edit_between_sampled_blocks(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    source = root / "example.py"
+    cache = tmp_path / "fp.json"
+    padding = b"#" * 4096
+    source.write_bytes(padding + b"\nvalue = 1\n" + padding)
+    before = FolderFingerprint.calculate_incremental(root, cache)
+
+    source.write_bytes(padding + b"\nvalue = 2\n" + padding)
+    # Make the change deterministic even on filesystems with coarse timestamps.
+    stamp = source.stat().st_mtime_ns + 2_000_000_000
+    os.utime(source, ns=(stamp, stamp))
+    diff = []
+    after = FolderFingerprint.calculate_incremental(root, cache, diff_out=diff)
+
+    assert after == FolderFingerprint.calculate(root)
+    assert after != before
+    assert [(kind, path) for kind, path, *_ in diff] == [("changed", "example.py")]
+
+
+def test_incremental_rechecks_legacy_large_file_entry_once(tmp_path, monkeypatch):
+    root = tmp_path / "repo"
+    root.mkdir()
+    source = root / "example.py"
+    source.write_bytes(b"x" * 9000)
+    cache = tmp_path / "fp.json"
+    expected = FolderFingerprint.calculate(root)
+    entry = _entry("old", source.stat().st_size, FolderFingerprint._sampled_file_hash(source))
+    FolderFingerprint._save_file_cache(cache, {"example.py": entry})
+
+    assert FolderFingerprint.calculate_incremental(root, cache) == expected
+    monkeypatch.setattr(FolderFingerprint, "_file_hash", staticmethod(
+        lambda path: pytest.fail(f"unexpected rehash of {path}")
+    ))
+    assert FolderFingerprint.calculate_incremental(root, cache) == expected

@@ -14,6 +14,8 @@ class FolderFingerprint:
     计算文件夹指纹的工具类，用于检测文件夹内容是否发生变更。
     """
 
+    SAMPLE_SIZE = 4096
+
     # 默认忽略的文件/目录名
     DEFAULT_IGNORE_NAMES = {
         ".git",
@@ -96,10 +98,10 @@ class FolderFingerprint:
         增量计算文件夹的指纹哈希。
 
         原理：
-        1. 从 cache_path 加载上次保存的每文件缓存 (size, sampled_hash, content_hash)
+        1. 从 cache_path 加载上次保存的每文件缓存 (size, sampled_hash, mtime_ns, hash)
         2. 遍历目录，对每个文件：
            - 计算采样哈希（文件头尾各 4KB + 文件大小），开销极小
-           - 如果 size + sampled_hash 与缓存一致 → 直接复用缓存中的 content_hash，无需读取完整文件
+           - 大小和采样一致时，小文件可复用缓存；未完整采样的大文件还要求修改时间一致
            - 如果不一致或是新文件 → 重新计算完整 content_hash
         3. 用所有 (rel_path, content_hash) 计算整体指纹
         4. 将更新后的每文件缓存保存到 cache_path
@@ -107,8 +109,8 @@ class FolderFingerprint:
         优势：
         - 首次运行等同于全量 calculate()，结果完全一致
         - 后续运行只对少量变化文件做完整 I/O，大幅提速
-        - 不依赖 mtime，git clone/pull 后缓存依然有效
-        - 最终指纹值与全量 calculate() 完全一致（基于相同的 content_hash）
+        - 修改时间仅用于判断能否复用缓存，不参与最终指纹计算
+        - 若大文件中段等长修改且保留原修改时间，仍可能漏检；需要精确校验时使用 calculate()
 
         :param root_path: 根目录路径
         :param cache_path: 每文件哈希缓存的 JSON 文件路径
@@ -152,16 +154,18 @@ class FolderFingerprint:
                 rel_path = file_path.relative_to(root).as_posix()
 
                 try:
-                    current_size = file_path.stat().st_size
+                    stat = file_path.stat()
+                    current_size = stat.st_size
                     # 计算采样哈希（仅读取头尾各 4KB，开销极小）
                     current_sampled_hash = cls._sampled_file_hash(file_path)
 
-                    # 检查缓存是否命中：size + sampled_hash 匹配则复用
+                    # 大文件中间未采样，修改时间变化或旧缓存缺少时间戳时需重新计算。
                     cached_entry = file_cache.get(rel_path)
                     if (cached_entry is not None
                             and cached_entry.get("size") == current_size
-                            and cached_entry.get("sampled_hash") == current_sampled_hash):
-                        # 缓存命中：采样哈希未变，复用 content_hash
+                            and cached_entry.get("sampled_hash") == current_sampled_hash
+                            and (current_size <= 2 * cls.SAMPLE_SIZE
+                                 or cached_entry.get("mtime_ns") == stat.st_mtime_ns)):
                         content_hash = cached_entry["hash"]
                         reused_count += 1
                     else:
@@ -172,6 +176,7 @@ class FolderFingerprint:
                     files_data.append((rel_path, content_hash))
                     new_file_cache[rel_path] = {
                         "size": current_size,
+                        "mtime_ns": stat.st_mtime_ns,
                         "sampled_hash": current_sampled_hash,
                         "hash": content_hash,
                     }
@@ -300,7 +305,7 @@ class FolderFingerprint:
             log_util.warning(f"保存指纹缓存失败: path={cache_path}, error={e}", logger=logger)
 
     @staticmethod
-    def _sampled_file_hash(file_path: Path, sample_size: int = 4096) -> str:
+    def _sampled_file_hash(file_path: Path, sample_size: int = SAMPLE_SIZE) -> str:
         """
         采样模式：读取文件头尾各 sample_size 字节 + 文件大小计算哈希。
 
