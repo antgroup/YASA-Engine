@@ -4,7 +4,6 @@ from yasa_mcp.tools.ripgrep.ripgrep_module import FileLineResult
 from yasa_mcp.util import command_util
 from yasa_mcp.util.timer_util import timed
 from pathlib import Path
-import re
 
 import logging
 
@@ -86,7 +85,7 @@ class RipgrepTool(ToolProtocol):
 
     @timed(logger, "Ripgrep", "search_keyword_with_line")
     def search_keyword_with_line(
-        self, project_path: Path, keyword: str, fuzzy_match: bool = False,
+        self, project_path: Path, keyword: str | tuple[str, ...], fuzzy_match: bool = False,
         use_regex: bool = False, timeout: int = 30,
         exclude_globs: list[str] | None = None,
         include_globs: list[str] | None = None,
@@ -98,7 +97,7 @@ class RipgrepTool(ToolProtocol):
         """
         # -n: line number
         # --no-heading: group matches by file line (standard grep output)
-        ripgrep_args = ["-n", "--no-heading", keyword, str(project_path), "-U"]
+        ripgrep_args = ["-n", "--no-heading", "-U"]
 
         if include_globs:
             for g in include_globs:
@@ -107,12 +106,14 @@ class RipgrepTool(ToolProtocol):
             for g in exclude_globs:
                 ripgrep_args.extend(["--glob", f"!{g}"])
 
-        if use_regex:
-            pass  # ripgrep 默认就是正则模式
-        elif fuzzy_match:
-            ripgrep_args.insert(0, "-i")
-        else:
-            ripgrep_args.insert(0, "-F")
+        if not use_regex:
+            ripgrep_args.append("-i" if fuzzy_match else "-F")
+
+        # 每个关键词通过单独的 -e 传递，由 ripgrep 解析正则并处理以 "-" 开头的模式。
+        patterns = (keyword,) if isinstance(keyword, str) else keyword
+        for pattern in patterns:
+            ripgrep_args.extend(["-e", pattern])
+        ripgrep_args.extend(["--", str(project_path)])
 
         # 使用 errors='replace' 忽略解码错误，防止二进制文件或非UTF8文件导致崩溃
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout, errors='replace')
@@ -120,6 +121,8 @@ class RipgrepTool(ToolProtocol):
         if result.returncode == 1:
             # 1 表示没有匹配
             return []
+        if use_regex and result.returncode == 2 and "regex parse error" in result.stderr:
+            raise exceptions.InvalidParameterError(result.stderr.strip())
         if result.returncode != 0:
             raise exceptions.InvalidToolError(f"Ripgrep CLI configuration failed: {result.stderr}")
 
@@ -170,20 +173,14 @@ class RipgrepTool(ToolProtocol):
         use_regex: bool = False,
         timeout: int = 30,
     ) -> list[FileLineResult]:
-        """Search a selector list in one ripgrep invocation.
-
-        Literal selectors are escaped before composing the bounded alternation.  Regex
-        selectors are validated independently by the service and then combined without
-        adding any command-line options derived from user input.
-        """
+        """Pass each literal or regex selector to the same ripgrep invocation."""
 
         values = tuple(value for value in keywords if value)
         if not values:
             return []
-        pattern = "(?:" + "|".join(values if use_regex else re.escape(value) for value in values) + ")"
         return self.search_keyword_with_line(
             project_path,
-            pattern,
-            use_regex=True,
+            values,
+            use_regex=use_regex,
             timeout=timeout,
         )
