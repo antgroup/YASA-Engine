@@ -23,6 +23,7 @@ _GIT_COMMIT = "74403a8"  # @GIT_COMMIT@
 _BUILD_INFO = f"{__version__} (build {_BUILD_DATE}, commit {_GIT_COMMIT})"
 
 from yasa_mcp.config import global_config, log_config
+from yasa_mcp.core.exceptions import InvalidParameterError
 from yasa_mcp.util.path_util import ensure_path
 from yasa_mcp.bin.formatter import print_result
 
@@ -304,7 +305,10 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
 def keywords(ctx: click.Context, project: str, keyword: tuple[str, ...], use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
     """根据关键字搜索文件内容，返回所有命中任一关键字的文件。"""
     args = {"project_path": project, "keyword": parse_multi_args(keyword), "use_regex": use_regex, "detail_level": detail_level, "offset": offset, "max_results": max_results}
-    run_tool(ctx, "get_file_by_keyword", args, json_output=json_output)
+    try:
+        run_tool(ctx, "get_file_by_keyword", args, json_output=json_output)
+    except InvalidParameterError as exc:
+        raise click.BadParameter(str(exc), param_hint="KEYWORD") from exc
 
 
 # ---------------------------------------------------------------------------
