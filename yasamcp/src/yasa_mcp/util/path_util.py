@@ -47,10 +47,8 @@ def validate_path(path_to_validate: Path) -> Path:
 @functools.lru_cache(maxsize=1024)
 def get_relative_path_by_appname(target_path: str | Path, project_path: str | Path) -> Path:
     """
-    计算相对路径，以 project_path 的最后一个路径名（appname）作为基准点。
-    如果 target_path 中包含 appname，则返回从 appname 之后开始的相对路径。
-    如果 target_path 不包含 appname，或者 target_path 不在 appname 下，
-    则尝试返回相对于 project_path 的普通相对路径。
+    优先按完整的项目根目录计算相对路径，避免与同名的上级目录混淆。
+    对于其他工作区生成的路径，回退到按项目名截取；找不到项目名则保留原路径。
 
     例如:
     project_path = "/Users/admin/workspace/my-app"
@@ -66,36 +64,14 @@ def get_relative_path_by_appname(target_path: str | Path, project_path: str | Pa
     p_target = Path(target_path)
     p_project = Path(project_path)
 
-    appname = p_project.name
-    parts = p_target.parts
-
-    if appname in parts:
-        # 找到 appname 最后一次出现的索引（处理路径中可能有多个同名目录的情况，通常取最后一个最保险，或者根据需求取第一个）
-        # 这里为了稳妥，取倒数第一个匹配到的 appname，假设它是项目根目录
-        # 但考虑到子模块也可能叫 appname，这里取第一个匹配到的可能更符合“以项目名为基准”的直觉？
-        # 需求描述：以 project_path 的最后一个路径名作为 appname，然后相对这个 appname 计算相对路径
-
-        # 假设路径是 /a/b/appname/src/c.java，返回 src/c.java
-        # 使用 rindex 查找
-        try:
-            # 找到 appname 在 parts 中的位置
-            # list.index 找的是第一个匹配项。如果路径中有多个同名目录，可能需要斟酌。
-            # 通常项目名在路径中是唯一的，或者我们只关心作为项目根的那一个。
-            idx = parts.index(appname)
-
-            # 返回 appname 之后的部分
-            # parts[idx+1:]
-            return Path(*parts[idx + 1:])
-        except ValueError:
-            pass  # Should not happen if 'in' check passed
-
-    # 如果没找到 appname，或者 target_path 根本不包含 appname
-    # 尝试标准的 relative_to
-    try:
+    if p_target.is_relative_to(p_project):
         return p_target.relative_to(p_project)
-    except ValueError:
-        # 既不包含 appname，也不是 project_path 的子路径，返回原始路径字符串
-        return target_path
+
+    # 分析结果可能来自另一个工作区，沿用按项目名截取的规则。
+    if p_project.name in p_target.parts:
+        idx = p_target.parts.index(p_project.name)
+        return Path(*p_target.parts[idx + 1:])
+    return target_path
 
 
 def ensure_path(path_to_ensure: Path) -> Path:
