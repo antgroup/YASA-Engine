@@ -29,7 +29,7 @@ def extract_java_signature(java_decl: str) -> tuple[str, list[str]]:
     java_decl = java_decl.strip()
     # 用正则找到方法名和参数部分
     # 匹配：最后一个单词+左括号；参数内容为括号内（支持泛型逗号）
-    method_match = re.search(r'(\w+)\s*\((.*)\)', java_decl)
+    method_match = re.search(r'(\w+)\s*\((.*)\)', java_decl, re.DOTALL)
     if not method_match:
         # 没有括号时，只提取最后一个word
         method_name = re.findall(r'\b\w+\b', java_decl)[-1]
@@ -51,14 +51,9 @@ def extract_java_signature(java_decl: str) -> tuple[str, list[str]]:
             cur += c
         elif c == ',' and bracket == 0:
             if cur.strip():
-                # 提取类型（第一个词到空格或第一个 '<'/'['）
-                cur2 = cur.strip()
-                type_match = re.match(r'(\S+(?:<[^>]+>)?(?:$$$$)*)', cur2)
-                if type_match:
-                    param_types.append(type_match.group(1))
-                else:
-                    # 兜底只取第一个词
-                    param_types.append(cur2.split()[0])
+                # 只去掉末尾的参数名，保留泛型内部的空白、逗号和嵌套类型。
+                param = re.sub(r'^final\s+', '', cur.strip())
+                param_types.append(re.sub(r'\s+[\w$]+$', '', param))
             cur = ''
         else:
             cur += c
