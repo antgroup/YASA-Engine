@@ -1,6 +1,6 @@
 import functools
 import logging
-import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,36 +25,32 @@ class _LineRangeLocation:
 
 
 @functools.lru_cache(maxsize=2048)
-def get_file_content(file_path: Path) -> str:
-    # 检查文件是否存在, 读文件失败时返回空字符串
-    if not file_path.exists() or not file_path.is_file():
-        log_util.error(f'文件未找到: {file_path}', logger=logger)
-        return ''
+def _read_file_version(file_path: Path, version: tuple[int, int, int, int]) -> str:
+    """文件版本参与缓存键，读取失败时不缓存空结果。"""
+    return file_path.read_text(encoding="utf-8", errors="ignore")
 
+
+def get_file_content(file_path: Path) -> str:
     try:
-        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-            content = f.read()
-        return content
-    except Exception as e:
+        path = file_path.absolute()
+        info = path.stat()
+        if not stat.S_ISREG(info.st_mode):
+            return ""
+        version = (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)
+        return _read_file_version(path, version)
+    except OSError as e:
         log_util.error(f'读取文件失败: {file_path}, error: {e}', logger=logger)
         return ''
 
 
 @functools.lru_cache(maxsize=2048)
-def get_file_lines(file_path: Path) -> tuple[str, ...]:
-    """
-    返回文件按行切分的结果（带换行符），结果被 LRU 缓存。
-
-    相比每次调用 get_file_content().splitlines()，此函数避免了对同一文件的重复切分。
-    典型场景: 一个文件中有 N 个函数，get_file_content_by_location 被调用 N 次，
-    每次都需要 splitlines — 使用本函数后只需切分 1 次。
-
-    返回 tuple（不可变）以保证缓存安全。
-    """
-    content = get_file_content(file_path)
-    if not content:
-        return ()
+def _split_lines(content: str) -> tuple[str, ...]:
     return tuple(content.splitlines(keepends=True))
+
+
+def get_file_lines(file_path: Path) -> tuple[str, ...]:
+    """按当前内容复用带换行符的行列表，避免路径缓存返回旧版本。"""
+    return _split_lines(get_file_content(file_path))
 
 
 @timed(logger, "file_util", "get_file_content_by_lines")
