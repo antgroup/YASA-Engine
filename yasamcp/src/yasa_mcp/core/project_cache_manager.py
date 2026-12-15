@@ -86,7 +86,7 @@ class ProjectCacheManager:
           1. .yasa 目录不存在 → 缓存不存在（NONE / 无分析结果）
           2. project_config.json 不存在 / 解析失败 / 缺少非空 version 字段
              → 数据不完整（INCOMPLETE / 分析数据不完整）
-          3. codegraph.db / yasa.db 任一缺失 → 数据不完整，detail 说明缺哪个（INCOMPLETE）
+          3. codegraph.db / yasa.db 任一缺失、为空或不是普通文件 → 数据不完整（INCOMPLETE）
           4. 缓存 version != __binary_version__ → 已过期（OUTDATED / 分析已过期）
           5. 以上校验全部通过即认为缓存就绪（COMPLETE / 分析已完成）
         """
@@ -110,16 +110,14 @@ class ProjectCacheManager:
                 CacheState.INCOMPLETE, f"{PROJECT_CONFIG_FILENAME} 缺少 version 字段"
             )
 
-        missing_db = []
-        cg = self._codegraph_db()
-        yasa = self._yasa_db()
-        if not cg.exists():
-            missing_db.append(cg.name)
-        if not yasa.exists():
-            missing_db.append(yasa.name)
-        if missing_db:
+        invalid_db = []
+        if not self.cache_layout.codegraph_cache.is_cache_exists():
+            invalid_db.append(self._codegraph_db().name)
+        if not self.cache_layout.is_cache_exists():
+            invalid_db.append(self._yasa_db().name)
+        if invalid_db:
             return CacheValidationResult(
-                CacheState.INCOMPLETE, f"缺少数据库 {', '.join(missing_db)}"
+                CacheState.INCOMPLETE, f"数据库文件缺失或不可用: {', '.join(invalid_db)}"
             )
 
         cache_version = cfg["version"]
@@ -144,7 +142,7 @@ class ProjectCacheManager:
         不走 init_project 的指纹校验、不触发增量分析。
         runtime 已由进程入口建好（见 binary_manager / group 回调）。
         """
-        if not self._codegraph_db().exists() or not self._yasa_db().exists():
+        if not self.cache_layout.codegraph_cache.is_cache_exists() or not self.cache_layout.is_cache_exists():
             return
 
         from yasa_mcp.core.context_manager import get_context_manager
