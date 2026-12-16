@@ -186,3 +186,25 @@ async def test_search_symbol_passes_paging_to_fts_repository(
     )
 
     assert repository.call_options == [(100, 3)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("limit", [1, 2, 0])
+async def test_overlapping_terms_count_each_symbol_once(monkeypatch, tmp_path, limit):
+    # Independent FTS queries can assign different BM25 scores to the same node.
+    shared = _node("shared", "function", "loadData", "pkg::loadData", "a.py", score=-9)
+    other = _node("other", "function", "loadMore", "pkg::loadMore", "b.py", score=-1)
+
+    class OverlappingRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query, **kwargs):
+            if "loaddata" in match_query.lower():
+                return [dict(shared, score=-8)]
+            return [shared, other]
+
+    repository = OverlappingRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda ctx: repository)
+    result = await code_search_service.search_symbol(
+        _context(tmp_path), ["load", "loadData"], max_results=limit
+    )
+    expected = ["loadData", "loadMore"]
+    assert [item.name for item in result.results] == expected[:limit or None]
