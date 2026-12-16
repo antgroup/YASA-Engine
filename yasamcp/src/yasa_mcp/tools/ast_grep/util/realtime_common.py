@@ -178,38 +178,28 @@ def find_nearest_function(
 ) -> FuncInfo | None:
     """Find the function that contains or is nearest to the hit_line.
 
-    Uses bisect_right for O(log n) lookup on the sorted start_lines.
+    Bisect by start line, then scan earlier definitions for enclosing ranges.
     When prefer_outermost=True, returns the outermost enclosing function (for caller context).
     When prefer_outermost=False (default), returns the innermost enclosing function.
     """
     idx = bisect.bisect_right(start_lines, hit_line)
 
-    # Check backwards for enclosing functions
+    # A completed sibling can sit between a nested function and its parent.
     enclosing = None
-    for i in range(idx - 1, -1, -1):
-        func = funcs_sorted[i]
-        if func.location.start_line <= hit_line <= func.location.end_line:
-            if prefer_outermost:
-                # Keep looking for an even outer enclosing function
-                enclosing = func
-            else:
-                # Return the first (innermost) match immediately
-                return func
-        elif enclosing is not None:
-            break
-    if enclosing:
-        return enclosing
-
-    # Fallback: find nearest function within max_distance
     best_func = None
     best_distance = float("inf")
-
-    if idx > 0:
-        func = funcs_sorted[idx - 1]
+    for i in range(idx - 1, -1, -1):
+        func = funcs_sorted[i]
         dist = hit_line - func.location.end_line
-        if 0 < dist <= max_distance and dist < best_distance:
+        if dist <= 0:
+            if not prefer_outermost:
+                return func
+            enclosing = func
+        elif dist <= max_distance and dist < best_distance:
             best_distance = dist
             best_func = func
+    if enclosing is not None:
+        return enclosing
 
     if idx < len(funcs_sorted):
         func = funcs_sorted[idx]
