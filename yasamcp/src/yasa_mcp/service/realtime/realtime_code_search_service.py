@@ -330,11 +330,11 @@ def realtime_get_function_by_code(
     # Group hit lines by file
     limit = max_results if max_results > 0 else 0
     file_to_lines: dict[str, list[int]] = {}
-    for m in matches:
-        # Truncate to avoid excessive AST parsing
-        if limit and len(file_to_lines) >= 5 * (limit + offset):
-            break
+    # Keep hits for each file together and follow the cached search's stable order.
+    for m in sorted(matches, key=lambda hit: (str(hit.file_path), hit.line)):
         file_key = str(m.file_path)
+        if limit and file_key not in file_to_lines and len(file_to_lines) >= 5 * (limit + offset):
+            break
         file_to_lines.setdefault(file_key, []).append(m.line)
     logger.info(
         "[realtime_get_function_by_code] 阶段1(ripgrep搜索): matches=%d, duration=%.1fms",
