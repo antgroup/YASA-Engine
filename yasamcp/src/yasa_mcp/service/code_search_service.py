@@ -390,7 +390,7 @@ def get_function_by_code(
     # 阶段 1: Ripgrep 搜索
     stage1_start = time.perf_counter()
     matches = ripgrep_tool.search_keyword_with_line(
-        context.project_path.as_posix(), code_snippet
+        context.project_path.as_posix(), code_snippet, use_regex=use_regex
     )
     stage1_ms = (time.perf_counter() - stage1_start) * 1000
     log_util.info(

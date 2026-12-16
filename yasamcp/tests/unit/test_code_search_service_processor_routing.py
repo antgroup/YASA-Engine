@@ -219,3 +219,19 @@ async def test_server_import_route_forwards_context_to_code_search_service(
         max_results=3,
         max_output_tokens=64,
     )
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("use_regex", [True, False])
+async def test_cached_snippet_search_preserves_regex_mode(monkeypatch, cached_context, use_regex):
+    monkeypatch.setattr(code_search_service, "_get_codegraph_repo_or_warn", lambda ctx: object())
+    search = cached_context.get_tool.return_value.search_keyword_with_line
+    search.return_value = []
+
+    await code_search_service.get_function_by_code(
+        cached_context, code_snippet=r"load\d+", use_regex=use_regex
+    )
+
+    search.assert_called_once()
+    assert search.call_args.args[1] == r"load\d+"
+    assert search.call_args.kwargs.get("use_regex", False) is use_regex
