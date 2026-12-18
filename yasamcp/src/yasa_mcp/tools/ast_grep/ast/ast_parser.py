@@ -19,8 +19,10 @@ _PARSE_CACHE_MAXSIZE = 512
 
 
 @lru_cache(maxsize=_PARSE_CACHE_MAXSIZE)
-def _parse_file_cached(file_path: str, language: str) -> SgRoot | None:
-    """LRU-cached file parse (key is str for hashability)."""
+def _parse_file_cached(
+    file_path: str, language: str, version: tuple[int, int, int, int]
+) -> SgRoot | None:
+    """Cache each syntax tree under the source version observed by parse_file."""
     try:
         content = Path(file_path).read_text(encoding="utf-8", errors="replace")
         return SgRoot(content, language)
@@ -39,7 +41,13 @@ def parse_file(file_path: Path, language: str) -> SgRoot | None:
     Returns:
         SgRoot object, or None if parsing fails
     """
-    return _parse_file_cached(str(file_path.resolve()), language)
+    try:
+        resolved = file_path.resolve()
+        stat = resolved.stat()
+    except OSError:
+        return None
+    version = (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    return _parse_file_cached(str(resolved), language, version)
 
 
 def clear_parse_cache() -> None:
