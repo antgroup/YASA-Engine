@@ -89,7 +89,7 @@ class PythonSearch(SearchBase):
             fqn = self.build_fqn(match, file_path, project_path)
             loc = node_location(match, file_path)
             content = node_text(match)
-            methods = self._extract_class_methods(sg_root, class_name, file_path)
+            methods = self._extract_class_methods(match, file_path)
 
             results.append(ClassInfo(
                 name=class_name,
@@ -178,17 +178,16 @@ class PythonSearch(SearchBase):
                     })
         return result
 
-    def _extract_class_methods(self, sg_root, class_name: str, file_path: Path) -> list[MethodSummary]:
-        """Extract method summaries from a class."""
-        if not self.rule_engine.has_rule("class_method_pattern"):
-            return []
-
-        rule = self.rule_engine.get_rule("class_method_pattern", class_name=class_name)
-        root = sg_root.root()
-        matches = root.find_all(config=rule)
-
+    def _extract_class_methods(self, class_node, file_path: Path) -> list[MethodSummary]:
+        """Collect definitions owned by this class, including decorated methods once."""
+        rule = self.rule_engine.get_rule("function_definition")
         methods = []
-        for match in matches:
+        for match in class_node.find_all(config=rule):
+            parent = match.parent()
+            while parent and parent.kind() not in ("class_definition", "function_definition"):
+                parent = parent.parent()
+            if parent != class_node:
+                continue
             name = self._extract_func_name(match)
             sig = self.build_signature(match)
             loc = node_location(match, file_path)
