@@ -218,7 +218,7 @@ def _function_pattern(name: str, language: str) -> str | None:
 def realtime_get_function_by_file(
     project_path: Path,
     language: str,
-    file_path: str = "",
+    file_path: str | list[str] = "",
     use_regex: bool = False,
     detail_level: str = "summary",
     offset: int = 0,
@@ -240,7 +240,13 @@ def realtime_get_function_by_file(
 
     # Stage 1: Collect matching files
     stage_start = time.perf_counter()
-    files = _collect_files_by_extension(project_path, extensions, file_path, use_regex)
+    selectors = [file_path] if isinstance(file_path, str) else file_path
+    # Parse each file once even when selectors overlap. Paginate the sorted union.
+    files = dict.fromkeys(
+        path
+        for selector in selectors
+        for path in _collect_files_by_extension(project_path, extensions, selector, use_regex)
+    )
     if not files:
         return []
     logger.info(
