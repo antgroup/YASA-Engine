@@ -1,0 +1,30 @@
+README.md
+  s_20e4863cc0aa1c::t_ad35a5de023729 80-81,84-85
+  s_20e4863cc0aa1c::t_50de0b8686d8b7 78-79,82-83,86-87
+README_ZH.md
+  s_20e4863cc0aa1c::t_f43a3609051c7e 80-81,84-85,88-89
+  s_20e4863cc0aa1c::t_ad35a5de023729 82-83,86-87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.9",
+  "base_commit_sha": "255fcad47d40562588616322172486a98f65ffc8",
+  "prompts": {},
+  "sessions": {
+    "s_20e4863cc0aa1c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a288b5-acab-7f01-be1a-ecc7f22114fa",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "贾辰 <jiachunpeng.jcp@antgroup.com>"
+    }
+  },
+  "trace_turns": {
+    "t_50de0b8686d8b7": 3,
+    "t_609e7df89f02b8": 6,
+    "t_ad35a5de023729": 8,
+    "t_f088ea3eee4045": 2,
+    "t_f43a3609051c7e": 5
+  }
+}
