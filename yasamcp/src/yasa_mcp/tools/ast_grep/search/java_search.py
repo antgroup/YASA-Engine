@@ -134,19 +134,14 @@ class JavaSearch(SearchBase):
         if modifiers:
             parts.append(node_text(modifiers))
 
-        # Return type (not present for constructors)
+        # A type parameter list precedes, but does not replace, the return type.
+        type_parameters = node.field("type_parameters")
+        if type_parameters:
+            parts.append(node_text(type_parameters))
         if kind == "method_declaration":
-            # In Java tree-sitter, type comes before the identifier
-            for child in node.children():
-                child_kind = child.kind()
-                if child_kind == "identifier":
-                    break
-                if child_kind not in ("modifiers", "marker_annotation", "annotation"):
-                    if child_kind != "{":
-                        type_text = node_text(child)
-                        if type_text and type_text not in ("public", "private", "protected", "static", "final", "abstract"):
-                            parts.append(type_text)
-                            break
+            return_type = node.field("type")
+            if return_type:
+                parts.append(node_text(return_type))
 
         # Name
         name_node = find_child_by_kind(node, "identifier")
