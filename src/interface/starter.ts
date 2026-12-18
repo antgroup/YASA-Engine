@@ -1039,6 +1039,7 @@ function cleanReportDir(odir: any) {
  * @param {any} printf - Print function for output
  */
 async function dumpAST(apps: any, printf: any) {
+  await Parser.ensureInitialized(Config.language)
   const { deleteParent } = require('../util/ast-util')
   for (const app of apps) {
     if (!Config.ASTFileOutput) {
