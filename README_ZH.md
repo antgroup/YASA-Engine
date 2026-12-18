@@ -77,5 +77,13 @@ YASA - 让代码分析更精确、更易用、更智能
 
 [社区官网](https://cybersec.antgroup.com/)
 
-<img src="folder-img/contactus.png" style="width:20%;" />
-
+<table align="center">
+  <tr>
+    <th width="50%" align="center">公众号</th>
+    <th width="50%" align="center">蚂蚁集团 YASA 社区奖励计划</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="folder-img/contactus.png" width="215" alt="公众号二维码" /></td>
+    <td width="50%" align="center"><img src="folder-img/dingding-qr.png" width="215" alt="蚂蚁集团 YASA 社区奖励计划钉钉群二维码" /></td>
+  </tr>
+</table>
