@@ -104,13 +104,13 @@
     "checkerId": "taint_flow_java_input",
     "checkerPath": "checker/taint/java/java-default-taint-checker.ts",
     "description": "Java污点分析checker，会使用CallGraph边界制作entrypoint",
-    "demoRuleConfigPath": ""
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_java.json"
   },
   {
     "checkerId": "taint_flow_java_input_inner",
     "checkerPath": "checker/taint/java/java-taint-checker.ts",
     "description": "Java污点分析checker，不会使用CallGraph边界制作entrypoint，蚂蚁内部使用",
-    "demoRuleConfigPath": ""
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_java.json"
   },
   {
     "checkerId": "taint_flow_egg_input",
