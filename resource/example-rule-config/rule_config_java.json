@@ -2,7 +2,7 @@
   {
     "checkerIds": [
       "taint_flow_java_input",
-      "taint_flow_spring_input"
+      "taint_flow_java_input_inner"
     ],
     "sources": {},
     "sinks": {
@@ -41,10 +41,130 @@
         },
         {
           "args": [
+            "*"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "ProcessBuilder",
+          "fsig": "ProcessBuilder"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "ProcessBuilder",
+          "fsig": "command"
+        },
+        {
+          "args": [
+            "-1"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "ProcessBuilder",
+          "fsig": "start"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "executeQuery"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "executeUpdate"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "execute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "addBatch"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "org.springframework.jdbc.core.JdbcTemplate",
+          "fsig": "query"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "org.springframework.jdbc.core.JdbcTemplate",
+          "fsig": "queryForObject"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "org.springframework.jdbc.core.JdbcTemplate",
+          "fsig": "queryForList"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "org.springframework.jdbc.core.JdbcTemplate",
+          "fsig": "execute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "calleeType": "org.springframework.jdbc.core.JdbcTemplate",
+          "fsig": "update"
+        },
+        {
+          "args": [
             "0"
           ],
           "attribute": "JavaSSRF",
           "calleeType": "cn.hutool.http.HttpRequest",
+          "fsig": "post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "cn.hutool.http.HttpRequest",
+          "fsig": "get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "cn.hutool.http.HttpUtil",
+          "fsig": "get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "cn.hutool.http.HttpUtil",
           "fsig": "post"
         },
         {
@@ -57,19 +177,27 @@
         },
         {
           "args": [
-            "0"
+            "-1"
           ],
           "attribute": "JavaSSRF",
           "calleeType": "java.net.HttpURLConnection",
-          "fsig": "openConnection"
+          "fsig": "connect"
         },
         {
           "args": [
-            "0"
+            "-1"
           ],
           "attribute": "JavaSSRF",
           "calleeType": "java.net.URL",
           "fsig": "openConnection"
+        },
+        {
+          "args": [
+            "-1"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "java.net.URL",
+          "fsig": "openStream"
         },
         {
           "args": [
@@ -84,8 +212,232 @@
             "0"
           ],
           "attribute": "JavaSSRF",
-          "calleeType": "java.sql.Statement",
-          "fsig": "executeQuery"
+          "calleeType": "org.springframework.web.client.RestTemplate",
+          "fsig": "getForObject"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "org.springframework.web.client.RestTemplate",
+          "fsig": "getForEntity"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "org.springframework.web.client.RestTemplate",
+          "fsig": "postForObject"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "org.springframework.web.client.RestTemplate",
+          "fsig": "exchange"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "readString"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "readAllBytes"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "readAllLines"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "write"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "newInputStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.io.FileInputStream",
+          "fsig": "FileInputStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.io.FileOutputStream",
+          "fsig": "FileOutputStream"
+        },
+        {
+          "args": [
+            "-1"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "java.io.ObjectInputStream",
+          "fsig": "readObject"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "org.yaml.snakeyaml.Yaml",
+          "fsig": "load"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "org.yaml.snakeyaml.Yaml",
+          "fsig": "loadAll"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "com.alibaba.fastjson.JSON",
+          "fsig": "parse"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "com.alibaba.fastjson.JSON",
+          "fsig": "parseObject"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "com.thoughtworks.xstream.XStream",
+          "fsig": "fromXML"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaXXE",
+          "calleeType": "javax.xml.parsers.DocumentBuilder",
+          "fsig": "parse"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaXXE",
+          "calleeType": "javax.xml.parsers.SAXParser",
+          "fsig": "parse"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaXXE",
+          "calleeType": "org.dom4j.io.SAXReader",
+          "fsig": "read"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCodeExec",
+          "calleeType": "org.springframework.expression.ExpressionParser",
+          "fsig": "parseExpression"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCodeExec",
+          "calleeType": "org.springframework.expression.spel.standard.SpelExpressionParser",
+          "fsig": "parseExpression"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCodeExec",
+          "calleeType": "javax.script.ScriptEngine",
+          "fsig": "eval"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCodeExec",
+          "calleeType": "ognl.Ognl",
+          "fsig": "getValue"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaJNDIInjection",
+          "calleeType": "javax.naming.Context",
+          "fsig": "lookup"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaJNDIInjection",
+          "calleeType": "javax.naming.InitialContext",
+          "fsig": "lookup"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaOpenRedirect",
+          "calleeType": "javax.servlet.http.HttpServletResponse",
+          "fsig": "sendRedirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaOpenRedirect",
+          "calleeType": "jakarta.servlet.http.HttpServletResponse",
+          "fsig": "sendRedirect"
         }
       ]
     }
