@@ -12,11 +12,14 @@ function getJavaMainEntryPointAndSource(packageManager: any) {
   const TaintSource: any[] = []
 
   const entryPoints = []
+  const visited = new Set()
   let list = []
   list.push(packageManager)
   while (list.length > 0) {
     const newList = []
     for (const item of list) {
+      if (!item || visited.has(item)) continue
+      visited.add(item)
       if (item.vtype === 'fclos') {
         if (item.ast?.node?.type === 'FunctionDefinition' && item.ast?.node?.id?.name === 'main') {
           entryPoints.push(item)
@@ -24,7 +27,8 @@ function getJavaMainEntryPointAndSource(packageManager: any) {
       } else if (item.vtype === 'class' || item.vtype === 'package') {
         if (item.members?.size > 0) {
           for (const key of item.members.keys()) {
-            newList.push(item.members.get(key))
+            const member = item.members.get(key)
+            if (member) newList.push(member)
           }
         }
       }
