@@ -62,7 +62,10 @@ class RuleEngine:
 
         template = self._templates[name]
         for key, value in params.items():
-            template = template.replace(f"{{{key}}}", value)
+            # Placeholders occur inside JSON strings. Preserve regex backslashes
+            # and quotes when the completed rule is decoded below.
+            escaped = json.dumps(value, ensure_ascii=False)[1:-1]
+            template = template.replace(f"{{{key}}}", escaped)
         return json.loads(template)
 
     def has_rule(self, name: str) -> bool:
