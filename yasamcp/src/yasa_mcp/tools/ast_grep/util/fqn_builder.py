@@ -245,7 +245,7 @@ def _get_javascript_node_name(node: SgNode) -> str:
     if kind in ("method_definition", "function_declaration"):
         return _get_child_identifier_any(node)
     if kind in ("arrow_function", "function_expression"):
-        direct_name = _get_child_identifier_any(node)
+        direct_name = _get_child_identifier_any(node) if kind == "function_expression" else ""
         if direct_name:
             return direct_name
         parent = node.parent()

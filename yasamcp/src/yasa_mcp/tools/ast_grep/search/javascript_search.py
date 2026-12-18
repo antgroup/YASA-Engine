@@ -135,7 +135,7 @@ class JavaScriptSearch(SearchBase):
         if kind == "function_declaration":
             return self._direct_name(node) != "" and self._has_body(node)
         if kind in ("arrow_function", "function_expression"):
-            return (self._direct_name(node) or self._binding_name(node)) != "" and self._has_body(node)
+            return bool(self._function_name(node)) and self._has_body(node)
         return False
 
     def _has_body(self, node) -> bool:
@@ -151,6 +151,9 @@ class JavaScriptSearch(SearchBase):
         if kind == "method_definition":
             return self._direct_name(node, "property_identifier", "identifier", "private_property_identifier")
         if kind in ("arrow_function", "function_expression"):
+            # An arrow has no declared name. Direct identifiers can be parameters or the body.
+            if kind == "arrow_function":
+                return self._binding_name(node)
             return self._direct_name(node) or self._binding_name(node)
         return ""
 
