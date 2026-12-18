@@ -88,10 +88,21 @@ def extract_function_annotations(
 
 def _clean_line(line: str) -> str:
     """去除首尾空白和行内注释"""
-    line = line.strip()
-    if '//' in line:
-        line = line.split('//')[0].strip()
-    return line
+    quote = None
+    escaped = False
+    for index, char in enumerate(line):
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in ("'", '"'):
+            quote = char
+        elif line.startswith("//", index):
+            return line[:index].strip()
+    return line.strip()
 
 
 def extract_parameter_annotations(content: str) -> list[ParameterAnnotation]:
@@ -128,8 +139,7 @@ def extract_parameter_annotations(content: str) -> list[ParameterAnnotation]:
 
     p_annos = []
     for param_str in params_list:
-        if '//' in param_str:
-            param_str = param_str.split('//')[0]
+        param_str = " ".join(_clean_line(line) for line in param_str.splitlines())
         param_name = _extract_parameter_name(param_str)
         anns = _ANNOTATION_PATTERN.findall(param_str)
         for ann in anns:
