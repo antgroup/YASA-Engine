@@ -2,10 +2,12 @@ import type { CallInfo } from '../../../../engine/analyzer/common/call-args'
 
 // checker加载逻辑重构后可打开，让stc不要用
 const _ = require('lodash')
+const { getLegacyArgValues } = require('../../../../engine/analyzer/common/call-args')
 const Rules = require('../../../common/rules-basic-handler')
 const IntroduceTaint = require('../../common-kit/source-util')
 const IntroduceTaintForJs = require('../source-util-for-egg')
 const EntryPoint = require('../../../../engine/analyzer/common/entrypoint/entrypoint')
+const ExpressHttp = require('../../../../engine/analyzer/javascript/express/entrypoint-collector/express-http')
 const constValue = require('../../../../util/constant')
 const commonUtil = require('../../../../util/common-util')
 const loader = require('../../../../util/loader')
@@ -27,6 +29,10 @@ const TAINT_TAG_NAME = 'EXPRESS_INPUT'
 class ExpressTaintChecker extends TaintChecker {
   entryPoints: any[]
 
+  expressCollectorState: any
+
+  expressReceiversIndexed: boolean
+
   /**
    *
    * @param resultManager
@@ -34,6 +40,8 @@ class ExpressTaintChecker extends TaintChecker {
   constructor(resultManager: any) {
     super(resultManager, 'taint_flow_express_input')
     this.entryPoints = []
+    this.expressCollectorState = ExpressHttp.createExpressCollectorState()
+    this.expressReceiversIndexed = false
   }
 
   /**
@@ -99,7 +107,16 @@ class ExpressTaintChecker extends TaintChecker {
 
     if (config.entryPointMode !== 'ONLY_CUSTOM') {
       logger.info('YASA calculating program entrypoint...')
-      // TODO: 根据 Express 框架，自动添加路由
+      if (!this.expressReceiversIndexed) {
+        ExpressHttp.indexExpressReceiversFromFileManager(fileManager, this.expressCollectorState)
+        this.expressReceiversIndexed = true
+      }
+
+      const { collectedEntryPoints, collectedTaintSources, collectedReturnSources } = this.expressCollectorState
+      if (!_.isEmpty(collectedEntryPoints)) {
+        this.entryPoints.push(...collectedEntryPoints)
+      }
+      this.registerCollectedExpressSources(collectedTaintSources, collectedReturnSources)
     }
     if (!_.isEmpty(ruleConfigEntryPoints) && config.entryPointMode !== 'SELF_COLLECT') {
       prepareEntryPointList.push(...ruleConfigEntryPoints)
@@ -164,8 +181,33 @@ class ExpressTaintChecker extends TaintChecker {
   }
 
   /**
-   *
+   * Register Express-collected taint sources and return-value sources into checker state.
+   * @param taintSources
+   * @param returnSources
+   */
+  registerCollectedExpressSources(taintSources: any[], returnSources: any[]) {
+    if (!_.isEmpty(taintSources)) {
+      this.checkerRuleConfigContent.sources = this.checkerRuleConfigContent.sources || {}
+      const existing = this.checkerRuleConfigContent.sources.TaintSource
+      const list = Array.isArray(existing) ? existing : existing ? [existing] : []
+      list.push(...taintSources)
+      this.checkerRuleConfigContent.sources.TaintSource = list
+      commonUtil.initSourceScopeByTaintSourceWithLoc(this.sourceScope, taintSources)
+      this.addSourceTagForSourceScope(TAINT_TAG_NAME, this.sourceScope.value)
+    }
+    if (!_.isEmpty(returnSources)) {
+      this.checkerRuleConfigContent.sources = this.checkerRuleConfigContent.sources || {}
+      const existingRet = this.checkerRuleConfigContent.sources.FuncCallReturnValueTaintSource
+      const retList = Array.isArray(existingRet) ? existingRet : existingRet ? [existingRet] : []
+      for (const spec of returnSources) {
+        retList.push({ ...spec, kind: TAINT_TAG_NAME })
+      }
+      this.checkerRuleConfigContent.sources.FuncCallReturnValueTaintSource = retList
+    }
+  }
 
+  /**
+   *
    * @param analyzer
    * @param scope
    * @param node
@@ -178,6 +220,20 @@ class ExpressTaintChecker extends TaintChecker {
     }
 
     const { fclos, callInfo } = info
+
+    if (config.entryPointMode !== 'ONLY_CUSTOM') {
+      const sourceFile = node?.loc?.sourcefile
+      if (sourceFile && !this.expressCollectorState.expressFiles.has(sourceFile) && analyzer?.fileManager?.[sourceFile]) {
+        const record = analyzer.fileManager[sourceFile]
+        ExpressHttp.indexExpressReceiversInAst(sourceFile, record.astNode || record.ast?.node, this.expressCollectorState)
+      }
+      const argValues = getLegacyArgValues(callInfo)
+      const collected = ExpressHttp.collectExpressRouteAtCall(node, fclos, argValues, this.expressCollectorState)
+      if (Rules.getPreprocessReady() && collected.newEntryPoints.length > 0) {
+        analyzer.entryPoints.push(...collected.newEntryPoints)
+        this.registerCollectedExpressSources(collected.newTaintSources, collected.newReturnSources)
+      }
+    }
 
     const funcCallArgTaintSource = this.checkerRuleConfigContent.sources?.FuncCallArgTaintSource
     IntroduceTaint.introduceFuncArgTaintByRuleConfig(fclos?.object, node, callInfo, funcCallArgTaintSource)
@@ -232,6 +288,9 @@ class ExpressTaintChecker extends TaintChecker {
   triggerAtFunctionDefinition(analyzer: any, scope: any, node: any, state: any, info: any) {
     if (config.analyzer !== 'JavaScriptAnalyzer') {
       return
+    }
+    if (config.entryPointMode !== 'ONLY_CUSTOM' && info?.fclos) {
+      ExpressHttp.recordFunctionClosure(node, info.fclos, this.expressCollectorState)
     }
     commonUtil.fillSourceScope(info.fclos, this.sourceScope)
   }
