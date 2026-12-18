@@ -58,11 +58,14 @@ class LocationProtocol(Protocol):
 
         return True
 
-    def __hash__(self):
-        return self.to_string()
+    def __hash__(self) -> int:
+        return hash(self.to_string())
 
-    def __eq__(self, other: 'LocationProtocol') -> bool:
-        return self.to_string() == other.to_string()
+    def __eq__(self, other: object) -> bool:
+        to_string = getattr(other, "to_string", None)
+        if not callable(to_string):
+            return NotImplemented
+        return self.to_string() == to_string()
 
 
 class ToolProtocol(Protocol):
