@@ -924,7 +924,10 @@ class JsAnalyzer extends Analyzer {
 
       cwd = path.join(pathname, '../')
       filename = pathname.split('/').pop()
-      const files = [`${filename}.(js|ts|mjs|cjs)`]
+      const stem = filename ? filename.replace(/\.(m|c)?jsx?$/i, '') : filename
+      const files = stem && stem !== filename
+        ? [`${filename}.(js|ts|mjs|cjs)`, `${stem}.(ts|tsx|mts|cts|js|mjs|cjs)`]
+        : [`${filename}.(js|ts|mjs|cjs)`]
       const filepaths = globby.sync(files, { cwd, caseSensitiveMatch: false })
       if (filepaths && filepaths.length !== 0) {
         pathname = path.join(cwd, filepaths[0])
