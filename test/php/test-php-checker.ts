@@ -6,7 +6,7 @@ const { execute } = require('../../src/interface/starter')
 const Config = require('../../src/config')
 
 const WORKSPACE_ROOT = path.resolve(__dirname, '../..') + '/'
-const RULE_CONFIG = path.resolve(WORKSPACE_ROOT, 'resource', 'checker', 'rule_config_php.json')
+const RULE_CONFIG = path.resolve(WORKSPACE_ROOT, 'resource', 'example-rule-config', 'rule_config_php.json')
 const DEPS_PATH = path.resolve(WORKSPACE_ROOT, 'deps')
 const TEST_CASES_DIR = path.resolve(__dirname, 'checker-cases')
 
