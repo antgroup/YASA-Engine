@@ -725,6 +725,48 @@
           ],
           "attribute": "PhpPathTraversal",
           "fsig": "chown"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "PhpCodeInjection",
+          "fsig": "extract"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCodeInjection",
+          "fsig": "parse_str"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "fsig": "highlight_file"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "fsig": "show_source"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "fsig": "putenv"
+        },
+        {
+          "args": [
+            "3"
+          ],
+          "attribute": "PhpHeaderInjection",
+          "fsig": "mail"
         }
       ]
     },
