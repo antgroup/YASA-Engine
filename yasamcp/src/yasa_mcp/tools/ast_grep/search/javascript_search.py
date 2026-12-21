@@ -288,7 +288,11 @@ class JavaScriptSearch(SearchBase):
 
         for child in heritage.children():
             kind = child.kind()
-            if kind == "extends_clause":
+            # JavaScript puts the base directly under class_heritage.
+            # TypeScript wraps it in an extends_clause.
+            if kind in ("identifier", "member_expression"):
+                superclass_name = child.text()
+            elif kind == "extends_clause":
                 name = self._first_type_name(child)
                 if name:
                     superclass_name = name
