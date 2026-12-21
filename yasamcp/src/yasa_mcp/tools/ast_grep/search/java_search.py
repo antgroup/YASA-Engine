@@ -93,7 +93,7 @@ class JavaSearch(SearchBase):
             fqn = build_java_fqn(match, package_name)
             loc = node_location(match, file_path)
             content = node_text(match)
-            methods = self._extract_class_methods(sg_root, class_name, file_path)
+            methods = self._extract_class_methods(match, file_path)
             superclass_name, interface_names, is_abstract, is_interface = (
                 self._extract_class_hierarchy_info(match)
             )
@@ -177,17 +177,19 @@ class JavaSearch(SearchBase):
                     annotations.append(node_text(child))
         return annotations
 
-    def _extract_class_methods(self, sg_root, class_name: str, file_path: Path) -> list[MethodSummary]:
-        """Extract method summaries from a Java class."""
-        if not self.rule_engine.has_rule("class_method_pattern"):
+    def _extract_class_methods(self, class_node, file_path: Path) -> list[MethodSummary]:
+        """Collect only declarations owned by this particular type."""
+        body = class_node.field("body")
+        if body is not None and body.kind() == "enum_body":
+            # Java places members after the enum constants in a separate node.
+            body = find_child_by_kind(body, "enum_body_declarations")
+        if body is None:
             return []
 
-        rule = self.rule_engine.get_rule("class_method_pattern", class_name=class_name)
-        root = sg_root.root()
-        matches = root.find_all(config=rule)
-
         methods = []
-        for match in matches:
+        for match in body.children():
+            if match.kind() not in ("method_declaration", "constructor_declaration"):
+                continue
             name = self._extract_method_name(match)
             sig = self.build_signature(match)
             loc = node_location(match, file_path)
