@@ -75,4 +75,13 @@ YASA - Making code analysis more precise, easier, and smarter.
 ## Contact Us
 [Official Website](https://cybersec.antgroup.com/station)
 
-<img src="folder-img/contactus.png" style="width:20%;" />
+<table align="center">
+  <tr>
+    <th width="50%" align="center">WeChat Official Account</th>
+    <th width="50%" align="center">Ant Group YASA<br />Community Rewards Program</th>
+  </tr>
+  <tr>
+    <td width="50%" align="center"><img src="folder-img/contactus.png" width="215" alt="QR code for the WeChat Official Account" /></td>
+    <td width="50%" align="center"><img src="folder-img/dingding-qr.png" width="215" alt="QR code to join the YASA Community Rewards Program group on DingTalk" /></td>
+  </tr>
+</table>
