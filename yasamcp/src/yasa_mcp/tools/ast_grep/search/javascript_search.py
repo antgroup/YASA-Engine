@@ -234,7 +234,8 @@ class JavaScriptSearch(SearchBase):
         # 不属于 UQL 风格函数签名。
         text = re.sub(r"^(?:@\w+(?:\([^)]*\))?\s*)+", "", text)
         text = re.sub(r"\s*:\s*", ": ", text)
-        text = re.sub(r"\s*=\s*", " = ", text)
+        # Space the default assignment without splitting =>, ===, !=, <= or >=.
+        text = re.sub(r"\s*(?<![=!<>])=(?![=>])\s*", " = ", text)
         text = text.replace(" | ", "|")
         return text
 
