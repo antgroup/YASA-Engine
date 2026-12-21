@@ -19,7 +19,7 @@ class Location(BaseModel):
     @classmethod
     def from_string(cls, location_str: str) -> "Location":
         try:
-            file_path, start_line, start_column, end_line, end_column = location_str.split(":")
+            file_path, start_line, start_column, end_line, end_column = location_str.rsplit(":", 4)
             return cls(
                 file_path=Path(file_path),
                 start_line=int(start_line),
