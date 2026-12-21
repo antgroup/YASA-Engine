@@ -121,7 +121,8 @@ class PythonSearch(SearchBase):
         params_node = find_child_by_kind(func_node, "parameters")
         return_type_node = find_child_by_kind(func_node, "type")
 
-        parts = ["def"]
+        is_async = find_child_by_kind(func_node, "async") is not None
+        parts = ["async def" if is_async else "def"]
         if name_node:
             parts.append(name_node.text())
         if params_node:
