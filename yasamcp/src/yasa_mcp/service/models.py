@@ -131,6 +131,34 @@ class GetCallGraphOutput(BaseModel):
     callees: list[Callee]
 
 
+class TypeHierarchyAncestor(BaseModel):
+    full_name: str
+    kind: str
+    depth: int
+    relation: Literal["extends", "implements"]
+
+
+class TypeHierarchyDescendant(BaseModel):
+    full_name: str
+    kind: str
+    depth: int
+    relation: Literal["extends", "implements"]
+    is_abstract: bool = False
+    parent_in_chain: str | None = None
+
+
+class TypeHierarchyOutput(BaseModel):
+    root: str
+    kind: str
+    direction: Literal["up", "down", "both"]
+    ancestors: list[TypeHierarchyAncestor] = []
+    descendants: list[TypeHierarchyDescendant] = []
+    total_ancestors: int = 0
+    total_descendants: int = 0
+    has_cycle: bool = False
+    cycles: list[list[str]] = []
+
+
 class GetFunctionDefByFunctionCallOutput(BaseModel):
     caller: Caller
     call_site: CallSite
