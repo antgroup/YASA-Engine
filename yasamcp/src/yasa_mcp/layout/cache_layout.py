@@ -1,5 +1,6 @@
 from functools import cached_property
 from pathlib import Path
+import stat
 
 from pydantic import BaseModel
 
@@ -15,6 +16,15 @@ PROJECT_CONFIG_FILENAME = "project_config.json"
 FINGERPRINT_CACHE_FILENAME = "fingerprint_cache.json"
 CONFIG_FILENAME = "config.json"
 CODEGRAPH_DB_FILENAME = "codegraph.db"
+
+
+def _is_nonempty_file(path: Path) -> bool:
+    try:
+        info = path.stat()
+    except OSError:
+        return False
+    return stat.S_ISREG(info.st_mode) and info.st_size > 0
+
 
 class ToolCacheLayout(BaseModel):
     """工具缓存布局基类
@@ -77,8 +87,7 @@ class CodeGraphCacheLayout(ToolCacheLayout):
         return self.root_path.with_name(f"{self.root_path.name}.backup")
 
     def is_cache_exists(self) -> bool:
-        path = self.get_db_path()
-        return path.is_file() and path.stat().st_size > 0
+        return _is_nonempty_file(self.get_db_path())
 
 
 class CacheLayout(BaseModel):
@@ -129,7 +138,7 @@ class CacheLayout(BaseModel):
 
     def is_cache_exists(self) -> bool:
         """判断缓存是否存在（通过检查共享 DuckDB 文件）。"""
-        return (self.root_path / ANALYSIS_RESULTS_DIR / PROJECT_ANALYSIS_DB_FILENAME).exists()
+        return _is_nonempty_file(self.root_path / ANALYSIS_RESULTS_DIR / PROJECT_ANALYSIS_DB_FILENAME)
 
     def get_project_config_json(self) -> Path:
         """获取项目配置文件路径（位于 yasamcp/ 下）"""
