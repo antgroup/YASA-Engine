@@ -1521,7 +1521,7 @@ def _is_definition_line(content: str, name: str, language: str) -> bool:
         - 名字前有 Java 修饰符(public/private/...) + 名字后紧跟 "(" → 方法定义
         - 名字前是大写开头的类型名(返回类型) + 名字后紧跟 "(" → 方法定义
       Python:
-        - 行首为 def/class/@ + 包含目标名 → 是定义
+        - 匹配 def、async def 或 class 后的声明名，保留原有装饰器过滤规则
     """
     stripped = content.strip()
 
@@ -1555,11 +1555,9 @@ def _is_definition_line(content: str, name: str, language: str) -> bool:
                     return True
 
     elif language == "python":
-        # Python: def/class/装饰器 开头即为定义行
-        if stripped.startswith("def ") and name in stripped:
-            return True
-        if stripped.startswith("class ") and name in stripped:
-            return True
+        declaration = re.match(r"^(?:(?:async\s+)?def|class)\s+(\w+)", stripped)
+        if declaration:
+            return declaration.group(1) == name
         if stripped.startswith("@") and name in stripped:
             return True
 
