@@ -94,32 +94,51 @@ def _clean_line(line: str) -> str:
     return line
 
 
+def _closing_paren(content: str, start: int) -> int:
+    """Find the matching ')' while ignoring parentheses inside quoted values."""
+    depth = 0
+    quote = None
+    escaped = False
+    for i in range(start, len(content)):
+        char = content[i]
+        if quote:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in ('"', "'"):
+            quote = char
+        elif char == "(":
+            depth += 1
+        elif char == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+    return -1
+
+
 def extract_parameter_annotations(content: str) -> list[ParameterAnnotation]:
     """从函数签名的参数列表中提取参数注解。"""
     if not content:
         return []
 
-    open_paren = content.find('(')
-    if open_paren == -1:
+    # Skip leading method annotations, including their own argument lists.
+    content = content.lstrip()
+    while match := _ANNOTATION_PATTERN.match(content):
+        content = content[match.end():].lstrip()
+        if content.startswith("("):
+            end = _closing_paren(content, 0)
+            if end < 0:
+                return []
+            content = content[end + 1:].lstrip()
+
+    open_paren = content.find("(")
+    if open_paren < 0 or re.search(r"[{;]", content[:open_paren]):
         return []
 
-    sig_end = content.find('{')
-    if sig_end == -1:
-        sig_end = content.find(';')
-    if sig_end == -1:
-        sig_end = len(content)
-
-    close_paren = -1
-    depth = 0
-    for i in range(open_paren, sig_end):
-        if content[i] == '(':
-            depth += 1
-        elif content[i] == ')':
-            depth -= 1
-            if depth == 0:
-                close_paren = i
-                break
-
+    close_paren = _closing_paren(content, open_paren)
     if close_paren == -1:
         return []
 
