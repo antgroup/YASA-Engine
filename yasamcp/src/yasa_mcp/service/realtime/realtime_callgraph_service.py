@@ -586,9 +586,9 @@ def _extract_arg_count(call_node, language: str) -> int:
         arg_list = find_child_by_kind(call_node, "arguments")
     if arg_list is None:
         return -1
-    # argument_list/arguments children include parens and commas; count only non-punctuation
-    args = [c for c in arg_list.children() if c.kind() not in ("(", ")", ",")]
-    return len(args)
+    # Comments are direct children too, with distinct line/block kinds in Java.
+    ignored = {"(", ")", ",", "comment", "line_comment", "block_comment"}
+    return sum(child.kind() not in ignored for child in arg_list.children())
 
 
 def _resolve_javascript_module_path(file_path: Path, specifier: str) -> Path | None:
