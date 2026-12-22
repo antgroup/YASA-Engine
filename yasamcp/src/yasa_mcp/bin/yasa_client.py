@@ -160,10 +160,6 @@ def init(ctx: click.Context, project_path: str, bin: str, save_cg_dump: bool, no
     # init 进程：resolve+validate+persist+init_runtime（唯一进入 binary_manager 重路径的地方）
     try:
         BinaryManager.configure(bin or None)
-    except Exception as e:
-        click.echo(f"Error: {e}", err=True)
-        raise click.Abort()
-    try:
         result = init_project(
             project_path=project,
             save_cg_dump=save_cg_dump,
@@ -171,10 +167,10 @@ def init(ctx: click.Context, project_path: str, bin: str, save_cg_dump: bool, no
             on_done=printer.on_done,
         )
     except Exception as e:
-        printer.stop()
         click.echo(f"Error: {e}", err=True)
         raise click.Abort()
-    printer.stop()
+    finally:
+        printer.stop()
     click.echo(result)
 
 
