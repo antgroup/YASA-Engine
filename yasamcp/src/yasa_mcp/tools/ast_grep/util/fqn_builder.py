@@ -71,7 +71,8 @@ def build_javascript_fqn(
     prefix = _build_javascript_module_prefix(file_path, project_path)
     parent_chain = _build_parent_chain_javascript(node)
     name = _get_javascript_node_name(node)
-    if parent_chain and parent_chain[-1] == name:
+    # A method can legally have the same name as its enclosing class.
+    if node.kind() != "method_definition" and parent_chain and parent_chain[-1] == name:
         name = ""
 
     parts = [prefix] + parent_chain + [name]
