@@ -132,10 +132,11 @@ The CLI and MCP processes write daily logs to `~/.yasamcp/logs/YYYY-MM-DD.log`. 
 | `callers` | `get_reference_by_function` | Find locations where a function is called |
 | `callees` | `get_function_by_call` | Resolve the function invoked at a call site |
 | `callgraph` | `get_call_graph` | Retrieve a function call graph |
+| `hierarchy` | `get_type_hierarchy_by_class_name` | Query class/interface inheritance and implementation hierarchy |
 | — | `get_import_by_file` | Retrieve import statements from a file (MCP only) |
 | `server` | — | Start a persistent MCP process for CC/Codex to spawn |
 
-MCP provides **nine read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
+MCP provides **ten read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
 
 ## Quick Start
 
@@ -230,6 +231,14 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+### `hierarchy` — Query a type hierarchy
+
+```bash
+yasamcp hierarchy com.example.api.RequestValidator -p /path/to/project
+yasamcp hierarchy com.example.api.RequestValidator -p /path/to/project --direction down --max-depth 3 -j
+yasamcp hierarchy com.example.impl.JsonValidator -p /path/to/project --include-jdk-types -j
+```
+
 ### `server` — Start the MCP process
 
 > With the default installation, `-b` is unnecessary: engines are located automatically through `~/.yasamcp/config.json`. See [CC / Codex Integration](#cc--codex-integration) for complete client configuration examples.
@@ -243,11 +252,12 @@ Run `yasamcp <subcommand> -h` for the full list of parameters.
 
 ## MCP Tools
 
-yasamcp exposes **nine read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`.
+yasamcp exposes **ten read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_type_hierarchy_by_class_name` / `get_import_by_file`.
 
 Common conventions:
 
 - Every tool requires `project_path` (**required**, `string`): the path to a project already analyzed with CLI `init`, with its cache ready.
+- Following the OSS26 interface convention, `get_type_hierarchy_by_class_name` takes `repository_path` instead of `project_path`; it refers to the same analyzed repository path.
 - Parameters that accept multiple values take either a single value or an array of strings. Passing multiple values queries multiple results in one call.
 - Some MCP clients, such as Codex, serialize array arguments as JSON strings, for example sending `["A","B"]` as `"[\"A\",\"B\"]"`. yasamcp automatically converts these back to lists and performs the query with multiple values; no special client-side handling is needed.
 
@@ -261,7 +271,10 @@ Common conventions:
 | `get_function_by_call` | Resolve the function invoked at a call site | — |
 | `get_reference_by_function` | Find locations where a function is called | — |
 | `get_call_graph` | Retrieve a function call graph | — |
+| `get_type_hierarchy_by_class_name` | Query ancestors, descendants, per-hop relations, and inheritance cycles | — |
 | `get_import_by_file` | Retrieve import statements from a file | — |
+
+`get_type_hierarchy_by_class_name` returns one object with `root` / `kind` / `direction` / `ancestors` / `descendants` / `total_ancestors` / `total_descendants` / `has_cycle` / `cycles`. `direction` accepts `up` (parents), `down` (children/implementations), or `both` (default); `max_depth=-1` means unlimited; `include_jdk_types=true` keeps `java.*` / `javax.*` ancestors.
 
 > ⚠️ **`init` is not an MCP tool**. The MCP process only performs read-only queries; it does not write caches or run incremental analysis. Initialize the project first with CLI `yasamcp init`.
 
@@ -348,7 +361,7 @@ startup_timeout_sec = 60
 
 > To let the MCP process locate the engines without relying on `config.json`, explicitly add `"YASA_MCP_BIN_DIR": "/Users/yourname/.yasamcp/tools"` to `env`. In Codex TOML, add `YASA_MCP_BIN_DIR = "..."` to the environment section. Either configuration method is sufficient; the default installer already configures `config.json`.
 
-**Verify the integration**: restart the session, then run `/mcp`. If `yasamcp` and its nine tools appear, the server is connected. `Auth: Unsupported` is normal for local stdio and does not prevent tool calls. Ask the model to call a tool with `project_path` and confirm that it returns results. If the response says that no initialized project was found and asks you to generate analysis results with `yasamcp init`, the cache for that `project_path` is missing or outdated. Run `yasamcp init <project-path>` in a terminal.
+**Verify the integration**: restart the session, then run `/mcp`. If `yasamcp` and its ten tools appear, the server is connected. `Auth: Unsupported` is normal for local stdio and does not prevent tool calls. Ask the model to call a tool with `project_path` and confirm that it returns results. If the response says that no initialized project was found and asks you to generate analysis results with `yasamcp init`, the cache for that `project_path` is missing or outdated. Run `yasamcp init <project-path>` in a terminal.
 
 ## Contributing
 

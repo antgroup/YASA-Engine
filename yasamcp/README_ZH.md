@@ -130,10 +130,11 @@ CLI 与 MCP 进程的运行日志按天写入 `~/.yasamcp/logs/YYYY-MM-DD.log`�
 | `callers` | `get_reference_by_function` | 查函数被调用的位置 |
 | `callees` | `get_function_by_call` | 根据调用点反查被调用函数 |
 | `callgraph` | `get_call_graph` | 获取函数调用图 |
+| `hierarchy` | `get_type_hierarchy_by_class_name` | 查询类/接口继承与实现层级 |
 | —— | `get_import_by_file` | 查询指定文件的 import 语句（仅 MCP） |
 | `server` | —— | 启动 MCP 常驻进程（供 CC/Codex spawn） |
 
-MCP 共 **9 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
+MCP 共 **10 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
 
 
 ## 快速使用
@@ -229,6 +230,14 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+### `hierarchy` —— 查询类型继承/实现层级
+
+```bash
+yasamcp hierarchy com.example.api.RequestValidator -p /path/to/project
+yasamcp hierarchy com.example.api.RequestValidator -p /path/to/project --direction down --max-depth 3 -j
+yasamcp hierarchy com.example.impl.JsonValidator -p /path/to/project --include-jdk-types -j
+```
+
 ### `server` —— 启动 MCP 进程
 
 > 默认安装后无需 `-b`（引擎经 `~/.yasamcp/config.json` 自动定位）；完整客户端集成配置见 [CC / Codex 集成](#cc--codex-集成)。
@@ -242,10 +251,11 @@ yasamcp server -t streamable-http --port 8000
 
 ## MCP 工具
 
-yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`。
+yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **10 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_type_hierarchy_by_class_name` / `get_import_by_file`。
 
 通用约定：
 - 每个工具都需 `project_path`（**必填**，`string`）：已通过 CLI `init` 分析好、缓存就绪的项目路径。
+- `get_type_hierarchy_by_class_name` 按 OSS26 接口约定使用 `repository_path`（含义同上，指向同一仓库路径），其余工具使用 `project_path`。
 - 标注「多值」的参数接受单值或字符串数组，传多个时一次性查询多个结果。
 - 部分 MCP 客户端（如 Codex）会把数组形参序列化成 JSON 字符串（如 `["A","B"]` 传成 `"[\"A\",\"B\"]"`），yasamcp 入口已自动还原为列表，按多值查询，客户端无需特殊处理。
 
@@ -259,7 +269,10 @@ yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询�
 | `get_function_by_call` | 根据调用点反查被调用函数 | —— |
 | `get_reference_by_function` | 查函数被调用的位置 | —— |
 | `get_call_graph` | 获取函数调用图 | —— |
+| `get_type_hierarchy_by_class_name` | 查询类/接口的祖先链、后代链、每跳关系及循环继承 | —— |
 | `get_import_by_file` | 查询指定文件 import 语句 | —— |
+
+`get_type_hierarchy_by_class_name` 返回单个对象：`root` / `kind` / `direction` / `ancestors` / `descendants` / `total_ancestors` / `total_descendants` / `has_cycle` / `cycles`。`direction` 支持 `up`（父类/父接口）、`down`（子类/实现）、`both`（默认）；`max_depth=-1` 表示不限深度；`include_jdk_types=true` 时向上链保留 `java.*` / `javax.*` 等 JDK 类型。
 
 > ⚠️ **`init` 不在 MCP 工具中**。MCP 进程只用于只读查询，不写缓存、不跑增量；初始化必须先用 CLI `yasamcp init`。
 
@@ -346,7 +359,7 @@ startup_timeout_sec = 60
 
 > 想让 MCP 进程不依赖 `config.json` 也能定位引擎，可在 `env` 里显式补 `"YASA_MCP_BIN_DIR": "/Users/yourname/.yasamcp/tools"`（Codex TOML 同理加 `YASA_MCP_BIN_DIR = "..."`）；二者配其一即可，默认 `config.json` 已自动覆盖。
 
-**验证**：重启会话 → `/mcp` 看到 `yasamcp` 及 9 个工具即成功（`Auth: Unsupported` 对本地 stdio 属正常，不阻断调用）→ 让模型带 `project_path` 调一个工具验证有结果。若返回「未找到已初始化的项目，请先通过 yasamcp init 生成分析结果」，说明该 `project_path` 缓存缺失/过期，回终端执行 `yasamcp init <项目路径>`。
+**验证**：重启会话 → `/mcp` 看到 `yasamcp` 及 10 个工具即成功（`Auth: Unsupported` 对本地 stdio 属正常，不阻断调用）→ 让模型带 `project_path` 调一个工具验证有结果。若返回「未找到已初始化的项目，请先通过 yasamcp init 生成分析结果」，说明该 `project_path` 缓存缺失/过期，回终端执行 `yasamcp init <项目路径>`。
 
 ## 参与贡献
 
