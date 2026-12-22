@@ -146,12 +146,12 @@ def _build_parent_chain_python(node: SgNode) -> list[str]:
 
 
 def _build_parent_chain_java(node: SgNode) -> list[str]:
-    """Walk up the AST to collect enclosing class/interface/enum names (Java)."""
+    """Walk up the AST to collect enclosing class/interface/enum/record names (Java)."""
     chain: list[str] = []
     cur = node.parent()
     while cur:
         kind = cur.kind()
-        if kind in ("class_declaration", "interface_declaration", "enum_declaration"):
+        if kind in ("class_declaration", "interface_declaration", "enum_declaration", "record_declaration"):
             name = _get_child_identifier(cur)
             if name:
                 chain.append(name)
