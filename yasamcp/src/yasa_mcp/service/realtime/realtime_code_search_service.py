@@ -191,7 +191,7 @@ def _class_pattern(name: str, language: str) -> str:
     if language == "java":
         return rf"(class|interface|enum)\s+{escaped}\b"
     if language == "javascript":
-        return rf"(class|interface)\s+{escaped}\b"
+        return rf"((class|interface)\s+{escaped}\b|{escaped}\s*=\s*class\b)"
     return rf"class\s+{escaped}\b"
 
 

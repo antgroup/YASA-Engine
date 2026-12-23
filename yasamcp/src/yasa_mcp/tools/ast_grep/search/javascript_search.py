@@ -6,7 +6,7 @@ from pathlib import Path
 from yasa_mcp.tools.ast_grep.ast.ast_grep_module import ClassInfo, FuncInfo, MethodSummary
 from yasa_mcp.tools.ast_grep.ast.ast_parser import find_child_by_kind, node_location, node_text, parse_file
 from yasa_mcp.tools.ast_grep.search.base import SearchBase
-from yasa_mcp.tools.ast_grep.util.fqn_builder import build_javascript_fqn
+from yasa_mcp.tools.ast_grep.util.fqn_builder import _get_javascript_class_name, build_javascript_fqn
 
 _FUNCTION_KINDS = {"function_declaration", "function_expression", "arrow_function", "method_definition"}
 _CLASS_KINDS = {"class", "class_declaration", "interface_declaration"}
@@ -155,15 +155,7 @@ class JavaScriptSearch(SearchBase):
         return ""
 
     def _class_name(self, node) -> str:
-        name = self._direct_name(node, "identifier", "type_identifier")
-        if name:
-            return name
-        parent = node.parent()
-        if parent and parent.kind() == "assignment_expression":
-            return self._assignment_left_name(parent)
-        if parent and parent.kind() == "field_definition":
-            return self._direct_name(parent, "property_identifier", "identifier")
-        return ""
+        return _get_javascript_class_name(node)
 
     @staticmethod
     def _direct_name(node, *kinds: str) -> str:

@@ -217,6 +217,10 @@ def _get_javascript_class_name(node: SgNode) -> str:
     if name:
         return name
     parent = node.parent()
+    if parent and parent.kind() == "variable_declarator":
+        binding = parent.field("name")
+        if binding and binding.kind() == "identifier":
+            return binding.text()
     if parent and parent.kind() == "assignment_expression":
         return _assignment_left_name(parent)
     if parent and parent.kind() == "field_definition":
