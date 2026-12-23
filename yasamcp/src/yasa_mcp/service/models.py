@@ -131,6 +131,27 @@ class GetCallGraphOutput(BaseModel):
     callees: list[Callee]
 
 
+class MethodCalleeItem(BaseModel):
+    """单个被调用方法条目（find_callees_by_method_name 返回元素）。"""
+
+    callee_method_full_name: str
+    callee_signature: str = ""
+    call_site_line: int = 0
+    call_site_snippet: str = ""
+    is_polymorphic_resolved: bool = False
+    resolved_implementations: list[str] | None = None
+    is_jdk_call: bool = False
+    depth: int = 1
+
+
+class FindCalleesByMethodOutput(BaseModel):
+    """方法下游调用查询输出（find_callees_by_method_name）。"""
+
+    source_method: str
+    total_callees: int = 0
+    callees: list[MethodCalleeItem] = Field(default_factory=list)
+
+
 class GetFunctionDefByFunctionCallOutput(BaseModel):
     caller: Caller
     call_site: CallSite

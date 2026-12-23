@@ -19,8 +19,14 @@ from __future__ import annotations
 from typing import Any
 
 from yasa_mcp.core.context_manager import get_project_context
-from yasa_mcp.service import authscan_service, callgraph_service, code_search_service
+from yasa_mcp.service import (
+    authscan_service,
+    callgraph_service,
+    code_search_service,
+    method_callees_service,
+)
 from yasa_mcp.service.models import (
+    FindCalleesByMethodOutput,
     GetCallGraphOutput,
     GetClassDefOutput,
     GetFileContentByKeywordOutput,
@@ -217,6 +223,20 @@ class YasaToolService:
             max_output_tokens=args.get("max_output_tokens", 0),
         )
 
+    # ── find_callees_by_method_name (method-callees) ────────────────────
+    async def find_callees_by_method_name(
+        self, context: Any, args: dict[str, Any]
+    ) -> FindCalleesByMethodOutput:
+        context.set_default_task()
+        return await method_callees_service.find_callees_by_method_name(
+            context=context,
+            method_full_name=args.get("method_full_name", ""),
+            parameter_types=args.get("parameter_types"),
+            resolve_polymorphic=args.get("resolve_polymorphic", True),
+            include_jdk_calls=args.get("include_jdk_calls", False),
+            max_depth=args.get("max_depth", 1),
+        )
+
 
 _TOOL_METHODS: dict[str, str] = {
     "search_symbol": "search_symbol",
@@ -227,6 +247,7 @@ _TOOL_METHODS: dict[str, str] = {
     "get_reference_by_function": "get_reference_by_function",
     "get_function_by_call": "get_function_by_call",
     "get_call_graph": "get_call_graph",
+    "find_callees_by_method_name": "find_callees_by_method_name",
 }
 
 
