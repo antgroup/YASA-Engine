@@ -131,11 +131,12 @@ The CLI and MCP processes write daily logs to `~/.yasamcp/logs/YYYY-MM-DD.log`. 
 | `api` | `get_api_by_name` | Find implementing functions by API name |
 | `callers` | `get_reference_by_function` | Find locations where a function is called |
 | `callees` | `get_function_by_call` | Resolve the function invoked at a call site |
+| `method-callees` | `find_callees_by_method_name` | Find downstream callees of a method by FQN (with polymorphic resolution) |
 | `callgraph` | `get_call_graph` | Retrieve a function call graph |
 | — | `get_import_by_file` | Retrieve import statements from a file (MCP only) |
 | `server` | — | Start a persistent MCP process for CC/Codex to spawn |
 
-MCP provides **nine read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
+MCP provides **ten read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
 
 ## Quick Start
 
@@ -223,6 +224,15 @@ yasamcp callees "service.query(" -p /path/to/project
 yasamcp callees "mapper.insert(" --file-path src/svc/X.java --line 88 -p /path/to/project
 ```
 
+### `method-callees` — Find downstream callees by method FQN
+
+```bash
+yasamcp method-callees com.example.service.UserService.getUserOrThrow -p /path/to/project -j
+yasamcp method-callees com.example.service.UserService.find --param-type Long --include-jdk-calls -p /path/to/project -j
+```
+
+See [docs/method-callees.md](docs/method-callees.md) for detailed parameters and semantics.
+
 ### `callgraph` — Retrieve a call graph
 
 ```bash
@@ -243,7 +253,7 @@ Run `yasamcp <subcommand> -h` for the full list of parameters.
 
 ## MCP Tools
 
-yasamcp exposes **nine read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`.
+yasamcp exposes **ten read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `find_callees_by_method_name` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`.
 
 Common conventions:
 
@@ -259,6 +269,7 @@ Common conventions:
 | `get_file_by_keyword` | Search file contents by keyword | `keyword` |
 | `get_api_by_name` | Find implementing functions by API name | `api_name` |
 | `get_function_by_call` | Resolve the function invoked at a call site | — |
+| `find_callees_by_method_name` | Find downstream callees by method FQN (overload & polymorphic resolution) | `parameter_types` |
 | `get_reference_by_function` | Find locations where a function is called | — |
 | `get_call_graph` | Retrieve a function call graph | — |
 | `get_import_by_file` | Retrieve import statements from a file | — |

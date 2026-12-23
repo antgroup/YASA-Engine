@@ -129,11 +129,12 @@ CLI 与 MCP 进程的运行日志按天写入 `~/.yasamcp/logs/YYYY-MM-DD.log`�
 | `api` | `get_api_by_name` | 按接口名反查实现函数 |
 | `callers` | `get_reference_by_function` | 查函数被调用的位置 |
 | `callees` | `get_function_by_call` | 根据调用点反查被调用函数 |
+| `method-callees` | `find_callees_by_method_name` | 按方法全限定名正向查下游被调方法（含多态展开） |
 | `callgraph` | `get_call_graph` | 获取函数调用图 |
 | —— | `get_import_by_file` | 查询指定文件的 import 语句（仅 MCP） |
 | `server` | —— | 启动 MCP 常驻进程（供 CC/Codex spawn） |
 
-MCP 共 **9 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
+MCP 共 **10 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
 
 
 ## 快速使用
@@ -222,6 +223,15 @@ yasamcp callees "service.query(" -p /path/to/project
 yasamcp callees "mapper.insert(" --file-path src/svc/X.java --line 88 -p /path/to/project
 ```
 
+### `method-callees` —— 按方法全限定名查下游被调方法
+
+```bash
+yasamcp method-callees com.example.service.UserService.getUserOrThrow -p /path/to/project -j
+yasamcp method-callees com.example.service.UserService.find --param-type Long --include-jdk-calls -p /path/to/project -j
+```
+
+详细参数与语义见 [docs/method-callees.md](docs/method-callees.md)。
+
 ### `callgraph` —— 获取调用图
 
 ```bash
@@ -242,7 +252,7 @@ yasamcp server -t streamable-http --port 8000
 
 ## MCP 工具
 
-yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`。
+yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **10 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `find_callees_by_method_name` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`。
 
 通用约定：
 - 每个工具都需 `project_path`（**必填**，`string`）：已通过 CLI `init` 分析好、缓存就绪的项目路径。
@@ -257,6 +267,7 @@ yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询�
 | `get_file_by_keyword` | 按关键字搜文件内容 | `keyword` |
 | `get_api_by_name` | 按接口名反查实现函数 | `api_name` |
 | `get_function_by_call` | 根据调用点反查被调用函数 | —— |
+| `find_callees_by_method_name` | 按方法全限定名查下游被调方法（支持重载消歧与多态展开） | `parameter_types` |
 | `get_reference_by_function` | 查函数被调用的位置 | —— |
 | `get_call_graph` | 获取函数调用图 | —— |
 | `get_import_by_file` | 查询指定文件 import 语句 | —— |

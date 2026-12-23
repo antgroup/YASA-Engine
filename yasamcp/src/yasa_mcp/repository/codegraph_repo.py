@@ -256,6 +256,92 @@ class CodeGraphAnalysisRepository:
             raise
         return [{key: row[key] for key in row.keys()} for row in rows]
 
+    def _has_table(self, table_name: str) -> bool:
+        row = self._get_connection().execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+            (table_name,),
+        ).fetchone()
+        return row is not None
+
+    @timed(logger, "codegraph_repository", "find_type_nodes")
+    def find_type_nodes(self, type_name: str, *, by_fqn: bool = True) -> list[NodeRecord]:
+        """按完整限定名或短名查询类型节点（class / interface / struct 等）。"""
+        value = (type_name or "").strip()
+        if not value:
+            return []
+        template = "callee_type_nodes_by_fqn" if by_fqn else "callee_type_nodes_by_short_name"
+        try:
+            rows = self._get_connection().execute(self._statements[template], (value,)).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 类型节点查询失败: template={template}, type_name={value!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_direct_subtypes")
+    def find_direct_subtypes(self, target_node_id: str) -> list[NodeRecord]:
+        """沿 implements/extends 边查询目标类型的直接子类或实现类。"""
+        target_id = (target_node_id or "").strip()
+        if not target_id or not self._has_table("edges"):
+            return []
+        try:
+            rows = self._get_connection().execute(
+                self._statements["callee_direct_subtypes_by_target_id"],
+                (target_id,),
+            ).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 直接子类型查询失败: target_id={target_id!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_methods_by_owner_and_name")
+    def find_methods_by_owner_and_name(self, owner_fqn: str, method_name: str) -> list[NodeRecord]:
+        """查询指定类型下与方法名精确匹配的 method/function/constructor 节点。"""
+        owner = (owner_fqn or "").strip()
+        name = (method_name or "").strip()
+        if not owner or not name:
+            return []
+        try:
+            rows = self._get_connection().execute(
+                self._statements["callee_methods_by_owner_and_name"],
+                (owner, name),
+            ).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 类下方法查询失败: owner={owner!r}, method={name!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_method_nodes")
+    def find_method_nodes(self, *, qualified_name: str = "", suffix_regex: str = "") -> list[NodeRecord]:
+        """按完整限定名或后缀正则查询方法/构造器节点。"""
+        fqn = (qualified_name or "").strip()
+        suffix = (suffix_regex or "").strip()
+        if fqn:
+            template = "callee_method_nodes_by_fqn"
+            param = fqn
+        elif suffix:
+            template = "callee_method_nodes_by_suffix"
+            param = suffix
+        else:
+            return []
+        try:
+            rows = self._get_connection().execute(self._statements[template], (param,)).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 方法节点查询失败: template={template}, param={param!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
     def close(self) -> None:
         connection = getattr(self._local, "connection", None)
         if isinstance(connection, sqlite3.Connection):

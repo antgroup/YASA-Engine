@@ -117,7 +117,7 @@ class OrderedCommandGroup(click.Group):
     """自定义命令顺序，避免 Click 默认字母序。"""
     COMMAND_ORDER = [
         "init", "status", "search", "class", "func", "keywords",
-        "api", "callers", "callees", "callgraph", "server",
+        "api", "callers", "callees", "method-callees", "callgraph", "server",
     ]
 
     def list_commands(self, ctx):
@@ -364,6 +364,42 @@ def callees(ctx: click.Context, project: str, function_call: str, file_path: str
     """根据调用点信息获取被调用函数的定义，即给定函数调用代码，找到被调用函数的实现。"""
     args = {"project_path": project, "function_call": function_call, "file_path": file_path, "line": line, "max_results": max_results}
     run_tool(ctx, "get_function_by_call", args, json_output=json_output)
+
+
+# ---------------------------------------------------------------------------
+# method-callees — 按方法全限定名查询下游被调方法
+# ---------------------------------------------------------------------------
+
+
+@cli.command(name="method-callees")
+@click.argument("method_full_name")
+@click.option("--param-type", "parameter_types", multiple=True, help="形参类型（可重复传入），用于重载方法消歧")
+@click.option("--resolve-polymorphic/--no-resolve-polymorphic", default=True, help="是否展开接口/抽象类调用的具体实现，默认展开")
+@click.option("--include-jdk-calls", is_flag=True, default=False, help="是否包含 java.* / javax.* 等 JDK 标准库调用，默认排除")
+@click.option("--max-depth", type=int, default=1, help="最大正向展开深度，默认 1（仅直接被调）")
+@click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
+@click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
+@click.pass_context
+def method_callees(
+    ctx: click.Context,
+    project: str,
+    method_full_name: str,
+    parameter_types: tuple[str, ...],
+    resolve_polymorphic: bool,
+    include_jdk_calls: bool,
+    max_depth: int,
+    json_output: bool,
+) -> None:
+    """给定方法全限定名，正向查询该方法体内直接调用的所有下游方法，支持多态展开与 JDK 过滤。"""
+    args = {
+        "project_path": project,
+        "method_full_name": method_full_name,
+        "parameter_types": list(parameter_types) if parameter_types else None,
+        "resolve_polymorphic": resolve_polymorphic,
+        "include_jdk_calls": include_jdk_calls,
+        "max_depth": max_depth,
+    }
+    run_tool(ctx, "find_callees_by_method_name", args, json_output=json_output)
 
 
 # ---------------------------------------------------------------------------
