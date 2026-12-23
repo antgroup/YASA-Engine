@@ -196,6 +196,20 @@ class JavaSearch(SearchBase):
         return methods
 
     @staticmethod
+    def _parent_type_name(node) -> str | None:
+        """Read the direct type, without descending into type arguments."""
+        if node.kind() == "generic_type":
+            for child in node.children():
+                if child.kind() in ("type_identifier", "scoped_type_identifier"):
+                    return JavaSearch._parent_type_name(child)
+        if node.kind() == "scoped_type_identifier":
+            names = find_children_by_kind(node, "type_identifier")
+            return names[-1].text() if names else None
+        if node.kind() == "type_identifier":
+            return node.text()
+        return None
+
+    @staticmethod
     def _extract_class_hierarchy_info(
         class_node,
     ) -> tuple[str | None, list[str], bool, bool]:
@@ -219,31 +233,17 @@ class JavaSearch(SearchBase):
 
             elif kind == "superclass":
                 for sub in child.children():
-                    if sub.kind() == "type_identifier":
-                        superclass_name = sub.text()
-                        break
-                    if sub.kind() == "generic_type":
-                        tid = find_child_by_kind(sub, "type_identifier")
-                        if tid:
-                            superclass_name = tid.text()
+                    superclass_name = JavaSearch._parent_type_name(sub)
+                    if superclass_name:
                         break
 
             elif kind in ("super_interfaces", "extends_interfaces"):
                 for sub in child.children():
-                    if sub.kind() == "type_list":
-                        for t in sub.children():
-                            if t.kind() == "type_identifier":
-                                interface_names.append(t.text())
-                            elif t.kind() == "generic_type":
-                                tid = find_child_by_kind(t, "type_identifier")
-                                if tid:
-                                    interface_names.append(tid.text())
-                    elif sub.kind() == "type_identifier":
-                        interface_names.append(sub.text())
-                    elif sub.kind() == "generic_type":
-                        tid = find_child_by_kind(sub, "type_identifier")
-                        if tid:
-                            interface_names.append(tid.text())
+                    types = sub.children() if sub.kind() == "type_list" else [sub]
+                    for item in types:
+                        name = JavaSearch._parent_type_name(item)
+                        if name:
+                            interface_names.append(name)
 
         return superclass_name, interface_names, is_abstract, is_interface
 
@@ -279,6 +279,10 @@ class JavaSearch(SearchBase):
             superclass_name, interface_names, is_abstract, is_interface = (
                 self._extract_class_hierarchy_info(match)
             )
+
+            # The descendant rule also matches identifiers inside type arguments.
+            if parent_class_name != superclass_name and parent_class_name not in interface_names:
+                continue
 
             results.append(ClassInfo(
                 name=cls_name,
