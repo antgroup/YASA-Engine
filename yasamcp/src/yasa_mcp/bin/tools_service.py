@@ -19,7 +19,12 @@ from __future__ import annotations
 from typing import Any
 
 from yasa_mcp.core.context_manager import get_project_context
-from yasa_mcp.service import authscan_service, callgraph_service, code_search_service
+from yasa_mcp.service import (
+    authscan_service,
+    callgraph_service,
+    code_search_service,
+    upstream_call_chain_service,
+)
 from yasa_mcp.service.models import (
     GetCallGraphOutput,
     GetClassDefOutput,
@@ -29,6 +34,7 @@ from yasa_mcp.service.models import (
     GetFunctionReferenceOutput,
     QuerySymbolResult,
     RouterDef,
+    TraceUpstreamCallChainOutput,
     YasaMcpResults,
 )
 from yasa_mcp.core.exceptions import ToolError
@@ -217,6 +223,21 @@ class YasaToolService:
             max_output_tokens=args.get("max_output_tokens", 0),
         )
 
+    # ── trace_call_chain_upstream_by_method_name (upstream-chain) ───────
+    async def trace_call_chain_upstream_by_method_name(
+        self, context: Any, args: dict[str, Any]
+    ) -> TraceUpstreamCallChainOutput:
+        context.set_default_task()
+        return await upstream_call_chain_service.trace_call_chain_upstream_by_method_name(
+            context=context,
+            method_full_name=args.get("method_full_name", ""),
+            parameter_types=args.get("parameter_types"),
+            max_depth=args.get("max_depth", 5),
+            max_chains=args.get("max_chains", 50),
+            stop_at_entry_kind=args.get("stop_at_entry_kind", "controller"),
+            include_test_code=args.get("include_test_code", False),
+        )
+
 
 _TOOL_METHODS: dict[str, str] = {
     "search_symbol": "search_symbol",
@@ -227,6 +248,7 @@ _TOOL_METHODS: dict[str, str] = {
     "get_reference_by_function": "get_reference_by_function",
     "get_function_by_call": "get_function_by_call",
     "get_call_graph": "get_call_graph",
+    "trace_call_chain_upstream_by_method_name": "trace_call_chain_upstream_by_method_name",
 }
 
 

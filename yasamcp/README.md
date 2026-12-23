@@ -132,10 +132,11 @@ The CLI and MCP processes write daily logs to `~/.yasamcp/logs/YYYY-MM-DD.log`. 
 | `callers` | `get_reference_by_function` | Find locations where a function is called |
 | `callees` | `get_function_by_call` | Resolve the function invoked at a call site |
 | `callgraph` | `get_call_graph` | Retrieve a function call graph |
+| `upstream-chain` | `trace_call_chain_upstream_by_method_name` | Trace upstream call chains to entry points |
 | — | `get_import_by_file` | Retrieve import statements from a file (MCP only) |
 | `server` | — | Start a persistent MCP process for CC/Codex to spawn |
 
-MCP provides **nine read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
+MCP provides **ten read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
 
 ## Quick Start
 
@@ -230,6 +231,15 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+### `upstream-chain` — Trace upstream call chains
+
+```bash
+yasamcp upstream-chain com.example.dao.UserDao.executeRawSql -p /path/to/project -j
+yasamcp upstream-chain com.example.dao.UserDao.executeRawSql --max-depth 6 --stop-at-entry-kind controller -p /path/to/project -j
+```
+
+See [docs/upstream-call-chain.md](docs/upstream-call-chain.md) for detailed parameters and semantics.
+
 ### `server` — Start the MCP process
 
 > With the default installation, `-b` is unnecessary: engines are located automatically through `~/.yasamcp/config.json`. See [CC / Codex Integration](#cc--codex-integration) for complete client configuration examples.
@@ -243,7 +253,7 @@ Run `yasamcp <subcommand> -h` for the full list of parameters.
 
 ## MCP Tools
 
-yasamcp exposes **nine read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`.
+yasamcp exposes **ten read-only query tools** through a persistent MCP process using stdio by default: `search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `trace_call_chain_upstream_by_method_name` / `get_import_by_file`.
 
 Common conventions:
 
@@ -261,6 +271,7 @@ Common conventions:
 | `get_function_by_call` | Resolve the function invoked at a call site | — |
 | `get_reference_by_function` | Find locations where a function is called | — |
 | `get_call_graph` | Retrieve a function call graph | — |
+| `trace_call_chain_upstream_by_method_name` | Trace upstream call chains to entry points (cycle & route detection) | `parameter_types` |
 | `get_import_by_file` | Retrieve import statements from a file | — |
 
 > ⚠️ **`init` is not an MCP tool**. The MCP process only performs read-only queries; it does not write caches or run incremental analysis. Initialize the project first with CLI `yasamcp init`.

@@ -24,7 +24,7 @@ def runner():
 # 所有对外暴露的子命令
 SUBCOMMANDS = [
     "init", "search", "class", "func",
-    "keywords", "callees", "callers", "callgraph", "api", "server",
+    "keywords", "callees", "callers", "callgraph", "upstream-chain", "api", "server",
 ]
 
 
