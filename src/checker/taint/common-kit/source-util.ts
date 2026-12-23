@@ -249,6 +249,22 @@ function introduceFuncArgTaintByRuleConfig(scope: any, node: any, callInfo: Call
 }
 
 /**
+ * 跨平台匹配 sourcefile 与 scopeFile（兼容 Windows 反斜杠与 POSIX 正斜杠）
+ * @param sourcefile - AST 节点源文件路径
+ * @param scopeFile - 规则或入口点作用域文件路径
+ * @returns {boolean} 是否匹配
+ */
+function sourceFileMatchesScope(sourcefile: unknown, scopeFile: unknown): boolean {
+  if (typeof sourcefile !== 'string' || typeof scopeFile !== 'string') {
+    return false
+  }
+  if (sourcefile.includes(scopeFile)) {
+    return true
+  }
+  return sourcefile.replace(/\\/g, '/').includes(scopeFile.replace(/\\/g, '/'))
+}
+
+/**
  *
  * @param analyzer
  * @param scope
@@ -284,10 +300,10 @@ function introduceTaintAtIdentifier(analyzer: any, scope: any, node: any, res: a
         if (valStart === 'all' && valEnd === 'all' && val.scopeFile === 'all' && val.scopeFunc === 'all') {
           shouldMark = true
         } else if (valStart === 'all' && valEnd === 'all' && val.scopeFile !== 'all' && val.scopeFunc === 'all') {
-          if (typeof node.loc.sourcefile === 'string' && node.loc.sourcefile.includes(val.scopeFile)) {
+          if (sourceFileMatchesScope(node.loc?.sourcefile, val.scopeFile)) {
             shouldMark = true
           }
-        } else if (node.loc.sourcefile.includes(val.scopeFile) && nodeStart >= valStart && nodeEnd <= valEnd) {
+        } else if (sourceFileMatchesScope(node.loc?.sourcefile, val.scopeFile) && nodeStart >= valStart && nodeEnd <= valEnd) {
           shouldMark = true
         }
 

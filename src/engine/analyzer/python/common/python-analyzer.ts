@@ -1039,7 +1039,9 @@ class PythonAnalyzer extends Analyzer {
         try {
           ;(this as any)[processingKey] = true
 
-          const cachedModule = this.topScope.context.modules.members.get(actualPath)
+          const cachedModule =
+            this.topScope.context.modules.members.get(actualPath) ||
+            this.topScope.context.modules.members.get(actualPath.replace(/\\/g, '/'))
           if (cachedModule) {
             const field = getField(cachedModule)
             delete (this as any)[processingKey]
@@ -1048,7 +1050,7 @@ class PythonAnalyzer extends Analyzer {
             return result
           }
 
-          const ast = this.pyAstParseManager[actualPath]
+          const ast = this.pyAstParseManager[actualPath] || this.pyAstParseManager[actualPath.replace(/\\/g, '/')]
           if (ast) {
             const module = this.processModule(ast, actualPath)
             if (module) {
@@ -1919,12 +1921,13 @@ class PythonAnalyzer extends Analyzer {
       return this.topScope.context.modules.members.get(filename)
     }
 
-    const fullString = path.dirname(filename)
-    const parts = Config.maindir.split('/')
+    const fullString = path.dirname(filename).replace(/\\/g, '/')
+    const normalizedMaindir = (Config.maindir || '').replace(/\\/g, '/')
+    const parts = normalizedMaindir.split('/')
     const appName = parts[parts.length - 1]
     let packageName = appName
     if (fullString) {
-      if (fullString !== Config.maindir) {
+      if (fullString !== normalizedMaindir) {
         const index = fullString?.indexOf(appName)
         if (index === -1) {
           return ''
@@ -2124,7 +2127,15 @@ class PythonAnalyzer extends Analyzer {
     this.performanceTracker.start('preProcess.parseCode')
     this.pyAstParseManager = await Parser.parseProject(dir, options, this.sourceCodeCache)
     for (const mod of modules) {
-      if (this.pyAstParseManager[mod.file]) continue
+      const normalizedFile = path.normalize(mod.file)
+      const existingAst =
+        this.pyAstParseManager[mod.file] ||
+        this.pyAstParseManager[normalizedFile] ||
+        this.pyAstParseManager[normalizedFile.replace(/\\/g, '/')]
+      if (existingAst) {
+        this.pyAstParseManager[mod.file] = existingAst
+        continue
+      }
       const ast = Parser.parseSingleFile(mod.file, { ...options, sourcefile: mod.file }, this.sourceCodeCache)
       if (ast) {
         this.pyAstParseManager[mod.file] = ast

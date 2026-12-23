@@ -53,13 +53,17 @@ function buildUASTPython(rootDir: string, options?: BuildOptions): string | null
 
   // 并行任务数：根据 CPU 核心数自动设置
   const numJobs = os.cpus().length
-  const command = `${quoteShellArg(uast4pyPath)} ${isSingle} --rootDir=${quoteShellArg(rootDir)} --output=${quoteShellArg(outputPath)} -j${numJobs}`
+  const args: string[] = []
+  if (isSingle) {
+    args.push(isSingle)
+  }
+  args.push(`--rootDir=${rootDir}`, `--output=${outputPath}`, `-j${numJobs}`)
 
   try {
     const optionForCommand = {
       maxBuffer: 5 * 1024 * 1024 * 1024, // 5GB
     }
-    ChildProcess.execSync(command, optionForCommand)
+    ChildProcess.execFileSync(uast4pyPath, args, optionForCommand)
     return outputPath
   } catch (e) {
     // eslint-disable-next-line prettier/prettier
@@ -189,22 +193,12 @@ function extractFailedSourcePath(errorText: string): string | null {
 }
 
 /**
- * 转义 shell 单参数：单引号包裹并把内部单引号转义，
- * 防止被扫描仓库路径/文件名中的 shell 元字符在 execSync 时被解释执行
- * @param value - 任意来自被扫描仓库的路径或文件名
- * @returns 已用单引号安全包裹的 shell 字面量
- */
-function quoteShellArg(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`
-}
-
-/**
  * BOM 失败兜底：拷贝到 tmpdir 去 BOM，singleFileParse 重跑，路径反向映射回原 path
  * 严禁修改用户源码（rootDir 内任何路径都不写入）
  * @param originalPath - 原始源文件绝对路径（位于 rootDir 内）
  * @param tmpRoot - 本次 parsePackages 调用专属 tmpdir
  * @param uast4pyPath - uast4py 二进制路径
- * @returns 反向映射后的 UAST 对象，失败返回 null
+ * @returns {any | null} 反向映射后的 UAST 对象，失败返回 null
  */
 function tryRecoverBomFile(
   originalPath: string,
@@ -230,9 +224,9 @@ function tryRecoverBomFile(
     }
     fs.writeFileSync(tmpInputPath, buf.subarray(3))
 
-    // singleFileParse 直接调 binary，避免 buildUASTPython 修改模块级 uastFilePath
-    const cmd: string = `${quoteShellArg(uast4pyPath)} --singleFileParse --rootDir=${quoteShellArg(tmpInputPath)} --output=${quoteShellArg(tmpOutputPath)} -j1`
-    ChildProcess.execSync(cmd, { maxBuffer: 5 * 1024 * 1024 * 1024 })
+    // singleFileParse 直接调 binary（execFileSync 免 shell 解析，跨 Windows/POSIX 兼容）
+    const args: string[] = ['--singleFileParse', `--rootDir=${tmpInputPath}`, `--output=${tmpOutputPath}`, '-j1']
+    ChildProcess.execFileSync(uast4pyPath, args, { maxBuffer: 5 * 1024 * 1024 * 1024 })
 
     if (!fs.existsSync(tmpOutputPath)) {
       return null
@@ -319,7 +313,7 @@ function parsePackages(pyAstParseManager: any, rootDir: string, options?: BuildO
         if (recovered !== null) {
           const filename: string | undefined = recovered?.loc?.sourcefile
           if (filename) {
-            pyAstParseManager[filename] = recovered
+            pyAstParseManager[path.normalize(filename)] = recovered
           }
           if (fs.existsSync(uastFile.file)) {
             deleteUASTPython(uastFile.file)
@@ -355,7 +349,7 @@ function parsePackages(pyAstParseManager: any, rootDir: string, options?: BuildO
 
       const filename = obj?.loc?.sourcefile
       if (filename) {
-        pyAstParseManager[filename] = obj
+        pyAstParseManager[path.normalize(filename)] = obj
       }
     }
   } catch (e) {
