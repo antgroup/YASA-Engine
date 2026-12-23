@@ -94,6 +94,12 @@ class SearchBase(ABC):
 
     # ---- Common methods (shared across languages) ----
 
+    def _extract_annotations(self, node) -> list[str]:
+        return []
+
+    def _extract_parameter_annotations(self, node) -> list[dict[str, str]]:
+        return []
+
     def find_functions_by_name(
         self, file_path: Path, func_name: str, project_path: Path | None = None
     ) -> list[FuncInfo]:
@@ -128,6 +134,8 @@ class SearchBase(ABC):
                     signature=sig,
                     location=loc,
                     content=content,
+                    annotations=self._extract_annotations(match),
+                    parameter_annotations=self._extract_parameter_annotations(match),
                 )
             )
         return results
