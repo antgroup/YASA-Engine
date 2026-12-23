@@ -206,7 +206,8 @@ def _function_pattern(name: str, language: str) -> str | None:
         return (
             rf"(function\s+{escaped}\s*\(|"
             rf"(const|let|var)\s+{escaped}\s*=\s*(async\s*)?(function\b|\(?[^=;]*\)?\s*=>)|"
-            rf"\b{escaped}\s*\()"
+            # A TypeScript type parameter list can precede the parameters.
+            rf"\b{escaped}\s*[(<])"
         )
     return None
 
