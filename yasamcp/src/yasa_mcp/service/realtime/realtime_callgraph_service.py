@@ -170,13 +170,18 @@ def _parse_callee_name(function_call: str) -> str:
         if call_prefix.startswith(prefix):
             call_prefix = call_prefix[len(prefix):].strip()
 
-    # 剥离泛型参数：f1<T> → f1, List<String> → List
-    angle_idx = call_prefix.find("<")
-    if angle_idx > 0:
-        call_prefix = call_prefix[:angle_idx].strip()
+    # Java puts explicit type arguments before the method name, as in
+    # service.<List<User>>load(). Keep trailing type arguments out of the name.
+    prefix, angle, rest = call_prefix.partition("<")
+    if angle:
+        if prefix.rstrip().endswith(".") and ">" in rest:
+            method = rest.rsplit(">", 1)[1].strip()
+            if method:
+                return method
+        call_prefix = prefix.strip()
 
     if "." in call_prefix:
-        return call_prefix.rsplit(".", 1)[1]
+        return call_prefix.rsplit(".", 1)[1].strip()
     return call_prefix
 
 
