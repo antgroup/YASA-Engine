@@ -717,7 +717,16 @@ function extractRelativePath(fullPath: string, dir: string): string | null {
   if (!dir) {
     return null
   }
-  let relativePath = fullPath.substring(dir.length)
+  const normalizedFullPath = fullPath.replace(/\\/g, '/')
+  const normalizedDir = dir.replace(/\\/g, '/').replace(/\/+$/, '')
+  let relativePath: string
+  if (normalizedDir === '') {
+    relativePath = normalizedFullPath
+  } else if (normalizedFullPath === normalizedDir || normalizedFullPath.startsWith(`${normalizedDir}/`)) {
+    relativePath = normalizedFullPath.substring(normalizedDir.length)
+  } else {
+    relativePath = normalizedFullPath.substring(dir.length)
+  }
   if (!relativePath.startsWith('/')) {
     relativePath = `/${relativePath}`
   }
@@ -826,9 +835,19 @@ function resolveProjectRoot(): string {
   return projectRoot
 }
 
+/**
+ * 在指定目录下按约定布局解析 UAST 二进制路径
+ * @param baseDir - 基础目录
+ * @param binaryName - 二进制名
+ * @returns {string | null} 解析到的二进制路径
+ */
 function resolveBinaryFromDir(baseDir: string, binaryName: string): string | null {
   const candidate = path.join(baseDir, binaryName, binaryName)
   if (fs.existsSync(candidate)) return candidate
+  if (process.platform === 'win32') {
+    const winCandidate = `${candidate}.exe`
+    if (fs.existsSync(winCandidate)) return winCandidate
+  }
   return null
 }
 
