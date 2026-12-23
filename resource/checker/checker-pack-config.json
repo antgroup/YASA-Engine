@@ -98,6 +98,15 @@
     "description": "Express 污点追踪"
   },
   {
+    "checkerPackId": "taint-flow-nestjs",
+    "checkerIds": [
+      "taint_flow_nestjs_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "NestJS 污点追踪"
+  },
+  {
     "checkerPackId": "taint-flow-nodejs-cli",
     "checkerIds": [
       "taint_flow_nodejs_cli_input",

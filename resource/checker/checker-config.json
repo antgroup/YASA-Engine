@@ -125,6 +125,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
   },
   {
+    "checkerId": "taint_flow_nestjs_input",
+    "checkerPath": "checker/taint/js/nestjs/nestjs-taint-checker.ts",
+    "description": "TypeScript/JavaScript NestJS框架污点分析checker（支持HTTP/GraphQL/WebSocket/Microservices入口采集、装饰器源标记与构造器DI跨类传播）",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_nestjs.json"
+  },
+  {
     "checkerId": "taint_flow_js_input",
     "checkerPath": "checker/taint/js/js-taint-checker.ts",
     "description": "JavaScript原生污点分析checker，会使用CallGraph边界制作entrypoint",
