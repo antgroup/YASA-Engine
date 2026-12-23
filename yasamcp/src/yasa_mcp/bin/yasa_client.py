@@ -117,7 +117,7 @@ class OrderedCommandGroup(click.Group):
     """自定义命令顺序，避免 Click 默认字母序。"""
     COMMAND_ORDER = [
         "init", "status", "search", "class", "func", "keywords",
-        "api", "callers", "callees", "callgraph", "server",
+        "api", "callers", "callees", "callgraph", "upstream-chain", "server",
     ]
 
     def list_commands(self, ctx):
@@ -388,6 +388,45 @@ def callgraph(ctx: click.Context, project: str, name: str, fqn: str, file_path: 
     """获取函数的调用图，返回指定函数的调用关系链路，可控制展开深度和每个节点的被调用函数数量。"""
     args = {"project_path": project, "name": name, "function_fqn": fqn, "file_path": file_path, "line": line, "depth": depth, "use_regex": use_regex, "detail_level": detail_level, "max_callees_per_node": max_callees_per_node, "exclude_undefined_function_call": exclude_undefined_function_call}
     run_tool(ctx, "get_call_graph", args, json_output=json_output)
+
+
+# ---------------------------------------------------------------------------
+# upstream-chain — 反向追溯方法上游调用链
+# ---------------------------------------------------------------------------
+
+
+@cli.command(name="upstream-chain")
+@click.argument("method_full_name")
+@click.option("--param-type", "parameter_types", multiple=True, help="形参类型（可重复传入），用于重载方法消歧")
+@click.option("--max-depth", type=int, default=5, help="最大调用链深度限制，默认 5，最大 10")
+@click.option("--max-chains", type=int, default=50, help="返回的不同调用链数量上限，默认 50")
+@click.option("--stop-at-entry-kind", type=click.Choice(["any", "controller", "public_api", "none"]), default="controller", help="停止追溯的入口类型：any / controller / public_api / none，默认 controller")
+@click.option("--include-test-code", is_flag=True, default=False, help="是否包含测试代码中的上游调用，默认排除")
+@click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
+@click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
+@click.pass_context
+def upstream_chain(
+    ctx: click.Context,
+    project: str,
+    method_full_name: str,
+    parameter_types: tuple[str, ...],
+    max_depth: int,
+    max_chains: int,
+    stop_at_entry_kind: str,
+    include_test_code: bool,
+    json_output: bool,
+) -> None:
+    """从目标方法出发反向追溯上游调用链，识别入口点与 HTTP 路由，并检测循环调用。"""
+    args = {
+        "project_path": project,
+        "method_full_name": method_full_name,
+        "parameter_types": list(parameter_types) if parameter_types else None,
+        "max_depth": max_depth,
+        "max_chains": max_chains,
+        "stop_at_entry_kind": stop_at_entry_kind,
+        "include_test_code": include_test_code,
+    }
+    run_tool(ctx, "trace_call_chain_upstream_by_method_name", args, json_output=json_output)
 
 
 

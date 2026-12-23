@@ -130,10 +130,11 @@ CLI 与 MCP 进程的运行日志按天写入 `~/.yasamcp/logs/YYYY-MM-DD.log`�
 | `callers` | `get_reference_by_function` | 查函数被调用的位置 |
 | `callees` | `get_function_by_call` | 根据调用点反查被调用函数 |
 | `callgraph` | `get_call_graph` | 获取函数调用图 |
+| `upstream-chain` | `trace_call_chain_upstream_by_method_name` | 反向追溯方法上游调用链并识别入口点 |
 | —— | `get_import_by_file` | 查询指定文件的 import 语句（仅 MCP） |
 | `server` | —— | 启动 MCP 常驻进程（供 CC/Codex spawn） |
 
-MCP 共 **9 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
+MCP 共 **10 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
 
 
 ## 快速使用
@@ -229,6 +230,15 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+### `upstream-chain` —— 反向追溯方法上游调用链
+
+```bash
+yasamcp upstream-chain com.example.dao.UserDao.executeRawSql -p /path/to/project -j
+yasamcp upstream-chain com.example.dao.UserDao.executeRawSql --max-depth 6 --stop-at-entry-kind controller -p /path/to/project -j
+```
+
+详细参数与语义见 [docs/upstream-call-chain.md](docs/upstream-call-chain.md)。
+
 ### `server` —— 启动 MCP 进程
 
 > 默认安装后无需 `-b`（引擎经 `~/.yasamcp/config.json` 自动定位）；完整客户端集成配置见 [CC / Codex 集成](#cc--codex-集成)。
@@ -242,7 +252,7 @@ yasamcp server -t streamable-http --port 8000
 
 ## MCP 工具
 
-yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `get_import_by_file`。
+yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **10 个只读查询工具**：`search_symbol` / `get_class_by_name` / `get_function` / `get_file_by_keyword` / `get_api_by_name` / `get_function_by_call` / `get_reference_by_function` / `get_call_graph` / `trace_call_chain_upstream_by_method_name` / `get_import_by_file`。
 
 通用约定：
 - 每个工具都需 `project_path`（**必填**，`string`）：已通过 CLI `init` 分析好、缓存就绪的项目路径。
@@ -259,6 +269,7 @@ yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询�
 | `get_function_by_call` | 根据调用点反查被调用函数 | —— |
 | `get_reference_by_function` | 查函数被调用的位置 | —— |
 | `get_call_graph` | 获取函数调用图 | —— |
+| `trace_call_chain_upstream_by_method_name` | 反向追溯方法上游调用链（支持入口识别与环路检测） | `parameter_types` |
 | `get_import_by_file` | 查询指定文件 import 语句 | —— |
 
 > ⚠️ **`init` 不在 MCP 工具中**。MCP 进程只用于只读查询，不写缓存、不跑增量；初始化必须先用 CLI `yasamcp init`。
