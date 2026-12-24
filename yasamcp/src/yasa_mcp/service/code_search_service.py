@@ -14,7 +14,6 @@
 """
 import bisect
 import logging
-import re
 import time
 from pathlib import Path
 
@@ -788,17 +787,6 @@ def get_file_by_keyword(
     keywords = normalize_selector(keyword)
     if not keywords:
         return []
-    if use_regex:
-        for value in keywords:
-            try:
-                re.compile(value)
-            except re.error as exc:
-                log_util.warning(
-                    f"get_file_by_keyword: 非法正则 keyword={value!r}, error={exc}",
-                    logger=logger,
-                )
-                return []
-
     limit = max_results if max_results > 0 else 0
     results = []
 
