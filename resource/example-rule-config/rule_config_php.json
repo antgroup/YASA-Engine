@@ -725,6 +725,293 @@
           ],
           "attribute": "PhpPathTraversal",
           "fsig": "chown"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "select"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "selectOne"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "insert"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "update"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "statement"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "unprepared"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "DB",
+          "fsig": "raw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "whereRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "orWhereRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "havingRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "orHavingRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "orderByRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "selectRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSqlInjection",
+          "calleeType": "*",
+          "fsig": "groupByRaw"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSTI",
+          "calleeType": "Blade",
+          "fsig": "render"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSTI",
+          "calleeType": "Blade",
+          "fsig": "compileString"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpOpenRedirect",
+          "fsig": "redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpOpenRedirect",
+          "calleeType": "Redirect",
+          "fsig": "to"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpOpenRedirect",
+          "calleeType": "Redirect",
+          "fsig": "away"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpOpenRedirect",
+          "calleeType": "*",
+          "fsig": "away"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "put"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "download"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "path"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "Storage",
+          "fsig": "readStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "*",
+          "fsig": "download"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal",
+          "calleeType": "*",
+          "fsig": "readStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "put"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "patch"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "head"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "PhpSSRF",
+          "calleeType": "Http",
+          "fsig": "send"
         }
       ]
     },

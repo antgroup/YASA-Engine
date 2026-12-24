@@ -26,6 +26,10 @@ const {
 const {
   findCustomDataBucketEntryPoints,
 } = require('../../../engine/analyzer/php/custom/entrypoint-collector/custom-databucket-entrypoint')
+const {
+  findLaravelEntryPoints,
+  getLaravelSourceList,
+} = require('../../../engine/analyzer/php/laravel/entrypoint-collector/laravel-entrypoint')
 const TaintOutputStrategy = require('../../common/output/taint-output-strategy')
 const entryPointConfig = require('../../../engine/analyzer/common/entrypoint/current-entrypoint')
 const {
@@ -40,6 +44,7 @@ const TAINT_TAG_NAME = 'PHP_INPUT'
  */
 class PhpDefaultTaintChecker extends TaintChecker {
   entryPoints: any[]
+  isLaravelProject: boolean
 
   /**
    * @param resultManager
@@ -47,6 +52,7 @@ class PhpDefaultTaintChecker extends TaintChecker {
   constructor(resultManager: any) {
     super(resultManager, 'taint_flow_php_input')
     this.entryPoints = []
+    this.isLaravelProject = false
   }
 
   /**
@@ -96,6 +102,10 @@ class PhpDefaultTaintChecker extends TaintChecker {
       ? [existingFuncCallReturnValueTaintSource]
       : []
     sources.FuncCallReturnValueTaintSource.push(...selfCollectFuncCallReturnValueTaintSource)
+    if (this.isLaravelProject) {
+      const { selfCollectFuncCallReturnValueTaintSource: laravelSources } = getLaravelSourceList()
+      sources.FuncCallReturnValueTaintSource.push(...laravelSources)
+    }
   }
 
   /**
@@ -125,11 +135,22 @@ class PhpDefaultTaintChecker extends TaintChecker {
       return
     }
 
-    // 优先：Sparta 框架 Controller action entrypoint
-    const spartaEntryPoints = findSpartaEntryPoints(analyzer, Config.maindirPrefix || Config.maindir)
-    if (spartaEntryPoints.length > 0) {
-      // 框架 entrypoints 需要解析 symVal，复用 ruleconfig entrypoint 的解析逻辑
-      this.resolveFrameworkEntryPoints(analyzer, spartaEntryPoints)
+    // 优先：Laravel 框架路由与控制器 entrypoint（检测到 Illuminate/Route:: 特征时启用）
+    const laravelResult = findLaravelEntryPoints(analyzer, Config.maindirPrefix || Config.maindir)
+    if (laravelResult.isLaravel) {
+      this.isLaravelProject = true
+      if (laravelResult.entryPoints.length > 0) {
+        this.entryPoints.push(...laravelResult.entryPoints)
+      }
+    }
+
+    // Sparta 框架 Controller action entrypoint
+    if (this.entryPoints.length === 0) {
+      const spartaEntryPoints = findSpartaEntryPoints(analyzer, Config.maindirPrefix || Config.maindir)
+      if (spartaEntryPoints.length > 0) {
+        // 框架 entrypoints 需要解析 symVal，复用 ruleconfig entrypoint 的解析逻辑
+        this.resolveFrameworkEntryPoints(analyzer, spartaEntryPoints)
+      }
     }
 
     // SOA Service entrypoint：类名以 Svc/Service 结尾的服务类方法
@@ -335,7 +356,9 @@ class PhpDefaultTaintChecker extends TaintChecker {
 
     if (!ndResultWithMatchedSanitizerTagsArray) return
 
-    for (const ndResultWithMatchedSanitizerTags of ndResultWithMatchedSanitizerTagsArray) {
+    const filteredMatches = this.deduplicateOverlappingSourceMatches(ndResultWithMatchedSanitizerTagsArray)
+
+    for (const ndResultWithMatchedSanitizerTags of filteredMatches) {
       const { nd, matchedSanitizerTags } = ndResultWithMatchedSanitizerTags
       let ruleName = (rule as any).fsig
       if (typeof (rule as any).attribute !== 'undefined') {
@@ -387,6 +410,92 @@ class PhpDefaultTaintChecker extends TaintChecker {
       const argv = analyzer.processInstruction(epSym, paramId, state)
       IntroduceTaint.markTaintSource(argv, { path: para, kind: TAINT_TAG_NAME })
     }
+  }
+
+  /**
+   * 从 CallExpression 节点中提取最左根接收者标识符名（如 $request->input('x') -> 'request'）
+   * @param callNode CallExpression AST 节点
+   * @returns {string | null} 根接收者变量名或 null
+   */
+  extractCallReceiverName(callNode: any): string | null {
+    let curr = callNode?.callee
+    while (curr?.type === 'MemberAccess') {
+      curr = curr.object
+      if (curr?.type === 'CallExpression') curr = curr.callee
+    }
+    return curr?.type === 'Identifier' ? curr.name : null
+  }
+
+  /**
+   * 生成 trace step 位置指纹（file@line@affectedNodeName）
+   * @param step trace 中的单步对象
+   * @returns {string} 位置指纹
+   */
+  getTraceStepKey(step: any): string {
+    if (!step) return ''
+    const lineStr = Array.isArray(step.line) ? step.line.join(',') : step.line ?? ''
+    return `${step.file || ''}@${lineStr}@${step.affectedNodeName || ''}`
+  }
+
+  /**
+   * 去除同一 sink 调用中重叠的冗余 source 命中：
+   * 当入口参数 $request 既被标为参数 source，又调用了显式返回值 getter（如 $request->input('x')）时，
+   * 两条 trace 会在下游同一个 Var Pass（如 $name = $request->input('name')）汇合，优先保留更精确的
+   * CallExpression getter 链路；同样地，链式调用 request()->input('x') 优先保留外层调用。
+   * 不影响独立参数（如 route 参数 $id）或无 getter 时的直接属性读取（$request->x）。
+   * @param matches SanitizerChecker 返回的命中数组
+   * @returns {any[]} 去重后的命中数组
+   */
+  deduplicateOverlappingSourceMatches(matches: any[]): any[] {
+    if (!Array.isArray(matches) || matches.length <= 1) return matches
+
+    const callDownstreamKeys = new Set<string>()
+    const callReceiverNames = new Set<string>()
+    const callLineMaxSpan = new Map<string, number>()
+
+    for (const m of matches) {
+      const trace = m?.nd?.taint?.getFirstTrace?.()
+      const srcNode = Array.isArray(trace) ? trace[0]?.node : null
+      if (srcNode?.type !== 'CallExpression') continue
+
+      if (trace.length >= 2) {
+        callDownstreamKeys.add(this.getTraceStepKey(trace[trace.length - 1]))
+      }
+      const recv = this.extractCallReceiverName(srcNode)
+      if (recv) callReceiverNames.add(recv)
+
+      const lineKey = `${trace[0].file || ''}@${trace[0].line ?? ''}`
+      const span = (srcNode.loc?.end?.column ?? 0) - (srcNode.loc?.start?.column ?? 0)
+      if (span > (callLineMaxSpan.get(lineKey) ?? -1)) callLineMaxSpan.set(lineKey, span)
+    }
+
+    if (callLineMaxSpan.size === 0) return matches
+
+    return matches.filter((m) => {
+      const trace = m?.nd?.taint?.getFirstTrace?.()
+      const srcNode = Array.isArray(trace) ? trace[0]?.node : null
+      if (!srcNode) return true
+
+      if (srcNode.type === 'VariableDeclaration') {
+        const sharesDownstream =
+          trace.length >= 2 && trace.slice(1).some((step: any) => callDownstreamKeys.has(this.getTraceStepKey(step)))
+        if (sharesDownstream) return false
+        const isInlineCallReceiver =
+          callReceiverNames.has(srcNode.id?.name) &&
+          (trace.length === 1 ||
+            trace.slice(1).some((step: any) => callLineMaxSpan.has(`${step.file || ''}@${step.line ?? ''}`)))
+        if (isInlineCallReceiver) return false
+      }
+      if (srcNode.type === 'CallExpression' && trace.length >= 2) {
+        const lineKey = `${trace[0].file || ''}@${trace[0].line ?? ''}`
+        const span = (srcNode.loc?.end?.column ?? 0) - (srcNode.loc?.start?.column ?? 0)
+        const maxSpan = callLineMaxSpan.get(lineKey) ?? span
+        if (span < maxSpan && callDownstreamKeys.has(this.getTraceStepKey(trace[trace.length - 1]))) {
+          return false
+        }
+      }
+      return true
+    })
   }
 
   /**
