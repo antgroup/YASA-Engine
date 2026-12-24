@@ -725,6 +725,38 @@
           ],
           "attribute": "PhpPathTraversal",
           "fsig": "chown"
+        },
+        {
+          "fsig": "ssh2_exec",
+          "calleeType": "",
+          "args": [
+            "1"
+          ],
+          "attribute": "PhpCommandInjection"
+        },
+        {
+          "fsig": "extractTo",
+          "calleeType": "ZipArchive",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal"
+        },
+        {
+          "fsig": "extractTo",
+          "calleeType": "PharData",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpPathTraversal"
+        },
+        {
+          "fsig": "yaml_parse",
+          "calleeType": "",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpDeserialization"
         }
       ]
     },

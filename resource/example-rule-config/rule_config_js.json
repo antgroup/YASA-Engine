@@ -518,105 +518,154 @@
             "0"
           ],
           "attribute": "NodejsFileOperator",
-          "fsig": "ssh2-sftp-client.get"
+          "fsig": "ssh2-sftp-client.get",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsFileOperator",
-          "fsig": "fs.readFileSync"
+          "fsig": "fs.readFileSync",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsFileOperator",
-          "fsig": "rimraf"
+          "fsig": "rimraf",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "1"
           ],
           "attribute": "NodejsFileOperator",
-          "fsig": "ssh2-sftp-client.put"
+          "fsig": "ssh2-sftp-client.put",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "vm.runInNewContext"
+          "fsig": "vm.runInNewContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "vm.runInContext"
+          "fsig": "vm.runInContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "vm.runInThisContext"
+          "fsig": "vm.runInThisContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "node:vm.runInNewContext"
+          "fsig": "node:vm.runInNewContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "node:vm.runInContext"
+          "fsig": "node:vm.runInContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "node:vm.runInThisContext"
+          "fsig": "node:vm.runInThisContext",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "child_process.exec"
+          "fsig": "child_process.exec",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "child_process.spawn"
+          "fsig": "child_process.spawn",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "eval"
+          "fsig": "eval",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "exec"
+          "fsig": "exec",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsExec",
-          "fsig": "execSync"
+          "fsig": "execSync",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -700,28 +749,40 @@
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "mysql2.createConnection.query"
+          "fsig": "mysql2.createConnection.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "connection.query"
+          "fsig": "connection.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "mysql2.createConnection.query"
+          "fsig": "mysql2.createConnection.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "conn.query"
+          "fsig": "conn.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "fsig": "dom-iterator.next",
@@ -734,119 +795,175 @@
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "this.ctx.app.mysql.query"
+          "fsig": "this.ctx.app.mysql.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "ctx.app.mysql.query"
+          "fsig": "ctx.app.mysql.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "0"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "this.app.mysql.query"
+          "fsig": "this.app.mysql.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "sequelize.query"
+          "fsig": "sequelize.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "connection.query"
+          "fsig": "connection.query",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "prisma.$queryRawUnsafe"
+          "fsig": "prisma.$queryRawUnsafe",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "Model.where"
+          "fsig": "Model.where",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsSqlInjection",
-          "fsig": "User.query().whereRaw"
+          "fsig": "User.query().whereRaw",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsCommandInjection",
-          "fsig": "child_process.exec"
+          "fsig": "child_process.exec",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsCommandInjection",
-          "fsig": "child_process.spawn"
+          "fsig": "child_process.spawn",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsCommandInjection",
-          "fsig": "child_process.execSync"
+          "fsig": "child_process.execSync",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsCommandInjection",
-          "fsig": "shelljs.exec"
+          "fsig": "shelljs.exec",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
-          "fsig": "fs.readFileSync"
+          "fsig": "fs.readFileSync",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
-          "fsig": "fs.writeFileSync"
+          "fsig": "fs.writeFileSync",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
-          "fsig": "fs.createReadStream"
+          "fsig": "fs.createReadStream",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
-          "fsig": "res.sendFile"
+          "fsig": "res.sendFile",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
-          "fsig": "express.static"
+          "fsig": "express.static",
+          "sanitizerIds": [
+            "js.integer.parseInt",
+            "js.path.basename"
+          ]
         },
         {
           "args": [
@@ -916,21 +1033,30 @@
             "*"
           ],
           "attribute": "NodejsXSS",
-          "fsig": "dangerouslySetInnerHTML"
+          "fsig": "dangerouslySetInnerHTML",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsXSS",
-          "fsig": "v-html"
+          "fsig": "v-html",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsXSS",
-          "fsig": "[innerHTML]"
+          "fsig": "[innerHTML]",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
@@ -979,21 +1105,30 @@
             "*"
           ],
           "attribute": "NodejsResponseWrite",
-          "fsig": "res.send"
+          "fsig": "res.send",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsResponseWrite",
-          "fsig": "res.json"
+          "fsig": "res.json",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
             "*"
           ],
           "attribute": "NodejsResponseWrite",
-          "fsig": "res.end"
+          "fsig": "res.end",
+          "sanitizerIds": [
+            "js.DOMPurify.sanitize"
+          ]
         },
         {
           "args": [
@@ -1008,6 +1143,89 @@
           ],
           "attribute": "NodejsInfoLeak",
           "fsig": "console.error"
+        },
+        {
+          "fsig": "child_process.execFile",
+          "calleeType": "",
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "child_process.execFileSync",
+          "calleeType": "",
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "child_process.spawnSync",
+          "calleeType": "",
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "js-yaml.load",
+          "calleeType": "",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCodeInjection",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "knex.raw",
+          "calleeType": "",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSqlInjection",
+          "sanitizerIds": [
+            "js.integer.parseInt"
+          ]
+        }
+      ]
+    },
+    "sanitizers": {
+      "FunctionCallSanitizer": [
+        {
+          "id": "js.integer.parseInt",
+          "fsig": "parseInt",
+          "calleeType": "",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "js.path.basename",
+          "fsig": "path.basename",
+          "calleeType": "",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "js.DOMPurify.sanitize",
+          "fsig": "DOMPurify.sanitize",
+          "calleeType": "",
+          "from": "0",
+          "to": "R"
         }
       ]
     }
