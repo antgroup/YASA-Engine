@@ -1,0 +1,81 @@
+[
+  {
+    "checkerIds": ["taint_flow_hono_input"],
+    "sources": {},
+    "sanitizers": [
+      {
+        "id": "hono-parse-int",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "parseInt",
+        "args": ["0"]
+      }
+    ],
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "child_process.exec",
+          "args": ["0"],
+          "attribute": "CommandInjection",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        {
+          "fsig": "child_process.execSync",
+          "args": ["0"],
+          "attribute": "CommandInjection",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        {
+          "fsig": "child_process.spawn",
+          "args": ["0", "1"],
+          "attribute": "CommandInjection",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        {
+          "fsig": "child_process.execFile",
+          "args": ["0", "1"],
+          "attribute": "CommandInjection",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        { "fsig": "eval", "args": ["0"], "attribute": "CodeInjection", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "Function", "args": ["0"], "attribute": "CodeInjection", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "fs.readFileSync", "args": ["0"], "attribute": "PathTraversal", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "fs.readFile", "args": ["0"], "attribute": "PathTraversal", "sanitizerIds": ["hono-parse-int"] },
+        {
+          "fsig": "fs.promises.readFile",
+          "args": ["0"],
+          "attribute": "PathTraversal",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        { "fsig": "fs.unlinkSync", "args": ["0"], "attribute": "PathTraversal", "sanitizerIds": ["hono-parse-int"] },
+        {
+          "fsig": "hono.Context.html",
+          "honoContextMethod": "html",
+          "args": ["0"],
+          "attribute": "XSS",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        { "fsig": "db.query", "args": ["0"], "attribute": "SQLInjection", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "pool.query", "args": ["0"], "attribute": "SQLInjection", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "sequelize.query", "args": ["0"], "attribute": "SQLInjection", "sanitizerIds": ["hono-parse-int"] },
+        {
+          "fsig": "prisma.$queryRawUnsafe",
+          "args": ["0"],
+          "attribute": "SQLInjection",
+          "sanitizerIds": ["hono-parse-int"]
+        },
+        { "fsig": "fetch", "args": ["0"], "attribute": "SSRF", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "axios.get", "args": ["0"], "attribute": "SSRF", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "axios.post", "args": ["0"], "attribute": "SSRF", "sanitizerIds": ["hono-parse-int"] },
+        { "fsig": "http.get", "args": ["0"], "attribute": "SSRF", "sanitizerIds": ["hono-parse-int"] },
+        {
+          "fsig": "hono.Context.redirect",
+          "honoContextMethod": "redirect",
+          "args": ["0"],
+          "attribute": "OpenRedirect",
+          "sanitizerIds": ["hono-parse-int"]
+        }
+      ]
+    }
+  }
+]
