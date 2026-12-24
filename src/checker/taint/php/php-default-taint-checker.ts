@@ -157,17 +157,16 @@ class PhpDefaultTaintChecker extends TaintChecker {
     }
 
     // 兜底：callGraph 边界 + 文件级 entrypoint（仅在没有框架 entrypoint 时使用）
-    // if (this.entryPoints.length === 0) {
-    //   FullCallGraphFileEntryPoint.makeFullCallGraph(analyzer)
-    //   const fullCallGraphEntrypoint = FullCallGraphFileEntryPoint.getAllEntryPointsUsingCallGraph(
-    //     analyzer.ainfo?.callgraph,
-    //     analyzer
-    //   )
-    //   this.entryPoints.push(...fullCallGraphEntrypoint)
-    //
-    //   const fullFileEntrypoint = FullCallGraphFileEntryPoint.getAllFileEntryPointsUsingFileManager(analyzer)
-    //   this.entryPoints.push(...fullFileEntrypoint)
-    // }
+    if (this.entryPoints.length === 0) {
+      for (const [filePath, moduleScope] of (analyzer.moduleScopes || new Map())) {
+        const ep = new EntryPoint(Constant.ENGIN_START_FILE_BEGIN)
+        ep.scopeVal = moduleScope
+        ep.entryPointSymVal = moduleScope
+        ep.filePath = filePath
+        ep.attribute = 'fullfileManagerMade'
+        this.entryPoints.push(ep)
+      }
+    }
 
     // ruleconfig 中的自定义 entrypoint
     if (Config.entryPointMode !== 'SELF_COLLECT') {
@@ -183,36 +182,53 @@ class PhpDefaultTaintChecker extends TaintChecker {
     const { entrypoints: ruleConfigEntryPoints } = this.checkerRuleConfigContent
     if (_.isEmpty(ruleConfigEntryPoints)) return
 
+    const normalize = (value: string) => value.replace(/\\/g, '/').replace(/^\/+/, '')
+    const prefix = normalize(Config.maindirPrefix || Config.maindir || '').replace(/\/$/, '')
+    const matchesFile = (sourceFile: unknown, requested: string) => {
+      if (typeof sourceFile !== 'string' || typeof requested !== 'string') return false
+      const file = normalize(sourceFile)
+      const relative = file === prefix ? file.slice(file.lastIndexOf('/') + 1)
+        : file.startsWith(`${prefix}/`) ? file.slice(prefix.length + 1) : file
+      return relative === normalize(requested)
+    }
     const { topScope } = analyzer
     for (const entrypoint of ruleConfigEntryPoints) {
-      // PHP 函数是全局的，无包前缀，直接用函数名匹配
-      const entryPointSymVal = AstUtil.satisfy(
-        topScope.context.packages || topScope.context.funcs,
-        (n: any) =>
-          n.vtype === 'fclos' &&
-          FileUtil.extractAfterSubstring(n?.ast?.node?.loc?.sourcefile, Config.maindirPrefix) === entrypoint.filePath &&
-          n?.ast?.node?.id?.name === entrypoint.functionName,
-        (node: any, prop: any) => prop === '_field',
-        null,
-        false
-      )
-
-      if (_.isEmpty(entryPointSymVal)) continue
-
-      const symVals = Array.isArray(entryPointSymVal)
-        ? _.uniqBy(entryPointSymVal, (value: any) => value.ast.fdef)
-        : [entryPointSymVal]
-
-      const ep = new EntryPoint(Constant.ENGIN_START_FUNCALL)
-      ep.scopeVal = symVals[0].parent
-      ep.argValues = []
-      ep.functionName = entrypoint.functionName
-      ep.filePath = entrypoint.filePath
-      ep.attribute = entrypoint.attribute
-      ep.packageName = undefined
-      ep.entryPointSymVal = symVals[0]
-      analyzer.ruleEntrypoints = analyzer.ruleEntrypoints || []
-      analyzer.ruleEntrypoints.push(ep)
+      const candidates: any[] = []
+      const add = (value: any, className?: string) => {
+        if (value?.vtype !== 'fclos' || candidates.includes(value)) return
+        const node = value.ast?.fdef || value.ast?.node
+        if (node?.id?.name !== entrypoint.functionName || !matchesFile(node.loc?.sourcefile, entrypoint.filePath)) return
+        if (entrypoint.packageName && entrypoint.packageName !== className) return
+        candidates.push(value)
+      }
+      if (!entrypoint.packageName) {
+        for (const tree of [topScope.context.funcs, topScope.context.packages]) {
+          const found = AstUtil.satisfy(tree, (n: any) => n?.vtype === 'fclos',
+            (_node: any, prop: any) => prop === '_field', null, true)
+          for (const value of Array.isArray(found) ? found : found ? [found] : []) add(value)
+        }
+      }
+      for (const modClos of (analyzer.moduleScopes || new Map()).values()) {
+        for (const value of Object.values(modClos?.value || {}) as any[]) {
+          if (value?.vtype === 'fclos') add(value)
+          const cdef = value?.ast?.cdef
+          if (cdef?.type !== 'ClassDefinition') continue
+          for (const method of Object.values(value.value || {})) add(method, cdef.id?.name)
+        }
+      }
+      for (const value of _.uniqBy(candidates, (candidate: any) => candidate.ast.fdef || candidate.ast.node)) {
+        const ep = new EntryPoint(Constant.ENGIN_START_FUNCALL)
+        ep.scopeVal = value.parent
+        ep.argValues = []
+        ep.functionName = entrypoint.functionName
+        ep.filePath = entrypoint.filePath
+        ep.attribute = entrypoint.attribute
+        ep.packageName = entrypoint.packageName
+        ep.entryPointSymVal = value
+        this.entryPoints.push(ep)
+        analyzer.ruleEntrypoints = analyzer.ruleEntrypoints || []
+        analyzer.ruleEntrypoints.push(ep)
+      }
     }
   }
 

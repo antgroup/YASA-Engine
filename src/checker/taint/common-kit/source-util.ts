@@ -1,3 +1,4 @@
+const { matchesScopedSourceFile } = require('../../../util/common-util')
 import { buildNewValueInstance } from '../../../util/clone-util'
 import { getLegacyArgValues, type CallInfo } from '../../../engine/analyzer/common/call-args'
 
@@ -284,10 +285,10 @@ function introduceTaintAtIdentifier(analyzer: any, scope: any, node: any, res: a
         if (valStart === 'all' && valEnd === 'all' && val.scopeFile === 'all' && val.scopeFunc === 'all') {
           shouldMark = true
         } else if (valStart === 'all' && valEnd === 'all' && val.scopeFile !== 'all' && val.scopeFunc === 'all') {
-          if (typeof node.loc.sourcefile === 'string' && node.loc.sourcefile.includes(val.scopeFile)) {
+          if (typeof node.loc?.sourcefile === 'string' && matchesScopedSourceFile(node.loc.sourcefile, val.scopeFile)) {
             shouldMark = true
           }
-        } else if (node.loc.sourcefile.includes(val.scopeFile) && nodeStart >= valStart && nodeEnd <= valEnd) {
+        } else if (typeof node.loc?.sourcefile === 'string' && matchesScopedSourceFile(node.loc.sourcefile, val.scopeFile) && nodeStart >= valStart && nodeEnd <= valEnd) {
           shouldMark = true
         }
 

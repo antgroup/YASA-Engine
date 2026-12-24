@@ -1,3 +1,4 @@
+const path = require('path')
 const _ = require('lodash')
 const QidUnifyUtil = require('./qid-unify-util')
 
@@ -353,6 +354,14 @@ function getFclosFromScope(valExport: any, func: any, visited: WeakSet<object> =
  * @param {Object} fclos - 函数闭包对象
  * @param {Object} sourceScope - 污点源作用域配置对象
  */
+/** Match a scoped source file independently of platform separators. */
+function matchesScopedSourceFile(sourceFile: unknown, scopeFile: unknown): boolean {
+  if (typeof sourceFile !== 'string' || typeof scopeFile !== 'string' || !scopeFile) return false
+  const source = sourceFile.replace(/\\/g, '/')
+  const scoped = `/${scopeFile.replace(/\\/g, '/').replace(/^\/+/, '')}`
+  return source === scoped.slice(1) || source.endsWith(scoped)
+}
+
 function fillSourceScope(fclos: any, sourceScope: any): void {
   if (sourceScope.complete) return
 
@@ -374,7 +383,7 @@ function fillSourceScope(fclos: any, sourceScope: any): void {
 
   // 确定函数名（处理匿名函数）
   let scpFunc
-  if (fclos.ast?.node?.name.includes('<anonymous')) {
+  if (fclos.ast?.node?.name?.includes('<anonymous')) {
     scpFunc = getAnonymousFunctionName(fclos)
   } else {
     scpFunc = fclos.ast?.node?.id?.name
@@ -393,19 +402,17 @@ function fillSourceScope(fclos: any, sourceScope: any): void {
     return
   }
 
-  let relativePath
-  try {
-    // 转换为相对路径
-    relativePath = scpPath.substring(scpPath.indexOf(config.maindirPrefix) + config.maindirPrefix.length)
-  } catch (e) {
-    return
-  }
+  const normalizedPath = scpPath.replace(/\\/g, '/')
+  const normalizedPrefix = String(config.maindirPrefix || '').replace(/\\/g, '/').replace(/\/$/, '')
+  const relativePath = normalizedPath === normalizedPrefix
+    ? `/${path.posix.basename(normalizedPath)}`
+    : normalizedPath.startsWith(`${normalizedPrefix}/`)
+      ? normalizedPath.slice(normalizedPrefix.length)
+      : `/${normalizedPath.replace(/^\/+/, '')}`
 
-  // 填充匹配规则的位置信息
-  relativePath = relativePath.substring(relativePath.indexOf('/'))
   for (const item of scopeValue) {
     // 规则1：匹配具体函数
-    if (item.scopeFile === relativePath && item.scopeFunc === scpFunc) {
+    if (matchesScopedSourceFile(relativePath, item.scopeFile) && item.scopeFunc === scpFunc) {
       // 仅填充未完善的规则
       if (item.locStart !== undefined && item.locEnd !== undefined) {
         if (sourceScope.fillLineValues.includes(item) && (item.locStart !== locStart || item.locEnd !== locEnd)) {
@@ -421,10 +428,10 @@ function fillSourceScope(fclos: any, sourceScope: any): void {
       sourceScope.fillLineValues.push(item)
     }
     // 规则2：匹配整个文件
-    else if (item.scopeFile === relativePath && item.scopeFunc === 'all') {
+    else if (matchesScopedSourceFile(relativePath, item.scopeFile) && item.scopeFunc === 'all') {
       // 仅填充未完善的规则
       if (item.locStart !== undefined && item.locEnd !== undefined) {
-        return
+        continue
       }
       // 标记为整个文件范围
       item.locStart = 'all'
@@ -553,6 +560,7 @@ export {
   deepEqual,
   getValueFromTree,
   fillSourceScope,
+  matchesScopedSourceFile,
   initSourceScope,
   shallowEqual,
   getFclosFromScope,
