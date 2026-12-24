@@ -634,7 +634,7 @@ class BaseParser {
       supportsIncremental: true,
       parseAsFiles: true,
       filePatterns: [
-        '**/*.(js|ts|mjs|cjs)',
+        '**/*.(js|ts|jsx|tsx|mjs|cjs)',
         '!**/*.test.(js|ts|mjs|cjs|jsx)',
         '!**/node_modules',
         '!web',

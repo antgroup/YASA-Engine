@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -206,5 +205,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-nextjs-default",
+    "checkerIds": [
+      "taint_flow_nextjs_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Next.js framework taint analysis"
   }
 ]

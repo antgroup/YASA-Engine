@@ -1,0 +1,298 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_nextjs_input"
+    ],
+    "sources": {
+      "FuncCallReturnValueTaintSource": [
+        {
+          "fsig": "next/headers.cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "next/headers.headers",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "child_process.exec",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "child_process.execSync",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "child_process.spawn",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCommandInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "eval",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCodeInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "vm.runInNewContext",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsCodeInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "fs.readFileSync",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.basename"
+          ]
+        },
+        {
+          "fsig": "fs.writeFileSync",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.basename"
+          ]
+        },
+        {
+          "fsig": "fs.promises.readFile",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.basename"
+          ]
+        },
+        {
+          "fsig": "fs/promises.readFile",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.basename"
+          ]
+        },
+        {
+          "fsig": "fetch",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "axios.get",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "axios.post",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "http.get",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "http.request",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "prisma.$queryRawUnsafe",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSqlInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "sequelize.query",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSqlInjection",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number"
+          ]
+        },
+        {
+          "fsig": "next/server.NextResponse.redirect",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "NextResponse.redirect",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "next/navigation.redirect",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "res.redirect",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        },
+        {
+          "fsig": "res.send",
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsXSS",
+          "sanitizerIds": [
+            "nextjs.parseInt",
+            "nextjs.Number",
+            "nextjs.encodeURIComponent"
+          ]
+        }
+      ]
+    },
+    "sanitizers": {
+      "FunctionCallSanitizer": [
+        {
+          "id": "nextjs.parseInt",
+          "fsig": "parseInt",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "nextjs.Number",
+          "fsig": "Number",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "nextjs.encodeURIComponent",
+          "fsig": "encodeURIComponent",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "nextjs.basename",
+          "fsig": "path.basename",
+          "from": "0",
+          "to": "R"
+        }
+      ]
+    }
+  }
+]
