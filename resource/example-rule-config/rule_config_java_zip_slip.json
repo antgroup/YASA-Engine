@@ -1,0 +1,23 @@
+[
+  {
+    "checkerIds": ["taint_flow_java_zip_slip"],
+    "sources": {
+      "FuncCallReturnValueTaintSource": [
+        { "calleeType": "java.util.zip.ZipEntry", "fsig": "getName", "kind": "JAVA_ZIP_ENTRY_INPUT" },
+        { "calleeType": "java.util.jar.JarEntry", "fsig": "getName", "kind": "JAVA_ZIP_ENTRY_INPUT" },
+        { "calleeType": "org.apache.commons.compress.archivers.ArchiveEntry", "fsig": "getName", "kind": "JAVA_ZIP_ENTRY_INPUT" },
+        { "calleeType": "org.apache.commons.compress.archivers.tar.TarArchiveEntry", "fsig": "getName", "kind": "JAVA_ZIP_ENTRY_INPUT" },
+        { "calleeType": "org.apache.commons.compress.archivers.sevenz.SevenZArchiveEntry", "fsig": "getName", "kind": "JAVA_ZIP_ENTRY_INPUT" }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        { "calleeType": "java.io.FileOutputStream", "fsig": "FileOutputStream", "args": ["0"], "attribute": "JavaZipSlip,CWE-22" },
+        { "calleeType": "java.nio.file.Files", "fsig": "newOutputStream", "args": ["0"], "attribute": "JavaZipSlip,CWE-22" },
+        { "calleeType": "java.nio.file.Files", "fsig": "copy", "args": ["1"], "attribute": "JavaZipSlip,CWE-22" },
+        { "calleeType": "java.nio.file.Files", "fsig": "write", "args": ["0"], "attribute": "JavaZipSlip,CWE-22" },
+        { "calleeType": "org.apache.commons.io.FileUtils", "fsig": "copyInputStreamToFile", "args": ["1"], "attribute": "JavaZipSlip,CWE-22" }
+      ]
+    }
+  }
+]

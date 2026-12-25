@@ -171,6 +171,15 @@
     "description": "Java callchain checker - 只检测sink匹配"
   },
   {
+    "checkerPackId": "taint-flow-java-zip-slip",
+    "checkerIds": [
+      "taint_flow_java_zip_slip",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Java archive extraction path traversal taint analysis (CWE-22)"
+  },
+  {
     "checkerPackId": "callchain-go",
     "checkerIds": [
       "callchain_go"

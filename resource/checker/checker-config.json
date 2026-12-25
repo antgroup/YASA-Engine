@@ -107,6 +107,12 @@
     "demoRuleConfigPath": ""
   },
   {
+    "checkerId": "taint_flow_java_zip_slip",
+    "checkerPath": "checker/taint/java/java-zip-slip-checker.ts",
+    "description": "Java archive extraction path traversal checker (CWE-22)",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_java_zip_slip.json"
+  },
+  {
     "checkerId": "taint_flow_java_input_inner",
     "checkerPath": "checker/taint/java/java-taint-checker.ts",
     "description": "Java污点分析checker，不会使用CallGraph边界制作entrypoint，蚂蚁内部使用",
