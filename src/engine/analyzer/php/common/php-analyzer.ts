@@ -2120,7 +2120,11 @@ class PhpAnalyzer extends Analyzer {
   /** if 语句：信号隔离——break/throw 传播，continue 不传播（单分支） */
   override processIfStatement(scope: any, node: any, state: any): any {
     const test = this.processInstruction(scope, node.test, state)
-    if (!node.consequent || node.consequent.type === 'Noop') return new VoidValue()
+    if (!node.consequent) return new VoidValue()
+    // if (cond); 的空语句只占据真分支，仍需按条件处理 else。
+    if (node.consequent.type === 'Noop' && (!node.alternative || node.alternative.type === 'Noop')) {
+      return new VoidValue()
+    }
 
     switch (test?.type) {
       case 'Literal': {
