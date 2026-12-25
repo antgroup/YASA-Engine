@@ -110,7 +110,7 @@ class JsTaintChecker extends TaintChecker {
             if (!fieldT || fieldT.vtype === 'undefine') {
               for (const mod of topScope.context.modules.members.keys()) {
                 if (
-                  mod.includes(entrypoint.filePath) &&
+                  commonUtil.matchesScopedSourceFile(mod, entrypoint.filePath) &&
                   topScope.context.modules.members.get(mod)?.ast?.node?.type === 'CompileUnit'
                 ) {
                   fieldT = topScope.context.modules.members.get(mod)

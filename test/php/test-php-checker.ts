@@ -1,12 +1,13 @@
 import * as path from 'path'
 import * as fs from 'fs'
-import { describe, it, before } from 'mocha'
+import * as os from 'os'
+import { describe, it, before, after } from 'mocha'
 import * as assert from 'assert'
 const { execute } = require('../../src/interface/starter')
 const Config = require('../../src/config')
 
 const WORKSPACE_ROOT = path.resolve(__dirname, '../..') + '/'
-const RULE_CONFIG = path.resolve(WORKSPACE_ROOT, 'resource', 'checker', 'rule_config_php.json')
+const RULE_CONFIG = path.resolve(WORKSPACE_ROOT, 'resource', 'example-rule-config', 'rule_config_php.json')
 const DEPS_PATH = path.resolve(WORKSPACE_ROOT, 'deps')
 const TEST_CASES_DIR = path.resolve(__dirname, 'checker-cases')
 
@@ -23,6 +24,7 @@ function resetConfig(): void {
   Config.reportDir = ''
   Config.language = undefined
   Config.uastSDKPath = undefined
+  Config.entryPointMode = 'BOTH'
 }
 
 /** 等待异步流写入完成（createWriteStream 无 await，需轮询） */
@@ -53,13 +55,11 @@ describe('PHP Checker Regression Tests', function () {
 
   // ============= Taint Checker =============
   describe('Taint Checker (taint-flow-php-default)', function () {
-    const reportDir = path.resolve('/tmp', 'php-checker-test-taint')
+    const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-php-checker-taint-'))
+    after(() => fs.rmSync(reportDir, { recursive: true, force: true }))
     let summary: any
 
     before(async function () {
-      if (fs.existsSync(reportDir)) {
-        fs.rmSync(reportDir, { recursive: true })
-      }
       resetConfig()
       await execute(null, [
         TEST_CASES_DIR,
@@ -95,13 +95,11 @@ describe('PHP Checker Regression Tests', function () {
 
   // ============= Callchain Checker =============
   describe('Callchain Checker (callchain-php)', function () {
-    const reportDir = path.resolve('/tmp', 'php-checker-test-callchain')
+    const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-php-checker-callchain-'))
+    after(() => fs.rmSync(reportDir, { recursive: true, force: true }))
     let summary: any
 
     before(async function () {
-      if (fs.existsSync(reportDir)) {
-        fs.rmSync(reportDir, { recursive: true })
-      }
       resetConfig()
       await execute(null, [
         TEST_CASES_DIR,
@@ -129,12 +127,10 @@ describe('PHP Checker Regression Tests', function () {
 
   // ============= dumpCG =============
   describe('dumpCG (callgraph)', function () {
-    const reportDir = path.resolve('/tmp', 'php-checker-test-dumpcg')
+    const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-php-checker-dumpcg-'))
+    after(() => fs.rmSync(reportDir, { recursive: true, force: true }))
 
     before(async function () {
-      if (fs.existsSync(reportDir)) {
-        fs.rmSync(reportDir, { recursive: true })
-      }
       resetConfig()
       await execute(null, [
         TEST_CASES_DIR,
@@ -163,12 +159,10 @@ describe('PHP Checker Regression Tests', function () {
 
   // ============= dumpAllAST =============
   describe('dumpAllAST', function () {
-    const reportDir = path.resolve('/tmp', 'php-checker-test-dumpast')
+    const reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-php-checker-dumpast-'))
+    after(() => fs.rmSync(reportDir, { recursive: true, force: true }))
 
     before(async function () {
-      if (fs.existsSync(reportDir)) {
-        fs.rmSync(reportDir, { recursive: true })
-      }
       resetConfig()
       await execute(null, [
         TEST_CASES_DIR,
@@ -190,4 +184,34 @@ describe('PHP Checker Regression Tests', function () {
       assert.ok(Array.isArray(astList) && astList.length > 0, 'AST 文件列表为空')
     })
   })
+  describe('custom class method in ONLY_CUSTOM mode', function () {
+    for (const filePath of ['/entry.php', 'entry.php', '\\entry.php']) {
+      it(`resolves a PHP class method (${filePath}) and reports its superglobal source`, async function () {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-php-checker-custom-'))
+        try {
+          fs.writeFileSync(path.join(root, 'entry.php'), `<?php
+class SelectedHandler { public function run() { system($_GET['dummy']); } }
+class OtherHandler { public function run() { system($_GET['other']); } }
+`, 'utf8')
+          const rules = JSON.parse(fs.readFileSync(RULE_CONFIG, 'utf8'))
+          rules[0].entrypoints = [{ filePath, packageName: 'SelectedHandler', functionName: 'run' }]
+          const rulePath = path.join(root, 'rules.json')
+          fs.writeFileSync(rulePath, JSON.stringify(rules), 'utf8')
+          resetConfig()
+          const report = path.join(root, 'report')
+          const findings = await execute(null, [root, '--ruleConfigFile', rulePath,
+            '--checkerPackIds', 'taint-flow-php-default', '--language', 'php',
+            '--entrypointMode', 'ONLY_CUSTOM', '--report', report])
+          const summary = readScanSummary(report)
+          assert.strictEqual(summary.entryPointCount, 1)
+          assert.strictEqual(findings.taintflow.length, 1)
+          assert.ok(findings.taintflow[0].ruleName.includes('system'))
+        } finally {
+          fs.rmSync(root, { recursive: true, force: true })
+          resetConfig()
+        }
+      })
+    }
+  })
+
 })

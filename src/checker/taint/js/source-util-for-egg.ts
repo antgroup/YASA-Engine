@@ -1,3 +1,4 @@
+const { matchesScopedSourceFile } = require('../../../util/common-util')
 const QidUnifyUtil = require('../../../util/qid-unify-util')
 const { markTaintSource } = require('../common-kit/source-util')
 const BasicRuleHandler = require('../../common/rules-basic-handler')
@@ -53,7 +54,7 @@ function markTaintAtMemberAccess(res: any, sourceScopeVal: any, node: any): bool
     qid = qid?.replace('Egg.Request', 'this.ctx.request')
 
     // 适配ctx=this
-    const sourceFile = node.loc?.sourcefile
+    const sourceFile = typeof node.loc?.sourcefile === 'string' ? node.loc.sourcefile.replace(/\\/g, '/') : undefined
     if (sourceFile && typeof sourceFile === 'string') {
       const lastSlashIndex = sourceFile.lastIndexOf('/')
       const firstDotIndex = sourceFile.indexOf('.', lastSlashIndex)
@@ -84,6 +85,8 @@ function markTaintAtMemberAccess(res: any, sourceScopeVal: any, node: any): bool
       }
       const valStart = val.locStart
       const valEnd = val.locEnd
+      if (val.scopeFile !== 'all' && !matchesScopedSourceFile(node.loc?.sourcefile, val.scopeFile)) continue
+      if (valStart === undefined || valEnd === undefined) continue
 
       if (
         (!valStart && !valEnd) ||
