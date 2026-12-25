@@ -732,14 +732,13 @@ def search_symbol(
             row.qualified_name,
         ),
     )
-    # 截取到最终 max_results（接口展开的结果不计入 limit）
-    if max_results > 0:
-        candidates = candidates[:max_results]
-
     # —— 读取源码并组装统一响应 ——
     results: list[models.QuerySymbolResult] = []
     seen: set[str] = set()
     for row in candidates:
+        # 同一节点在不同搜索词下的分数可能不同，每个 id 只占一个名额。
+        if max_results > 0 and len(results) >= max_results:
+            break
         # 去重：按节点 id 去重，已出现的跳过，不重复读取源码
         dedup_key = row.id
         if dedup_key in seen:
