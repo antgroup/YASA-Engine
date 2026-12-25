@@ -89,7 +89,13 @@ function getCallstackAndCallsites(finding: JavaCandidateFinding): { callstack: C
  */
 export function getJavaFindingSignature(finding: TaintFinding): string | undefined {
   if (!finding) throw new TypeError('Java finding signature received null finding')
-  if (finding.type !== 'taint_flow_java_input' && finding.type !== 'taint_flow_java_input_inner') return undefined
+  if (
+    finding.type !== 'taint_flow_java_input' &&
+    finding.type !== 'taint_flow_java_input_inner' &&
+    finding.type !== 'taint_flow_jaxrs_input'
+  ) {
+    return undefined
+  }
   const candidate = asCandidateFinding(finding)
   if (!Array.isArray(candidate.trace) || candidate.trace.length < 2) return undefined
   const source = candidate.trace.find((step) => step?.tag === 'SOURCE: ')

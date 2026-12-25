@@ -274,7 +274,11 @@ function traceItemIdentity(item: TaintTraceItem): string | null {
 }
 
 function isJavaFinding(finding: TracePreserveFinding): boolean {
-  return finding.type === 'taint_flow_java_input' || finding.type === 'taint_flow_java_input_inner'
+  return (
+    finding.type === 'taint_flow_java_input' ||
+    finding.type === 'taint_flow_java_input_inner' ||
+    finding.type === 'taint_flow_jaxrs_input'
+  )
 }
 
 function getJavaFindingProjection(finding: TracePreserveFinding): JavaFindingProjection | null {
