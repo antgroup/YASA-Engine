@@ -813,33 +813,35 @@ export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
   let newFile = ''
   let oldLine = 0
   let newLine = 0
+  let oldEnd = 0
+  let newEnd = 0
   for (const line of content.split(/\r?\n/)) {
-    if (line.startsWith('--- ')) {
-      oldFile = cleanDiffPath(line.slice(4).trim())
-      continue
-    }
-    if (line.startsWith('+++ ')) {
-      newFile = cleanDiffPath(line.slice(4).trim())
-      continue
-    }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
     if (hunk) {
       oldLine = Number(hunk[1])
       newLine = Number(hunk[3])
+      oldEnd = oldLine + Number(hunk[2] ?? 1)
+      newEnd = newLine + Number(hunk[4] ?? 1)
       continue
     }
-    if (oldLine === 0 && newLine === 0) continue
-    if (line.startsWith('+') && !line.startsWith('+++')) {
+    // Only recognize file headers after consuming both sides of the hunk.
+    if (oldLine >= oldEnd && newLine >= newEnd) {
+      if (line.startsWith('--- ')) oldFile = cleanDiffPath(line.slice(4).trim())
+      if (line.startsWith('+++ ')) newFile = cleanDiffPath(line.slice(4).trim())
+      continue
+    }
+    if (line.startsWith('+')) {
       ranges.push({ file: newFile || oldFile, startLine: newLine, endLine: newLine, kind: 'added' })
       newLine += 1
       continue
     }
-    if (line.startsWith('-') && !line.startsWith('---')) {
+    if (line.startsWith('-')) {
       ranges.push({ file: oldFile || newFile, startLine: oldLine, endLine: oldLine, kind: 'deleted' })
       oldLine += 1
       continue
     }
-    if (line.startsWith(' ')) {
+    // Git can omit the space on empty context lines (diff.suppressBlankEmpty).
+    if (line === '' || line.startsWith(' ')) {
       oldLine += 1
       newLine += 1
     }
