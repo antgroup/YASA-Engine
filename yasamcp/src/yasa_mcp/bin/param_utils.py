@@ -40,7 +40,10 @@ def normalize_multivalue(value):
     """
     if isinstance(value, str) and value[:1] == "[" and value[-1:] == "]":
         try:
-            return json.loads(value)
+            decoded = json.loads(value)
         except json.JSONDecodeError:
             return value
+        # 只有字符串列表符合多值参数约定。[0] 等也可能是要搜索的原文。
+        if isinstance(decoded, list) and all(isinstance(item, str) for item in decoded):
+            return decoded
     return value
