@@ -350,6 +350,10 @@ jobs:
 
           echo "✅ TypeScript compiled successfully"
 
+      # 防止 pkg 把 tree-sitter-php.wasm 当成 UTF-8 文本处理。
+      - name: Prepare PHP parser WASM for pkg
+        run: node scripts/patch-uast-parser-php.js
+
       - name: Build with pkg
         run: |
           echo "🛠️  Building YASA-Engine binary for ${{ matrix.platform.target }}"
@@ -403,7 +407,6 @@ jobs:
 
       - name: Create platform-specific zips with sha256sum
         run: |
-          VERSION="${{ needs.get_version_and_validate.outputs.version }}"
           OUTPUT_DIR="./releases"
           mkdir -p "$OUTPUT_DIR"
 
@@ -531,6 +534,17 @@ jobs:
           #   uast_py: uast4py-windows-amd64.exe
     runs-on: ${{ matrix.platform.os }}
     steps:
+      - name: Check out release tests
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: test/php/test-php-release.js
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Node.js for release tests
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
       - name: 📥 Download Release Artifacts
         uses: actions/download-artifact@v4
         with:
@@ -555,6 +569,9 @@ jobs:
       #   if: ${{ matrix.platform.os == 'windows-latest' }}
       #   run: |
       #     Expand-Archive -Path "releases/${{ matrix.platform.zip }}" -DestinationPath bundle
+
+      - name: Test PHP parsing in the extracted bundle
+        run: node test/php/test-php-release.js "./bundle/${{ matrix.platform.engine }}"
 
       - name: 🌐 Clone Test Data Repository
         run: |
