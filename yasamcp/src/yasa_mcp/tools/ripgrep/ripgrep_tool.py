@@ -25,12 +25,16 @@ class RipgrepTool(ToolProtocol):
     @timed(logger, "Ripgrep", "search_keyword")
     def search_keyword(self, project_path: Path, keyword: str, fuzzy_match: bool = False, timeout: int = 30) -> list[Path]:
         """执行ripgrep，获取包含关键词的文件列表（仅文件级）。"""
-        ripgrep_args = [keyword, str(project_path), "-l", "-U"]
-        
-        if fuzzy_match:
-            ripgrep_args.insert(0, "-i")
-        else:
-            ripgrep_args.insert(0, "-F")
+        ripgrep_args = [
+            "--no-config",
+            "-i" if fuzzy_match else "-F",
+            "-l",
+            "-U",
+            "-e",
+            keyword,
+            "--",
+            str(project_path),
+        ]
 
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout)
         if result.returncode == 0:
@@ -49,7 +53,17 @@ class RipgrepTool(ToolProtocol):
         """
         # Remove -F for regex search, add --no-heading, -n (line number), -U (multiline/search binary?)
         # Add -H (--with-filename) to ensure file path is always printed even for single file search
-        ripgrep_args = ["-n", "--no-heading", "-H", pattern, str(project_path), "-U"]
+        ripgrep_args = [
+            "--no-config",
+            "-n",
+            "--no-heading",
+            "-H",
+            "-U",
+            "-e",
+            pattern,
+            "--",
+            str(project_path),
+        ]
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout)
 
         if result.returncode == 1:
@@ -98,21 +112,25 @@ class RipgrepTool(ToolProtocol):
         """
         # -n: line number
         # --no-heading: group matches by file line (standard grep output)
-        ripgrep_args = ["-n", "--no-heading", keyword, str(project_path), "-U"]
-
-        if include_globs:
-            for g in include_globs:
-                ripgrep_args.extend(["--glob", g])
-        if exclude_globs:
-            for g in exclude_globs:
-                ripgrep_args.extend(["--glob", f"!{g}"])
-
+        # --no-config / -e / -- prevent user-supplied patterns or paths from being parsed as rg flags
+        ripgrep_args = ["--no-config"]
         if use_regex:
             pass  # ripgrep 默认就是正则模式
         elif fuzzy_match:
-            ripgrep_args.insert(0, "-i")
+            ripgrep_args.append("-i")
         else:
-            ripgrep_args.insert(0, "-F")
+            ripgrep_args.append("-F")
+
+        ripgrep_args.extend(["-n", "--no-heading", "-U"])
+
+        if include_globs:
+            for g in include_globs:
+                ripgrep_args.append(f"--glob={g}")
+        if exclude_globs:
+            for g in exclude_globs:
+                ripgrep_args.append(f"--glob=!{g}")
+
+        ripgrep_args.extend(["-e", keyword, "--", str(project_path)])
 
         # 使用 errors='replace' 忽略解码错误，防止二进制文件或非UTF8文件导致崩溃
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout, errors='replace')
