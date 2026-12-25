@@ -111,6 +111,14 @@ describe('CLI help grouping', () => {
     assert.ok(helpText.includes('显示版本号'))
   })
 
+  it('lists PHP among the supported languages in the --language option', async () => {
+    const helpText = await captureHelpText()
+    const languages = helpText.match(/--language <lang>\s+指定语言（支持:\s*([^）]+)）/)
+
+    assert.ok(languages, 'missing --language description')
+    assert.ok(languages[1].split('/').includes('php'), languages[1])
+  })
+
   it('keeps every confirmed group visible in the default help', async () => {
     const helpText = await captureHelpText()
 
