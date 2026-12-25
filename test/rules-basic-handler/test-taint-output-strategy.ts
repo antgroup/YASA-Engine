@@ -13,6 +13,7 @@ import { describe, it } from 'mocha'
 import * as assert from 'assert'
 
 const TaintOutputStrategy = require('../../src/checker/common/output/taint-output-strategy')
+const { YASA_VERSION } = require('../../src/util/constant')
 const { isDegenerateSubsequence } = TaintOutputStrategy
 
 function sourceItem(file: string, line: number, affectedNodeName: string): any {
@@ -37,6 +38,14 @@ function finding(trace: any[], node: any): any {
     trace,
   }
 }
+
+describe('TaintOutputStrategy.getTaintFlowAsSarif', function () {
+  it('reports the CLI version separately from the SARIF format version', function () {
+    const report = new TaintOutputStrategy().getTaintFlowAsSarif([], [])
+    assert.strictEqual(report.runs[0].tool.driver.version, YASA_VERSION)
+    assert.strictEqual(report.version, '2.1.0')
+  })
+})
 
 describe('TaintOutputStrategy.isDegenerateSubsequence', function () {
   const F = '/mixedCase.ts'

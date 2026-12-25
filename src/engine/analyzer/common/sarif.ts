@@ -1,4 +1,5 @@
 const { formatSanitizerTags } = require('../../../checker/sanitizer/sanitizer-checker')
+const { YASA_VERSION } = require('../../../util/constant')
 
 type SarifProperties = Record<string, unknown>
 
@@ -160,7 +161,7 @@ function prepareSarifFormat(results: SarifResult[], graphs: any): Record<string,
         tool: {
           driver: {
             name: 'yasa',
-            version: '0.1',
+            version: YASA_VERSION,
           },
         },
         graphs,
