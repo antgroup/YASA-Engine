@@ -2117,20 +2117,56 @@ class PhpAnalyzer extends Analyzer {
     return new UndefinedValue()
   }
 
+  // 解析器可能把动态变量简化为内部节点。检查包含外层语法的源码范围。
+  private hasDirectOperand(node: any, operand: any): boolean {
+    const start = node.loc?.start
+    const end = operand?.loc?.end
+    if (!start || !end) return false
+    const lines = this.sourceCodeCache.get(node.loc.sourcefile)?.slice(start.line - 1, end.line)
+    if (!lines?.length) return false
+    lines[lines.length - 1] = lines[lines.length - 1].slice(0, end.column - 1)
+    lines[0] = lines[0].slice(start.column - 1)
+    const text = lines.join('\n')
+    // 排除 $$x、${...} 以及 $ 后带空白或注释的间接访问。
+    if (!text || /\$[\s${/#]/.test(text)) return false
+    // 常量和同名变量都可能是 Identifier。
+    return operand.type !== 'Identifier' || text.endsWith(`$${operand.name}`)
+  }
+
+  private literalCondition(node: any, value: any): boolean | undefined {
+    if (value !== '0') return Boolean(value)
+    if (!this.hasDirectOperand(node, node.test)) return undefined
+    if (node.test.type === 'Literal') return false
+
+    // 变量更新后可能仍读到旧值，可变参数也可能只保留首个实参。
+    // 仅在条件内或紧邻的上一条语句直接赋值时，才据此排除真分支。
+    let assignment = node.test
+    if (node.test.type === 'Identifier') {
+      const body = node.parent?.body
+      if (!Array.isArray(body)) return undefined
+      assignment = body[body.indexOf(node) - 1]?.expression
+      if (assignment?.left?.type !== 'Identifier' || assignment.left.name !== node.test.name) return undefined
+      if (!this.hasDirectOperand(assignment, assignment.right)) return undefined
+    }
+    if (assignment.type !== 'AssignmentExpression' || assignment.operator !== '=') return undefined
+    if (assignment.right?.type !== 'Literal' || assignment.right.value !== '0') return undefined
+    return false
+  }
+
   /** if 语句：信号隔离——break/throw 传播，continue 不传播（单分支） */
   override processIfStatement(scope: any, node: any, state: any): any {
     const test = this.processInstruction(scope, node.test, state)
     if (!node.consequent || node.consequent.type === 'Noop') return new VoidValue()
 
-    switch (test?.type) {
-      case 'Literal': {
-        if (test.value) {
-          return this.processInstruction(scope, node.consequent, state)
-        } else if (node.alternative && node.alternative.type !== 'Noop') {
+    const truth = test?.type === 'Literal' ? this.literalCondition(node, test.value) : undefined
+    switch (truth) {
+      case true:
+        return this.processInstruction(scope, node.consequent, state)
+      case false:
+        if (node.alternative && node.alternative.type !== 'Noop') {
           return this.processInstruction(scope, node.alternative, state)
         }
         return new VoidValue()
-      }
       default: {
         if (node.alternative && node.alternative.type !== 'Noop') {
           const rscope = MemState.cloneScope(scope, state)
