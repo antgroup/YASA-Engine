@@ -517,9 +517,10 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       applyCallSummaryStrategies(strategies)
     })
     .optionsGroup('运行与性能')
-    .option('--workerCount <count>', '指定Worker数量（0表示自动计算，>0表示使用设置的值）', (count: any) => {
-      const workerCount = parseInt(count, 10)
-      if (Number.isNaN(workerCount) || workerCount < 0) {
+    .option('--workerCount <count>', '指定Worker数量（0表示自动计算，>0表示使用设置的值）', (count: string) => {
+      const value = count.trim()
+      const workerCount = Number(value)
+      if (!/^[+-]?\d+$/.test(value) || !Number.isInteger(workerCount) || workerCount < 0) {
         handleException(
           null,
           'ERROR: --workerCount must be a non-negative integer',
