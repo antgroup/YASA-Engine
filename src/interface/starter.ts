@@ -283,7 +283,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   let initError = false
   // 标记是否显式设置了 --intermediate-dir
   let intermediateDirExplicitlySet = false
-  // 标记是否显式设置了 --context-environment-dir
+  // 标记是否显式设置了 --contextEnvironmentDir
   let contextEnvironmentDirExplicitlySet = false
 
   // load the basic configuration from e.g. 'config.json'
@@ -641,13 +641,13 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     Config.intermediateDir = ''
   }
 
-  // 检查如果启用了保存或加载上下文环境，但 --context-environment-dir 未设置或为空，则禁用相关功能
+  // 启用保存或加载上下文环境时，若 --contextEnvironmentDir 未设置或为空，则禁用相关功能
   if (
     (Config.saveContextEnvironment || Config.loadContextEnvironment || Config.miniSaveContextEnvironment) &&
     (!contextEnvironmentDirExplicitlySet || !Config.contextEnvironmentDir || Config.contextEnvironmentDir.trim() === '')
   ) {
     yasaWarning(
-      '--context-environment-dir must be specified when save-context-environment or load-context-environment is enabled. Context environment features will be disabled.'
+      '--contextEnvironmentDir must be specified when --saveContextEnvironment, --miniSaveContextEnvironment or --loadContextEnvironment is enabled. Context environment features will be disabled.'
     )
     Config.saveContextEnvironment = false
     Config.loadContextEnvironment = false
