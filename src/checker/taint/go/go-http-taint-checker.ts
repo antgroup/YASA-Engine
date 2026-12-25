@@ -96,7 +96,7 @@ class GoHttpTaintChecker extends TaintChecker {
       AstUtil.prettyPrint(fclos?.rtype?.definiteType) === '*http.Request'
     ) {
       const propName = node.callee.property?.name
-      if (propName === 'Get' || propName === 'FormValue' || propName === 'PostFormValue') {
+      if (propName === 'Get' || propName === 'Values' || propName === 'FormValue' || propName === 'PostFormValue') {
         IntroduceTaint.markTaintSource(ret, { path: node, kind: TAINT_TAG_NAME_GO_HTTP })
       }
     }

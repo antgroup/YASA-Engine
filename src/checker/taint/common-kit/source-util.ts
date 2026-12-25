@@ -194,6 +194,13 @@ function matchSourceCalleeType(scope: any, fclos: any, expectedType: string): bo
     if (AstUtil.prettyPrint(scope.rtype.definiteType) === expectedType) return true
   }
 
+  // Go 成员调用的 receiver 类型常挂在 object 上，对齐 matchReturnSourceCalleeType
+  const receiver = scope?.object
+  if (receiver) {
+    if (AstUtil.prettyPrint(receiver?.rtype) === expectedType) return true
+    if (AstUtil.prettyPrint(receiver?.rtype?.definiteType) === expectedType) return true
+  }
+
   // 嵌入类型 fallback：方法继承自基类时，检查基类 logicalQid
   if (fclos?._base) {
     const baseQid = fclos._base.logicalQid || fclos._base.qid || ''
@@ -284,10 +291,15 @@ function introduceTaintAtIdentifier(analyzer: any, scope: any, node: any, res: a
         if (valStart === 'all' && valEnd === 'all' && val.scopeFile === 'all' && val.scopeFunc === 'all') {
           shouldMark = true
         } else if (valStart === 'all' && valEnd === 'all' && val.scopeFile !== 'all' && val.scopeFunc === 'all') {
-          if (typeof node.loc.sourcefile === 'string' && node.loc.sourcefile.includes(val.scopeFile)) {
+          if (typeof node.loc?.sourcefile === 'string' && node.loc.sourcefile.includes(val.scopeFile)) {
             shouldMark = true
           }
-        } else if (node.loc.sourcefile.includes(val.scopeFile) && nodeStart >= valStart && nodeEnd <= valEnd) {
+        } else if (
+          typeof node.loc?.sourcefile === 'string' &&
+          node.loc.sourcefile.includes(val.scopeFile) &&
+          nodeStart >= valStart &&
+          nodeEnd <= valEnd
+        ) {
           shouldMark = true
         }
 

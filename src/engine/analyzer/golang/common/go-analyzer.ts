@@ -673,7 +673,7 @@ class GoAnalyzer extends Analyzer {
           )
         }
       }
-      this.applyGoExternalReturnTypeModel(scope, node, fclos, ret)
+      ret = this.applyGoExternalReturnTypeModel(scope, node, fclos, ret) ?? ret
       const shouldForceGoShortVarCallback = node._meta?.goShortVarRhs && this.hasGoCallbackArgument(node, argvalues)
       if (!fclos?.ast?.fdef?.body || fclos.ast.fdef.body.type === 'Noop' || shouldForceGoShortVarCallback) {
         this.executeFunctionArgumentsForGo(scope, fclos, node, argvalues, state)
@@ -854,16 +854,16 @@ class GoAnalyzer extends Analyzer {
   /**
    * Go 外部库无函数体时，按已知签名补返回值类型，供后续 receiver calleeType 匹配。
    */
-  applyGoExternalReturnTypeModel(scope: Scope, node: CallExpression, fclos: Value | null | undefined, ret: Value | null | undefined): void {
+  applyGoExternalReturnTypeModel(scope: Scope, node: CallExpression, fclos: Value | null | undefined, ret: Value | null | undefined): Value | null | undefined {
     const fclosBody = (fclos as GoCallableValue | null | undefined)?.ast?.fdef?.body
-    if (!ret || (fclosBody && fclosBody.type !== 'Noop')) return
+    if (!ret || (fclosBody && fclosBody.type !== 'Noop')) return ret
     const model = this.getGoExternalReturnTypeModel(fclos)
-    if (!model) return
+    if (!model) return ret
     if (model.returnTypes.length > 1) {
-      this.applyGoTupleReturnTypes(scope, node, ret, model.returnTypes, model)
-      return
+      return this.applyGoTupleReturnTypes(scope, node, ret, model.returnTypes, model)
     }
     this.applyGoValueReturnType(ret, model.returnTypes[0])
+    return ret
   }
 
   private getGoExternalReturnTypeModel(fclos: Value | null | undefined): GoExternalReturnModel | null {
@@ -878,18 +878,18 @@ class GoAnalyzer extends Analyzer {
     return GO_EXTERNAL_RETURN_MODEL_RESOLVER.formatCallQid(node, model)
   }
 
-  private applyGoExternalReturnTypeModelForCallNode(scope: Scope, node: CallExpression, ret: unknown): void {
-    if (!isGoRuntimeValue(ret)) return
+  private applyGoExternalReturnTypeModelForCallNode(scope: Scope, node: CallExpression, ret: unknown): unknown {
+    if (!isGoRuntimeValue(ret)) return ret
     const model = this.getGoExternalReturnTypeModelForCallNode(node)
-    if (!model) return
+    if (!model) return ret
     if (model.returnTypes.length > 1) {
-      this.applyGoTupleReturnTypes(scope, node, ret, model.returnTypes, model)
-      return
+      return this.applyGoTupleReturnTypes(scope, node, ret, model.returnTypes, model)
     }
     this.applyGoValueReturnType(ret, model.returnTypes[0])
+    return ret
   }
 
-  private applyGoTupleReturnTypes(scope: Scope, node: CallExpression, ret: Value, returnTypes: GoTypeAstNode[], model?: GoExternalReturnModel): void {
+  private applyGoTupleReturnTypes(scope: Scope, node: CallExpression, ret: Value, returnTypes: GoTypeAstNode[], model?: GoExternalReturnModel): Value {
     if (isGoRuntimeValue(ret) && ret.vtype === 'union' && Array.isArray(ret.value)) {
       ret.isTuple = true
       if (!ret.misc_) ret.misc_ = {}
@@ -899,11 +899,18 @@ class GoAnalyzer extends Analyzer {
       for (let index = 0; index < minLen; index++) {
         this.applyGoValueReturnType(getRuntimeFieldValue(ret, String(index)), returnTypes[index])
       }
-      return
+      return ret
     }
 
+    const firstValue = new SymbolValue({
+      sid: typeof ret.sid === 'string' ? ret.sid : undefined,
+      qid: typeof ret.qid === 'string' ? ret.qid : undefined,
+      type: ret.type,
+      loc: ret.loc ?? node.loc,
+    })
+    this.preserveGoReturnTaint(firstValue, ret)
     const tupleValues = returnTypes.map((returnType: GoTypeAstNode, index: number) => {
-      const value = index === 0 ? ret : new UndefinedValue()
+      const value = index === 0 ? firstValue : new UndefinedValue()
       this.applyGoValueReturnType(value, returnType)
       return value
     })
@@ -917,7 +924,7 @@ class GoAnalyzer extends Analyzer {
     if (!tupleValue.misc_) tupleValue.misc_ = {}
     tupleValue.misc_.goExternalReturnQid = this.formatGoExternalReturnCallQid(node, model)
     tupleValue.rtype = { type: 'TupleType', elements: returnTypes }
-    this.copyGoTupleReturnToValue(ret, tupleValue)
+    return tupleValue
   }
 
   private applyGoValueReturnType(value: unknown, returnType: GoTypeAstNode | undefined): void {
@@ -946,11 +953,26 @@ class GoAnalyzer extends Analyzer {
       _skipRegister: true,
     })
     retValue.rtype = returnType
+    this.preserveGoReturnTaint(retValue, sourceValue)
     return retValue
   }
 
-  private copyGoTupleReturnToValue(target: Value, tupleValue: Value): void {
-    Object.assign(target, tupleValue)
+  private preserveGoReturnTaint(target: Value, source: unknown): void {
+    if (!isGoRuntimeValue(target) || !isGoRuntimeValue(source) || target === source) return
+    const srcTaint = source.taint
+    if (srcTaint?.isTaintedRec) {
+      if (target.taint && typeof target.taint.mergeTracesFrom === 'function') {
+        target.taint.mergeTracesFrom(srcTaint)
+      }
+      if (target.taint && !target.taint.isTaintedRec && typeof target.taint.markSource === 'function') {
+        target.taint.markSource()
+      }
+    }
+    const srcBuffer = source.misc_?.buffer
+    if (Array.isArray(srcBuffer) && srcBuffer.length > 0) {
+      if (!target.misc_) target.misc_ = {}
+      target.misc_.buffer = Array.isArray(target.misc_.buffer) ? [...target.misc_.buffer, ...srcBuffer] : [...srcBuffer]
+    }
   }
 
   /**
@@ -1351,7 +1373,7 @@ class GoAnalyzer extends Analyzer {
         fdef: state.callstack && state.callstack[state.callstack.length - 1],
       })
     if (id.type === 'TupleExpression' && initialNode?.type === 'CallExpression') {
-      this.applyGoExternalReturnTypeModelForCallNode(scope, initialNode, initVal)
+      initVal = this.applyGoExternalReturnTypeModelForCallNode(scope, initialNode, initVal)
     }
 
     if (id.type === 'TupleExpression') {
@@ -1650,10 +1672,10 @@ class GoAnalyzer extends Analyzer {
     if (operator === ':=' && node.right?.type === 'CallExpression') {
       node.right._meta = { ...node.right._meta, goShortVarRhs: true }
     }
-    const tmpVal: unknown = this.processInstruction(scope, node.right, state)
+    let tmpVal: unknown = this.processInstruction(scope, node.right, state)
     const oldVal: unknown = operator === ':=' ? null : this.processInstruction(scope, node.left, state)
     if (node.left?.type === 'TupleExpression' && node.right?.type === 'CallExpression') {
-      this.applyGoExternalReturnTypeModelForCallNode(scope, node.right, tmpVal)
+      tmpVal = this.applyGoExternalReturnTypeModelForCallNode(scope, node.right, tmpVal)
     }
     if (node.left?.type !== 'TupleExpression') {
       this.saveAssignmentValue(scope, node, node.left, tmpVal, oldVal, state)

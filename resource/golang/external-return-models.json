@@ -14,5 +14,156 @@
       },
       { "type": "Identifier", "name": "error" }
     ]
+  },
+  "net/http.NewRequest": {
+    "packageAliases": ["http"],
+    "importPaths": ["net/http"],
+    "calleeNames": ["NewRequest"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "http" },
+          "property": { "type": "Identifier", "name": "Request" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "net/http.NewRequestWithContext": {
+    "packageAliases": ["http"],
+    "importPaths": ["net/http"],
+    "calleeNames": ["NewRequestWithContext"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "http" },
+          "property": { "type": "Identifier", "name": "Request" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "net/url.Parse": {
+    "packageAliases": ["url"],
+    "importPaths": ["net/url"],
+    "calleeNames": ["Parse"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "url" },
+          "property": { "type": "Identifier", "name": "URL" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "net/url.ParseRequestURI": {
+    "packageAliases": ["url"],
+    "importPaths": ["net/url"],
+    "calleeNames": ["ParseRequestURI"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "url" },
+          "property": { "type": "Identifier", "name": "URL" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "net/url.JoinPath": {
+    "packageAliases": ["url"],
+    "importPaths": ["net/url"],
+    "calleeNames": ["JoinPath"],
+    "returnTypes": [
+      { "type": "Identifier", "name": "string" },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "os.Open": {
+    "packageAliases": ["os"],
+    "importPaths": ["os"],
+    "calleeNames": ["Open"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "os" },
+          "property": { "type": "Identifier", "name": "File" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "os.OpenFile": {
+    "packageAliases": ["os"],
+    "importPaths": ["os"],
+    "calleeNames": ["OpenFile"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "os" },
+          "property": { "type": "Identifier", "name": "File" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "os.Create": {
+    "packageAliases": ["os"],
+    "importPaths": ["os"],
+    "calleeNames": ["Create"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "os" },
+          "property": { "type": "Identifier", "name": "File" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "os/exec.Command": {
+    "packageAliases": ["exec"],
+    "importPaths": ["os/exec"],
+    "calleeNames": ["Command"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "exec" },
+          "property": { "type": "Identifier", "name": "Cmd" }
+        }
+      }
+    ]
+  },
+  "os/exec.CommandContext": {
+    "packageAliases": ["exec"],
+    "importPaths": ["os/exec"],
+    "calleeNames": ["CommandContext"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "exec" },
+          "property": { "type": "Identifier", "name": "Cmd" }
+        }
+      }
+    ]
   }
 }
