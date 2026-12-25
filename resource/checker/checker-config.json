@@ -131,6 +131,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
   },
   {
+    "checkerId": "taint_flow_js_prototype_pollution",
+    "checkerPath": "checker/taint/js/js-prototype-pollution-checker.ts",
+    "description": "JavaScript/TypeScript prototype pollution (CWE-1321)",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_js_prototype_pollution.json"
+  },
+  {
     "checkerId": "taint_flow_nodejs_cli_input",
     "checkerPath": "checker/taint/js/nodejs-cli-taint-checker.ts",
     "description": "Node.js CLI/script checker，标记命令行参数 source",

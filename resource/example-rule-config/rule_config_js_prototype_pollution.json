@@ -1,0 +1,137 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_js_prototype_pollution"
+    ],
+    "sources": {
+      "TaintSource": [
+        {
+          "path": "req.body",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "req.query",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "req.params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "ctx.query",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "ctx.params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "ctx.request.body",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "this.ctx.query",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "this.ctx.params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "this.ctx.request.body",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ],
+      "FuncCallReturnValueTaintSource": [
+        {
+          "fsig": "JSON.parse",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "lodash.merge",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "_.merge",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "lodash.defaultsDeep",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "_.defaultsDeep",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "lodash.set",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "_.set",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "lodash.mergeWith",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "_.mergeWith",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "deepmerge",
+          "args": [
+            "1"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        },
+        {
+          "fsig": "extend",
+          "args": [
+            "2"
+          ],
+          "attribute": "JavaScriptPrototypePollution"
+        }
+      ]
+    }
+  }
+]
