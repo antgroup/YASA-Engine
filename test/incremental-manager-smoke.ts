@@ -951,10 +951,19 @@ function testCallchainJsonPlaceholderIsNotPublishedAsSarif(): void {
   assert.match(auditLog, /public_report_sarif_missing_or_invalid/)
 }
 
-function testMultilineReplacementDiff(): void {
+function parseDiffLines(lines: string[]): ReturnType<typeof parseUnifiedDiff> {
   const root = makeTempDir('cia-diff')
   const diffFile = path.join(root, 'change.diff')
-  fs.writeFileSync(diffFile, [
+  try {
+    fs.writeFileSync(diffFile, lines.join('\n') + '\n')
+    return parseUnifiedDiff(diffFile)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+function testMultilineReplacementDiff(): void {
+  const ranges = parseDiffLines([
     '--- a/src/a.ts',
     '+++ b/src/a.ts',
     '@@ -10,3 +10,3 @@',
@@ -963,11 +972,58 @@ function testMultilineReplacementDiff(): void {
     '+newOne()',
     '+newTwo()',
     ' context()',
-    '',
-  ].join('\n'))
+  ])
 
-  const ranges = parseUnifiedDiff(diffFile)
   assert.deepStrictEqual(ranges, [{ file: 'src/a.ts', startLine: 10, endLine: 11, kind: 'modified', oldStartLine: 10, oldEndLine: 11 }])
+}
+
+function testHeaderLikeDiffContent(): void {
+  const ranges = parseDiffLines([
+    '--- a/notes.txt', '+++ b/notes.txt',
+    '@@ -1,2 +1,2 @@',
+    '--- old', '+++ new', ' same',
+    '@@ -10 +10 @@',
+    '--- a/other.txt', '+++ b/other.txt',
+  ])
+  assert.deepStrictEqual(ranges, [
+    { file: 'notes.txt', startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1 },
+    { file: 'notes.txt', startLine: 10, endLine: 10, kind: 'modified', oldStartLine: 10, oldEndLine: 10 },
+  ])
+}
+
+function testTripleSignDiffContent(): void {
+  const ranges = parseDiffLines([
+    '--- a/notes.txt', '+++ b/notes.txt',
+    '@@ -1,2 +1,2 @@',
+    '---old', '-before', '+++new', '+after',
+  ])
+  assert.deepStrictEqual(ranges, [
+    { file: 'notes.txt', startLine: 1, endLine: 2, kind: 'modified', oldStartLine: 1, oldEndLine: 2 },
+  ])
+}
+
+function testDiffHeadersAfterOneSidedHunks(): void {
+  const ranges = parseDiffLines([
+    '--- /dev/null', '+++ b/new.txt', '@@ -0,0 +1 @@', '+++ added',
+    '--- a/old.txt', '+++ /dev/null', '@@ -1 +0,0 @@', '--- removed',
+    '--- a/next.txt', '+++ b/next.txt', '@@ -1 +1 @@', '-before', '+after',
+  ])
+  assert.deepStrictEqual(ranges, [
+    { file: 'new.txt', startLine: 1, endLine: 1, kind: 'added' },
+    { file: 'old.txt', startLine: 1, endLine: 1, kind: 'deleted' },
+    { file: 'next.txt', startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1 },
+  ])
+}
+
+function testDiffHeadersAfterBlankContext(): void {
+  const ranges = parseDiffLines([
+    '--- a/one.txt', '+++ b/one.txt', '@@ -1,2 +1,2 @@', '-old', '+new', '',
+    '--- a/two.txt', '+++ b/two.txt', '@@ -1 +1 @@', '-before', '+after',
+  ])
+  assert.deepStrictEqual(ranges, [
+    { file: 'one.txt', startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1 },
+    { file: 'two.txt', startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1 },
+  ])
 }
 
 function main(): void {
@@ -997,6 +1053,10 @@ function main(): void {
   testFullFallbackMergedSarifUsesHeadReport()
   testCallchainJsonPlaceholderIsNotPublishedAsSarif()
   testMultilineReplacementDiff()
+  testHeaderLikeDiffContent()
+  testTripleSignDiffContent()
+  testDiffHeadersAfterOneSidedHunks()
+  testDiffHeadersAfterBlankContext()
   console.log('incremental-manager smoke passed')
 }
 
