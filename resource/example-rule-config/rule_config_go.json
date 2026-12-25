@@ -278,8 +278,26 @@
           "scopeFunc": "all"
         },
         {
+          "fsig": "**.Header.Get",
+          "calleeType": "*http.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
           "fsig": "Values",
           "calleeType": "http.Header",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "**.Header.Values",
+          "calleeType": "*http.Request",
           "values": [
             "0"
           ],
@@ -341,15 +359,6 @@
           "scopeFunc": "all"
         },
         {
-          "fsig": "ParseMultipartForm",
-          "calleeType": "*http.Request",
-          "values": [
-            "0"
-          ],
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
           "fsig": "Vars",
           "calleeType": "github.com/gorilla/mux",
           "values": [
@@ -359,7 +368,7 @@
           "scopeFunc": "all"
         },
         {
-          "fsig": "Query",
+          "fsig": "**.URL.Query",
           "calleeType": "*http.Request",
           "values": [
             "0"
@@ -369,15 +378,6 @@
         },
         {
           "fsig": "FromIncomingContext",
-          "calleeType": "google.golang.org/grpc/metadata",
-          "values": [
-            "0"
-          ],
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
-          "fsig": "NewOutgoingContext",
           "calleeType": "google.golang.org/grpc/metadata",
           "values": [
             "0"
@@ -1006,11 +1006,83 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "GoCommandInjection",
+          "calleeType": "os",
+          "fsig": "StartProcess"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Open"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
           "fsig": "OpenFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "ReadFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "WriteFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "ReadDir"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "",
+          "fsig": "ioutil.ReadFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "",
+          "fsig": "ioutil.WriteFile"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "",
+          "fsig": "fs.ReadFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "",
+          "fsig": "http.Dir"
         },
         {
           "args": [
@@ -1091,6 +1163,30 @@
           "attribute": "GoTemplateInjection",
           "calleeType": "text/template",
           "fsig": "Execute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "",
+          "fregex": "(^|\\.)(text|html)/template\\.New\\(.*\\)\\.Parse$"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "",
+          "fsig": "template.ParseFiles"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "",
+          "fsig": "template.ParseGlob"
         },
         {
           "args": [
@@ -2766,11 +2862,171 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Head"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.PostForm"
+        },
+        {
+          "args": [
             "1"
           ],
           "attribute": "GoSSRF",
           "calleeType": "",
           "fsig": "http.NewRequest"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.NewRequestWithContext"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Do"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.PostForm"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Head"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Do"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.PostForm"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Head"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Transport.RoundTrip"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultTransport.RoundTrip"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Redirect"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dial"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.DialTimeout"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dialer.Dial"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dialer.DialContext"
         },
         {
           "args": [

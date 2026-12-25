@@ -493,6 +493,152 @@
       },
       {
         "func": {
+          "calleeType": "net/url",
+          "fsig": "ParseRequestURI",
+          "argNum": 1
+        },
+        "source": {
+          "type": "ARG",
+          "index": 0
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "net/url",
+          "fsig": "JoinPath"
+        },
+        "source": {
+          "type": "ARG",
+          "index": [0, 1, 2]
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "Hostname",
+          "argNum": 0
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "Port",
+          "argNum": 0
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "Query",
+          "argNum": 0
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "ResolveReference",
+          "argNum": 1
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "ResolveReference",
+          "argNum": 1
+        },
+        "source": {
+          "type": "ARG",
+          "index": 0
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "Parse",
+          "argNum": 1
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "Parse",
+          "argNum": 1
+        },
+        "source": {
+          "type": "ARG",
+          "index": 0
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "String",
+          "argNum": 0
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "*url.URL",
+          "fsig": "RequestURI",
+          "argNum": 0
+        },
+        "source": {
+          "type": "THIS"
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
           "calleeType": "",
           "fregex": "(^|\\.)net/url\\.Parse\\(.*\\)\\.Hostname$",
           "argNum": 0
@@ -508,6 +654,34 @@
         "func": {
           "calleeType": "net/url",
           "fsig": "QueryEscape",
+          "argNum": 1
+        },
+        "source": {
+          "type": "ARG",
+          "index": 0
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "path/filepath",
+          "fsig": "Clean",
+          "argNum": 1
+        },
+        "source": {
+          "type": "ARG",
+          "index": 0
+        },
+        "target": {
+          "type": "RET"
+        }
+      },
+      {
+        "func": {
+          "calleeType": "path/filepath",
+          "fsig": "Abs",
           "argNum": 1
         },
         "source": {

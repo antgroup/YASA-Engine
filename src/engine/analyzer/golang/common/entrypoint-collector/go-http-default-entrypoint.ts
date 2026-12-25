@@ -5,18 +5,35 @@ export {}
 // 与 gin-default-entrypoint 互不重叠（calleeType 不同，不会双注入）
 
 const HttpRequestType = '*http.Request'
-const UrlURLType = '*url.URL'
+const HttpHeaderType = 'http.Header'
 const UrlValuesType = 'url.Values'
 
-// 字段访问 source：r.URL（MemberAccess 起点，覆盖节点 1）
-const defaultHttpRequestFieldTaintSource = ['URL']
+// 字段访问 source：仅标记不可信边界 *http.Request 的外部可控字段
+// 不要把 *url.URL 字段或 .Query() 无条件标为 source，否则常量 url.Parse("https://example.com?a=1") 会误报；
+// 来自 r.URL 的字段和 .Query() 会通过 *http.Request.URL 污点传播自动携带污点。
+const defaultHttpRequestFieldTaintSource = [
+  'URL',
+  'Header',
+  'Body',
+  'Form',
+  'PostForm',
+  'MultipartForm',
+  'Host',
+  'RequestURI',
+  'RemoteAddr',
+]
 
 // 返回值 source：方法调用结果作为 taint
-// *http.Request: FormValue / PostFormValue（旁路：典型 Web 输入方法）
-// *url.URL: Query（覆盖节点 2 .Query()）
-// url.Values: Get（覆盖节点 3 .Get(...)）
-const defaultHttpRequestFuncCallReturnValueTaintSource = ['FormValue', 'PostFormValue']
-const defaultUrlURLFuncCallReturnValueTaintSource = ['Query']
+const defaultHttpRequestFuncCallReturnValueTaintSource = [
+  'FormValue',
+  'PostFormValue',
+  'Cookie',
+  'Cookies',
+  'Referer',
+  'UserAgent',
+  'PathValue',
+]
+const defaultHttpHeaderFuncCallReturnValueTaintSource = ['Get', 'Values']
 const defaultUrlValuesFuncCallReturnValueTaintSource = ['Get']
 
 /**
@@ -32,56 +49,38 @@ function getGoHttpEntryPointAndSource(): {
   const FuncCallArgTaintSource: any[] = []
   const FuncCallReturnValueTaintSource: any[] = []
 
-  // *http.Request 字段 source
-  for (const fieldName of defaultHttpRequestFieldTaintSource) {
-    TaintSource.push({
-      className: HttpRequestType,
-      introPoint: 4,
-      kind: 'GO_INPUT',
-      path: fieldName,
-      scopeFile: 'all',
-      scopeFunc: 'all',
-    })
+  const addFieldSources = (className: string, fields: string[]) => {
+    for (const fieldName of fields) {
+      TaintSource.push({
+        className,
+        introPoint: 4,
+        kind: 'GO_INPUT',
+        path: fieldName,
+        scopeFile: 'all',
+        scopeFunc: 'all',
+      })
+    }
   }
 
-  // *http.Request 方法返回值 source
-  for (const funcName of defaultHttpRequestFuncCallReturnValueTaintSource) {
-    FuncCallReturnValueTaintSource.push({
-      values: [0],
-      calleeType: HttpRequestType,
-      introPoint: 4,
-      kind: 'GO_INPUT',
-      fsig: funcName,
-      scopeFile: 'all',
-      scopeFunc: 'all',
-    })
+  const addReturnSources = (calleeType: string, funcs: string[]) => {
+    for (const funcName of funcs) {
+      FuncCallReturnValueTaintSource.push({
+        values: [0],
+        calleeType,
+        introPoint: 4,
+        kind: 'GO_INPUT',
+        fsig: funcName,
+        scopeFile: 'all',
+        scopeFunc: 'all',
+      })
+    }
   }
 
-  // *url.URL 方法返回值 source
-  for (const funcName of defaultUrlURLFuncCallReturnValueTaintSource) {
-    FuncCallReturnValueTaintSource.push({
-      values: [0],
-      calleeType: UrlURLType,
-      introPoint: 4,
-      kind: 'GO_INPUT',
-      fsig: funcName,
-      scopeFile: 'all',
-      scopeFunc: 'all',
-    })
-  }
+  addFieldSources(HttpRequestType, defaultHttpRequestFieldTaintSource)
 
-  // url.Values 方法返回值 source
-  for (const funcName of defaultUrlValuesFuncCallReturnValueTaintSource) {
-    FuncCallReturnValueTaintSource.push({
-      values: [0],
-      calleeType: UrlValuesType,
-      introPoint: 4,
-      kind: 'GO_INPUT',
-      fsig: funcName,
-      scopeFile: 'all',
-      scopeFunc: 'all',
-    })
-  }
+  addReturnSources(HttpRequestType, defaultHttpRequestFuncCallReturnValueTaintSource)
+  addReturnSources(HttpHeaderType, defaultHttpHeaderFuncCallReturnValueTaintSource)
+  addReturnSources(UrlValuesType, defaultUrlValuesFuncCallReturnValueTaintSource)
 
   return {
     TaintSource,

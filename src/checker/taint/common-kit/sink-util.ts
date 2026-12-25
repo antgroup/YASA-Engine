@@ -306,6 +306,7 @@ function matchSinkAtFuncCallWithCalleeType(
         } else if (matchCalleeTypeViaQid(fclos.qid, tspec.calleeType, calleeTypeBase, tspec.fsig)) {
           // rtype 缺失但 qid 编码了 receiver 类型时（如 Go 全局变量 method call），按 qid 后缀匹配
           res.push(tspec)
+          matchedSinkCount++
         }
       } else if (tspec.fregex) {
         if (
@@ -354,15 +355,21 @@ function matchCalleeTypeViaQid(
   fsig: string | undefined
 ): boolean {
   if (!fsig || !calleeType || calleeType === '' || calleeType === '*' || typeof qid !== 'string') return false
-  const cleanQid = qid.replace(/<instance_[^>]*>/g, '')
+  const cleanQid = qid.replace(/<instance_[^>]*>/g, '').replace(/\//g, '.')
+  const cleanCalleeType = calleeType.replace(/\//g, '.')
+  const cleanCalleeTypeBase = calleeTypeBase.replace(/\//g, '.')
+  const matchSuffix = (base: string): boolean => {
+    const full = `${base}.${fsig}`
+    return cleanQid === full || cleanQid.endsWith(`.${full}`)
+  }
   if (fsig === '*') {
     // fsig 通配：只要 qid 包含 calleeType 层级即可
-    if (cleanQid.endsWith(`.${calleeType}.`) || cleanQid.includes(`.${calleeType}.`)) return true
-    if (calleeTypeBase && (cleanQid.endsWith(`.${calleeTypeBase}.`) || cleanQid.includes(`.${calleeTypeBase}.`))) return true
+    if (cleanQid.startsWith(`${cleanCalleeType}.`) || cleanQid.includes(`.${cleanCalleeType}.`)) return true
+    if (cleanCalleeTypeBase && (cleanQid.startsWith(`${cleanCalleeTypeBase}.`) || cleanQid.includes(`.${cleanCalleeTypeBase}.`))) return true
     return false
   }
-  if (cleanQid.endsWith(`.${calleeType}.${fsig}`)) return true
-  if (calleeTypeBase && cleanQid.endsWith(`.${calleeTypeBase}.${fsig}`)) return true
+  if (matchSuffix(cleanCalleeType)) return true
+  if (cleanCalleeTypeBase && matchSuffix(cleanCalleeTypeBase)) return true
   return false
 }
 

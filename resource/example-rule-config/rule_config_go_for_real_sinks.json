@@ -2097,11 +2097,191 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Head",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.PostForm",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
             "1"
           ],
           "attribute": "GoSSRF",
           "calleeType": "",
           "fsig": "http.NewRequest",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.NewRequestWithContext",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Do",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Get",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Post",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.PostForm",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Client.Head",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Do",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Get",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Post",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.PostForm",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultClient.Head",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Transport.RoundTrip",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.DefaultTransport.RoundTrip",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "http.Redirect",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dial",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.DialTimeout",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dialer.Dial",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "net.Dialer.DialContext",
           "kind": "GO_INPUT"
         },
         {
@@ -2137,7 +2317,7 @@
           ],
           "attribute": "GoCommandExec",
           "calleeType": "",
-          "fregex": "(?:[a-zA-Z0-9_./]*\\\\.)?remotecommand\\\\.\\\\s*NewSPDYExecutor\\\\s*\\\\([^)]*\\\\)\\\\.\\\\s*StreamWithContext(?:\\\\s*\\\\([^)]*\\\\))?",
+          "fregex": "(?:[a-zA-Z0-9_./]*\\.)?remotecommand\\.\\s*NewSPDYExecutor\\s*\\([^)]*\\)\\.\\s*StreamWithContext(?:\\s*\\([^)]*\\))?",
           "kind": "GO_INPUT",
           "sanitizerIds": [ ]
         }
