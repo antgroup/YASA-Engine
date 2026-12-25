@@ -4,7 +4,26 @@
       "taint_flow_java_input",
       "taint_flow_spring_input"
     ],
-    "sources": {},
+    "sources": {
+      "FuncCallReturnValueTaintSource": [
+        {
+          "fsig": "getParameter",
+          "calleeType": "javax.servlet.http.HttpServletRequest"
+        },
+        {
+          "fsig": "getHeader",
+          "calleeType": "javax.servlet.http.HttpServletRequest"
+        },
+        {
+          "fsig": "getQueryString",
+          "calleeType": "javax.servlet.http.HttpServletRequest"
+        },
+        {
+          "fsig": "getParameter",
+          "calleeType": "jakarta.servlet.http.HttpServletRequest"
+        }
+      ]
+    },
     "sinks": {
       "FuncCallTaintSink": [
         {
@@ -13,7 +32,10 @@
           ],
           "attribute": "JavaCommandExec",
           "calleeType": "",
-          "fsig": "Runtime.getRuntime().exec"
+          "fsig": "Runtime.getRuntime().exec",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -21,7 +43,10 @@
           ],
           "attribute": "JavaCommandExec",
           "calleeType": "",
-          "fsig": "SinkUtil.sink"
+          "fsig": "SinkUtil.sink",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -29,7 +54,10 @@
           ],
           "attribute": "JavaCommandExec",
           "calleeType": "Runtime.getRuntime()",
-          "fsig": "exec"
+          "fsig": "exec",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -37,7 +65,10 @@
           ],
           "attribute": "JavaCommandExec",
           "calleeType": "Runtime",
-          "fsig": "exec"
+          "fsig": "exec",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -45,7 +76,10 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "cn.hutool.http.HttpRequest",
-          "fsig": "post"
+          "fsig": "post",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -53,7 +87,10 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "org.apache.http.impl.client.CloseableHttpClient",
-          "fsig": "execute"
+          "fsig": "execute",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -61,7 +98,10 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "java.net.HttpURLConnection",
-          "fsig": "openConnection"
+          "fsig": "openConnection",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -69,7 +109,10 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "java.net.URL",
-          "fsig": "openConnection"
+          "fsig": "openConnection",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -77,7 +120,10 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "com.squareup.okhttp.Call",
-          "fsig": "execute"
+          "fsig": "execute",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         },
         {
           "args": [
@@ -85,9 +131,99 @@
           ],
           "attribute": "JavaSSRF",
           "calleeType": "java.sql.Statement",
-          "fsig": "executeQuery"
+          "fsig": "executeQuery",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "command",
+          "calleeType": "java.lang.ProcessBuilder",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCommandExec",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "eval",
+          "calleeType": "javax.script.ScriptEngine",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCodeExec",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "lookup",
+          "calleeType": "javax.naming.InitialContext",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaJNDIInjection",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "parseExpression",
+          "calleeType": "org.springframework.expression.ExpressionParser",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSpELInjection",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
+        },
+        {
+          "fsig": "readAllBytes",
+          "calleeType": "java.nio.file.Files",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "sanitizerIds": [
+            "java.integer.parseInt",
+            "java.filename.getName"
+          ]
+        },
+        {
+          "fsig": "prepareStatement",
+          "calleeType": "java.sql.Connection",
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSqlInjection",
+          "sanitizerIds": [
+            "java.integer.parseInt"
+          ]
         }
       ]
-    }
+    },
+    "sanitizers": [
+      {
+        "id": "java.filename.getName",
+        "fsig": "getName",
+        "calleeType": "org.apache.commons.io.FilenameUtils",
+        "from": "0",
+        "to": "R",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL"
+      },
+      {
+        "id": "java.integer.parseInt",
+        "fsig": "parseInt",
+        "calleeType": "java.lang.Integer",
+        "from": "0",
+        "to": "R",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL"
+      }
+    ]
   }
 ]
