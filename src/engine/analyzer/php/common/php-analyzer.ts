@@ -2117,20 +2117,49 @@ class PhpAnalyzer extends Analyzer {
     return new UndefinedValue()
   }
 
+  private negatedCondition(scope: any, test: any): boolean | undefined {
+    let negate = false
+    let operand
+    while (test?.type === 'UnaryExpression' && test.operator === '!') {
+      negate = !negate
+      operand = test.ast?.node?.argument
+      test = test.argument
+    }
+    if (test?.type !== 'Literal' || Number.isNaN(test.value)) return undefined
+
+    // 变量可能保留更新前的值。调用还可能隐含类型转换，只采用简单函数返回的布尔值。
+    if (operand?.type === 'CallExpression' && operand.callee?.type === 'Identifier') {
+      if (typeof test.value !== 'boolean' || operand.arguments.some((arg: any) => arg?.type !== 'Literal')) return undefined
+      const fdef = this.findFunctionDef(scope, operand.callee.name)
+      const body = fdef?.body?.body
+      if (body?.length !== 1 || body[0].type !== 'ReturnStatement' || body[0].isYield) return undefined
+      const result = body[0].argument
+      if (result?.type === 'Identifier') {
+        const param = fdef.parameters?.find((p: any) => p.id?.name === result.name)
+        // 可变参数收集为数组，即使只传入一个 false，数组也为真。
+        if (param?._meta?.variadic !== false) return undefined
+      } else if (result?.type !== 'Literal') return undefined
+    } else if (operand?.type !== 'Literal') {
+      return undefined
+    }
+    const truth = test.value !== '0' && Boolean(test.value)
+    return negate ? !truth : truth
+  }
+
   /** if 语句：信号隔离——break/throw 传播，continue 不传播（单分支） */
   override processIfStatement(scope: any, node: any, state: any): any {
     const test = this.processInstruction(scope, node.test, state)
     if (!node.consequent || node.consequent.type === 'Noop') return new VoidValue()
 
-    switch (test?.type) {
-      case 'Literal': {
-        if (test.value) {
-          return this.processInstruction(scope, node.consequent, state)
-        } else if (node.alternative && node.alternative.type !== 'Noop') {
+    const truth = test?.type === 'Literal' ? Boolean(test.value) : this.negatedCondition(scope, test)
+    switch (truth) {
+      case true:
+        return this.processInstruction(scope, node.consequent, state)
+      case false:
+        if (node.alternative && node.alternative.type !== 'Noop') {
           return this.processInstruction(scope, node.alternative, state)
         }
         return new VoidValue()
-      }
       default: {
         if (node.alternative && node.alternative.type !== 'Noop') {
           const rscope = MemState.cloneScope(scope, state)
