@@ -5,6 +5,7 @@ from yasa_mcp.util import command_util
 from yasa_mcp.util.timer_util import timed
 from pathlib import Path
 import re
+import tempfile
 
 import logging
 
@@ -98,7 +99,7 @@ class RipgrepTool(ToolProtocol):
         """
         # -n: line number
         # --no-heading: group matches by file line (standard grep output)
-        ripgrep_args = ["-n", "--no-heading", keyword, str(project_path), "-U"]
+        ripgrep_args = ["-n", "--no-heading", "-e", keyword, "-U"]
 
         if include_globs:
             for g in include_globs:
@@ -115,6 +116,7 @@ class RipgrepTool(ToolProtocol):
             ripgrep_args.insert(0, "-F")
 
         # 使用 errors='replace' 忽略解码错误，防止二进制文件或非UTF8文件导致崩溃
+        ripgrep_args.extend(["--", str(project_path)])
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout, errors='replace')
 
         if result.returncode == 1:
@@ -170,17 +172,33 @@ class RipgrepTool(ToolProtocol):
         use_regex: bool = False,
         timeout: int = 30,
     ) -> list[FileLineResult]:
-        """Search a selector list in one ripgrep invocation.
+        """Search a selector list in one project scan.
 
-        Literal selectors are escaped before composing the bounded alternation.  Regex
-        selectors are validated independently by the service and then combined without
-        adding any command-line options derived from user input.
+        Literal selectors are escaped and regex branches are scoped independently.
+        Validate regex selectors individually with ripgrep's engine before composing
+        their alternation. Even separate -e arguments can balance unmatched parentheses
+        across selectors, so validation uses an empty regular file for each pattern.
         """
 
         values = tuple(value for value in keywords if value)
         if not values:
             return []
-        pattern = "(?:" + "|".join(values if use_regex else re.escape(value) for value in values) + ")"
+        if use_regex:
+            with tempfile.TemporaryDirectory(prefix="yasa-rg-regex-") as directory:
+                empty_file = Path(directory) / "empty"
+                empty_file.touch()
+                for value in values:
+                    result = command_util.run_binary(
+                        self.ripgrep_layout.rg_bin,
+                        ["--quiet", "--regexp", value, "--", str(empty_file)],
+                        timeout,
+                        errors="replace",
+                    )
+                    if result.returncode not in (0, 1):
+                        raise exceptions.InvalidToolError(
+                            f"Invalid ripgrep regex selector {value!r}: {result.stderr}"
+                        )
+        pattern = "(?:" + "|".join(f"(?:{value})" if use_regex else re.escape(value) for value in values) + ")"
         return self.search_keyword_with_line(
             project_path,
             pattern,

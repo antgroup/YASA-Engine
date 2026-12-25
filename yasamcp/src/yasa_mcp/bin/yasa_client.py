@@ -17,6 +17,7 @@ from typing import Any
 import click
 
 from yasa_mcp import __version__
+from yasa_mcp.core.exceptions import InvalidToolError
 
 _BUILD_DATE = "20260920"  # @BUILD_DATE@
 _GIT_COMMIT = "74403a8"  # @GIT_COMMIT@
@@ -73,7 +74,10 @@ def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json
     load_project(ctx, arguments.get("project_path"))
 
     t0 = time.perf_counter()
-    result = asyncio.run(_call_tool(tool_name, arguments))
+    try:
+        result = asyncio.run(_call_tool(tool_name, arguments))
+    except InvalidToolError as exc:
+        raise click.ClickException(str(exc)) from exc
     t1 = time.perf_counter()
     print_result(result, json_output=json_output)
     t2 = time.perf_counter()
