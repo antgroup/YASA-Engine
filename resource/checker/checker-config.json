@@ -1,5 +1,11 @@
 [
   {
+    "checkerId": "taint_flow_hono_input",
+    "checkerPath": "checker/taint/js/hono/hono-taint-checker.ts",
+    "description": "Hono request input and response taint analysis",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_hono.json"
+  },
+  {
     "checkerId": "antql_getbaseclass",
     "checkerPath": "checker/antql/rules/antql-getbaseclass.ts",
     "description": "antql_getbaseclass"
