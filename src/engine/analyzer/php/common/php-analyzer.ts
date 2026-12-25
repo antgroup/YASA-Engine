@@ -1859,6 +1859,63 @@ class PhpAnalyzer extends Analyzer {
     return result
   }
 
+  private readonly mayImportConstants = new WeakMap<string[], boolean>()
+
+  // ${true} 等动态变量会被解析为内部字面量。只信任源码中直接出现的布尔值和数字。
+  private hasDirectConditionLiteral(node: any): boolean {
+    const { test, loc } = node
+    if (test?.type !== 'Literal') return false
+    if (typeof test.value !== 'boolean' && !Number.isFinite(test.value)) return false
+    const start = loc?.start
+    const end = test.loc?.start
+    if (!start || !end) return false
+    const source = this.sourceCodeCache.get(loc.sourcefile)
+    if (!source || source.length < end.line) return false
+    // use const 可以将常量别名设为 true 或 false，分组导入和注释可能不在 AST 中。
+    if (typeof test.value === 'boolean') {
+      if (!this.mayImportConstants.has(source)) {
+        const hasUse = source.some(line => /\buse\b/i.test(line))
+        this.mayImportConstants.set(source, hasUse && source.some(line => /\bconst\b/i.test(line)))
+      }
+      if (this.mayImportConstants.get(source)) return false
+    }
+    const lines = source.slice(start.line - 1, end.line)
+    lines[lines.length - 1] = lines[lines.length - 1].slice(0, end.column - 1)
+    return /^(?:else)?if[\s(]+$/i.test(lines.join('\n').slice(start.column - 1))
+  }
+
+  // 解析器可能省略 elseif 后面的标签，不能只检查当前块中的标签节点。
+  private mayJumpAfterReturn(node: any): boolean {
+    const fn = AstUtil.getAncestor(node, (n: any) => n.type === 'FunctionDefinition')
+    const loc = fn?.loc
+    if (!loc?.start || !loc.end) return true
+    const lines = this.sourceCodeCache.get(loc.sourcefile)
+    if (!lines || lines.length < loc.end.line) return true
+    return lines.slice(loc.start.line - 1, loc.end.line).some(line => /\bgoto\b/i.test(line))
+  }
+
+  /** 返回值可能来自单条路径，只有语句本身保证返回时才能跳过后续语句。 */
+  private alwaysReturns(node: any): boolean {
+    switch (node?.type) {
+      case 'ReturnStatement':
+        return !node.isYield
+      case 'ScopedStatement':
+        return node.body.some((s: any) => this.alwaysReturns(s))
+      case 'IfStatement': {
+        const { test, consequent, alternative } = node
+        if (this.hasDirectConditionLiteral(node)) {
+          return this.alwaysReturns(test.value ? consequent : alternative)
+        }
+        return this.alwaysReturns(consequent) && this.alwaysReturns(alternative)
+      }
+      case 'TryStatement':
+        if (this.alwaysReturns(node.finalizer)) return true
+        return this.alwaysReturns(node.body) && (node.handlers ?? []).every((h: any) => this.alwaysReturns(h.body))
+      default:
+        return false
+    }
+  }
+
   /** 块语句：信号后跳过剩余语句 */
   override processScopedStatement(scope: any, node: any, state: any): any {
     const { loc } = node
@@ -1879,12 +1936,16 @@ class PhpAnalyzer extends Analyzer {
     node.body
       .filter((n: any) => needCompileFirst(n.type))
       .forEach((s: any) => this.processInstruction(block_scope, s, state))
-    node.body
-      .filter((n: any) => !needCompileFirst(n.type))
-      .forEach((s: any) => {
-        if (this._breakSignal || this._throwSignal || this._continueSignal) return
-        this.processInstruction(block_scope, s, state)
-      })
+    const statements = node.body.filter((n: any) => !needCompileFirst(n.type))
+    let mayJump = false
+    for (const [i, statement] of statements.entries()) {
+      if (this._breakSignal || this._throwSignal || this._continueSignal) break
+      this.processInstruction(block_scope, statement, state)
+      if (!mayJump && i + 1 < statements.length && this.alwaysReturns(statement)) {
+        mayJump = this.mayJumpAfterReturn(node)
+        if (!mayJump) break
+      }
+    }
 
     if (this.checkerManager && this.checkerManager.checkAtEndOfBlock) {
       this.checkerManager.checkAtEndOfBlock(this, scope, node, state, {})
