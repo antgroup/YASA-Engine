@@ -13,6 +13,17 @@ from yasa_mcp.core import exceptions
 logger = logging.getLogger(__name__)
 
 
+def _parse_line_hits(stdout: str) -> list[FileLineResult]:
+    """Parse --null -H -n output without confusing path colons with line numbers."""
+    matches = []
+    for record in stdout.split("\n"):
+        path, _, payload = record.partition("\0")
+        number, separator, content = payload.partition(":")
+        if path and separator and number.isdecimal():
+            matches.append(FileLineResult(file_path=Path(path), line=int(number), content=content))
+    return matches
+
+
 class RipgrepTool(ToolProtocol):
     def __init__(self, ripgrep_layout: RipGrepBinaryLayout):
         self.ripgrep_layout = ripgrep_layout
@@ -49,7 +60,7 @@ class RipgrepTool(ToolProtocol):
         """
         # Remove -F for regex search, add --no-heading, -n (line number), -U (multiline/search binary?)
         # Add -H (--with-filename) to ensure file path is always printed even for single file search
-        ripgrep_args = ["-n", "--no-heading", "-H", pattern, str(project_path), "-U"]
+        ripgrep_args = ["-n", "--no-heading", "-H", "--null", pattern, str(project_path), "-U"]
         result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout)
 
         if result.returncode == 1:
@@ -58,31 +69,7 @@ class RipgrepTool(ToolProtocol):
         if result.returncode != 0:
             raise exceptions.InvalidToolError(f"Ripgrep CLI configuration failed: {result.stderr}")
 
-        matches = []
-        stdout = result.stdout.strip()
-        if not stdout:
-            return matches
-
-        for line in stdout.split("\n"):
-            if not line:
-                continue
-            # 期望格式：path:line:content
-            parts = line.split(":", 2)
-            if len(parts) < 3:
-                continue
-
-            file_path_str = parts[0]
-            line_str = parts[1]
-            content_str = parts[2]
-
-            try:
-                line_no = int(line_str)
-            except ValueError:
-                continue
-
-            matches.append(FileLineResult(file_path=Path(file_path_str), line=line_no, content=content_str))
-
-        return matches
+        return _parse_line_hits(result.stdout)
 
     @timed(logger, "Ripgrep", "search_keyword_with_line")
     def search_keyword_with_line(
@@ -94,7 +81,7 @@ class RipgrepTool(ToolProtocol):
         """
         执行 ripgrep，返回命中的「文件路径 + 行号」列表。
 
-        默认使用 rg 的输出格式：`file:line:column:match_text`。
+        使用 NUL 分隔路径和行号，保留路径与内容中的冒号。
         """
         # -n: line number
         # --no-heading: group matches by file line (standard grep output)
@@ -115,7 +102,9 @@ class RipgrepTool(ToolProtocol):
             ripgrep_args.insert(0, "-F")
 
         # 使用 errors='replace' 忽略解码错误，防止二进制文件或非UTF8文件导致崩溃
-        result = command_util.run_binary(self.ripgrep_layout.rg_bin, ripgrep_args, timeout, errors='replace')
+        result = command_util.run_binary(
+            self.ripgrep_layout.rg_bin, ["-H", "--null", *ripgrep_args], timeout, errors='replace'
+        )
 
         if result.returncode == 1:
             # 1 表示没有匹配
@@ -123,43 +112,7 @@ class RipgrepTool(ToolProtocol):
         if result.returncode != 0:
             raise exceptions.InvalidToolError(f"Ripgrep CLI configuration failed: {result.stderr}")
 
-        matches = []
-        stdout = result.stdout.strip()
-        if not stdout:
-            return matches
-
-        for line in stdout.split("\n"):
-            if not line:
-                continue
-            # 期望格式：path:line:column:content
-            # 注意：rg 的输出可能是 file:line:match... 或 file:line:column:match...
-            # 这里我们保守地解析前两部分，剩下的作为 content
-            parts = line.split(":", 3)
-            
-            # 至少要有 path:line
-            if len(parts) < 2:
-                continue
-            
-            file_path_str = parts[0]
-            line_str = parts[1]
-            
-            # 尝试解析行号
-            try:
-                line_no = int(line_str)
-            except ValueError:
-                # 可能是 windows 路径 C:\... 这种情况？
-                # 但 rg 在 windows 下也会输出 C:\path:line... 
-                # 这里简单处理，解析失败就跳过
-                continue
-
-            content = ""
-            if len(parts) > 2:
-                # 剩下的部分重新拼回去作为 content
-                content = ":".join(parts[2:])
-
-            matches.append(FileLineResult(file_path=Path(file_path_str), line=line_no, content=content))
-
-        return matches
+        return _parse_line_hits(result.stdout)
 
     @timed(logger, "Ripgrep", "search_keywords_with_line")
     def search_keywords_with_line(
