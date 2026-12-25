@@ -18,8 +18,10 @@ function getBuildVersion(): string {
     // 在编译后的 dist 目录中查找版本文件
     const versionFile = path.join(__dirname, '../build-version.json')
     if (fs.existsSync(versionFile)) {
-      const versionInfo = JSON.parse(fs.readFileSync(versionFile, 'utf-8'))
-      return `${BASE_VERSION} (build ${versionInfo.buildDate}, commit ${versionInfo.commitHash})`
+      const { buildDate, commitHash } = JSON.parse(fs.readFileSync(versionFile, 'utf-8')) ?? {}
+      if (typeof buildDate === 'string' && buildDate.trim() && typeof commitHash === 'string' && commitHash.trim()) {
+        return `${BASE_VERSION} (build ${buildDate}, commit ${commitHash})`
+      }
     }
   } catch (error) {
     // 忽略错误，使用基础版本
