@@ -13,6 +13,7 @@
 7. get_entry_points：从 yasa-scan routes 投影接口入口及实现函数
 """
 import bisect
+from itertools import accumulate
 import logging
 import re
 import time
@@ -449,13 +450,15 @@ def get_function_by_code(
 
         func_rows_sorted = sorted(func_rows, key=lambda r: r["start_line"])
         start_lines = [r["start_line"] for r in func_rows_sorted]
+        # 跳过全部已结束且超过距离限制的前缀，避免对每个命中都扫描整个文件。
+        prefix_ends = list(accumulate((r["end_line"] for r in func_rows_sorted), max))
 
         for hit_line in sorted(hit_lines):
             if limit and len(results) >= limit:
                 break
 
             nearest = _find_nearest_function_from_rows(
-                func_rows_sorted, start_lines, hit_line
+                func_rows_sorted, start_lines, hit_line, prefix_ends=prefix_ends
             )
             if nearest is None:
                 continue
@@ -908,22 +911,23 @@ def _find_nearest_function_from_rows(
     start_lines: list[int],
     hit_line: int,
     max_distance: int = 3,
+    prefix_ends: list[int] | None = None,
 ) -> dict | None:
     """在按 start_line 排序的函数 dict 列表中，找到 hit_line 所属的函数。"""
     idx = bisect.bisect_right(start_lines, hit_line)
 
-    if idx > 0:
-        func = func_rows_sorted[idx - 1]
-        if func["start_line"] <= hit_line <= func["end_line"]:
-            return func
-
+    # 内层函数结束后仍可能位于外层函数中。先找包含命中行的函数，
+    # 仅在没有包含关系时才使用距离最近的边界。
     best_func = None
     best_distance = float("inf")
-
-    if idx > 0:
-        func = func_rows_sorted[idx - 1]
+    for i in range(idx - 1, -1, -1):
+        if prefix_ends is not None and prefix_ends[i] < hit_line - max_distance:
+            break
+        func = func_rows_sorted[i]
         dist = hit_line - func["end_line"]
-        if 0 < dist <= max_distance and dist < best_distance:
+        if dist <= 0:
+            return func
+        if dist <= max_distance and dist < best_distance:
             best_distance = dist
             best_func = func
 
