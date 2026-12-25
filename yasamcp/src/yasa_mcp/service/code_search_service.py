@@ -409,10 +409,10 @@ def get_function_by_code(
     limit = max_results if max_results > 0 else 0
     file_to_lines: dict[str, list[int]] = {}
     for file_line_result in matches:
-        # 对结果进行截断，避免大量数据进入后续计算
-        if limit and len(file_to_lines) >= 5 * (limit + offset):
-            break
         file_path = str(file_line_result.file_path.relative_to(context.project_path))
+        # 按文件限制候选数量，保留最后一个入选文件的全部命中行。
+        if limit and file_path not in file_to_lines and len(file_to_lines) >= 5 * (limit + offset):
+            break
         file_to_lines.setdefault(file_path, []).append(file_line_result.line)
 
     # 阶段 2: 批量获取相关文件的函数定义
