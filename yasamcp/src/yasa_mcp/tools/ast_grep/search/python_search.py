@@ -168,7 +168,7 @@ class PythonSearch(SearchBase):
 
         result = []
         for child in params_node.children():
-            if child.kind() == "typed_parameter":
+            if child.kind() in ("typed_parameter", "typed_default_parameter"):
                 name_node = find_child_by_kind(child, "identifier")
                 type_node = find_child_by_kind(child, "type")
                 if name_node and type_node:
