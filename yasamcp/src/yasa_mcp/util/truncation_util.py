@@ -84,7 +84,7 @@ def truncate_list_by_tokens(
     )
     return items[:kept_count], _TruncationMeta(
         truncated=truncated,
-        total_count=kept_count,
+        total_count=total,
     )
 
 
