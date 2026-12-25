@@ -1996,6 +1996,52 @@ class PhpAnalyzer extends Analyzer {
     return new UndefinedValue()
   }
 
+  private rangeTupleText(tuple: any): string {
+    const { sourcefile, start, end } = tuple.loc || {}
+    if (!start || !end) return ''
+    const lines = this.sourceCodeCache.get(sourcefile)?.slice(start.line - 1, end.line)
+    if (!lines?.length) return ''
+    lines[lines.length - 1] = lines[lines.length - 1].slice(0, end.column - 1)
+    lines[0] = lines[0].slice(start.column - 1)
+    return lines.join('\n')
+  }
+
+  private bindRangeValue(scope: any, target: any, row: any, state: any, concrete: boolean): void {
+    if (!target || target.type === 'Noop') return
+    const id = target.type === 'VariableDeclaration' ? target.id : target
+    if (id?.type === 'TupleExpression') {
+      const text = this.rangeTupleText(id)
+      if (text.includes('=>')) {
+        // 带键解构的键不是赋值目标，保留原有的整体绑定。
+        this.saveVarInCurrentScope(scope, id, row, state)
+        return
+      }
+      // 旧版解析器会省略空位（[,$a,$b] 也只有两个变量），还会把注释当作 Noop。
+      const hasSlots = id.elements.some((item: any) => item?.type === 'Noop')
+      const indexed =
+        concrete &&
+        row?.vtype === 'object' &&
+        row.length === id.elements.length &&
+        !row.ast?.node?.properties?.some((p: any) => p.value?.type === 'SpreadElement') &&
+        text.length > 0 &&
+        !/[/#]/.test(text) &&
+        (hasSlots || !/[\[(,]\s*,/.test(text)) &&
+        id.elements.every((_: any, i: number) => row.value?.[i] != null)
+      const fallback = row?.type === 'Literal' ? new UndefinedValue() : row
+      for (const [index, item] of id.elements.entries()) {
+        if (item?.type !== 'Identifier' && item?.type !== 'TupleExpression') continue
+        const field = indexed ? row.value[index] : undefined
+        // 普通 if 仍按 JS 真值判断 "0"，在此保留两条路径。
+        const known = field != null && !(field.type === 'Literal' && field.value === '0')
+        this.bindRangeValue(scope, item, known ? field : fallback, state, known)
+      }
+    } else if (target.type === 'VariableDeclaration' || id.type === 'Identifier') {
+      this.saveVarInCurrentScope(scope, id, row, state)
+    } else {
+      this.saveVarInScope(scope, id, row, state)
+    }
+  }
+
   /** range/foreach 语句：三信号处理 */
   override processRangeStatement(scope: any, node: any, state: any): any {
     const { key, value, right, body } = node
@@ -2011,17 +2057,7 @@ class PhpAnalyzer extends Analyzer {
         Object.keys(rightVal.getRawValue()).filter((k: string) => !k.startsWith('__yasa')).length === 0 ||
         rightVal?.vtype === 'union')
     ) {
-      if (value) {
-        if (value.type === 'VariableDeclaration') {
-          this.saveVarInCurrentScope(scope, value.id, rightVal, state)
-        } else if (value.type === 'TupleExpression') {
-          for (const ele of value.elements) {
-            this.saveVarInCurrentScope(scope, ele.name, rightVal, state)
-          }
-        } else {
-          this.saveVarInScope(scope, value, rightVal, state)
-        }
-      }
+      this.bindRangeValue(scope, value, rightVal, state, false)
       if (key) {
         this.saveVarInScope(scope, key, rightVal, state)
       }
@@ -2048,18 +2084,7 @@ class PhpAnalyzer extends Analyzer {
             this.saveVarInScope(scope, key, k, state)
           }
         }
-        if (value) {
-          if (value.type === 'VariableDeclaration') {
-            this.saveVarInCurrentScope(scope, value.id, v, state)
-          } else if (value.type === 'TupleExpression') {
-            for (let i = 0; i < value.elements.length; i++) {
-              const eleVal = v?.members?.get(String(i)) ?? v
-              this.saveVarInCurrentScope(scope, value.elements[i].name, eleVal, state)
-            }
-          } else {
-            this.saveVarInScope(scope, value, v, state)
-          }
-        }
+        this.bindRangeValue(scope, value, v, state, true)
         this.processInstruction(scope, body, state)
         this._continueSignal = false
         if (this._breakSignal) {
