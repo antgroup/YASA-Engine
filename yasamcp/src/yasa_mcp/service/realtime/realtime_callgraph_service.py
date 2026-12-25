@@ -601,13 +601,13 @@ def _resolve_javascript_module_path(file_path: Path, specifier: str) -> Path | N
         candidates.append(base)
     else:
         candidates.extend([
-            base.with_suffix('.js'),
-            base.with_suffix('.ts'),
+            Path(f'{base}.js'),
+            Path(f'{base}.ts'),
             base / 'index.js',
             base / 'index.ts',
         ])
     for candidate in candidates:
-        if candidate.exists():
+        if candidate.is_file():
             return candidate
     return None
 
