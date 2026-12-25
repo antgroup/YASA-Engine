@@ -180,7 +180,7 @@ class RipgrepTool(ToolProtocol):
         values = tuple(value for value in keywords if value)
         if not values:
             return []
-        pattern = "(?:" + "|".join(values if use_regex else re.escape(value) for value in values) + ")"
+        pattern = "(?:" + "|".join(value if use_regex else re.escape(value) for value in values) + ")"
         return self.search_keyword_with_line(
             project_path,
             pattern,
