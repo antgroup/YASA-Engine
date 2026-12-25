@@ -69,19 +69,12 @@ class SccTool(ToolProtocol):
         except json.JSONDecodeError:
             return []
 
-        # 先按归一化后的语言名累加文件数（TypeScript / TypeScript Typings 归并到 javascript）。
-        # 同名归并后 count 累加而非覆盖，保证后续频率排序准确。
-        normalized_counts: dict[str, int] = {}
+        # 在排序前按引擎语言合并别名和大小写变体。
+        counts: dict[Language, int] = {}
         for entry in stats:
-            raw_name = entry.get("Name", "")
-            name = _SCC_LANGUAGE_NORMALIZE.get(raw_name.lower(), raw_name)
-            normalized_counts[name] = normalized_counts.get(name, 0) + entry.get("Count", 0)
+            name = entry.get("Name", "").strip().lower()
+            language = Language.try_parse(_SCC_LANGUAGE_NORMALIZE.get(name, name))
+            if language is not None:
+                counts[language] = counts.get(language, 0) + entry.get("Count", 0)
 
-        # 按累加后的文件数降序，依次解析为内部 Language（无法识别的语言名跳过）。
-        languages: list[Language] = []
-        for name, _count in sorted(normalized_counts.items(), key=lambda kv: kv[1], reverse=True):
-            lang = Language.try_parse(name)
-            if lang is not None and lang not in languages:
-                languages.append(lang)
-
-        return languages
+        return sorted(counts, key=counts.__getitem__, reverse=True)

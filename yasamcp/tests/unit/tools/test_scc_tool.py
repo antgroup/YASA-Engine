@@ -178,6 +178,22 @@ class TestDetectLanguages:
 
         assert result == []
 
+    @pytest.mark.parametrize(
+        ("names", "python_count", "expected"),
+        [
+            (["JavaScript", "TypeScript", "TypeScript Typings"], 12, Language.JAVASCRIPT),
+            (["Go", "golang"], 8, Language.GO),
+        ],
+    )
+    def test_rank_by_combined_language_count(self, tmp_path, names, python_count, expected):
+        tool = _make_scc_tool(tmp_path)
+        stats = [{"Name": "Python", "Count": python_count}]
+        stats.extend({"Name": name, "Count": 5} for name in names)
+        result = subprocess.CompletedProcess([], 0, json.dumps(stats), "")
+
+        with patch("yasa_mcp.tools.scc.scc_tool.command_util.run_binary", return_value=result):
+            assert tool.detect_languages(tmp_path) == [expected, Language.PYTHON]
+
     def test_count_ordering(self, tmp_path):
         """返回结果应按 Count 降序排列。"""
         tool = _make_scc_tool(tmp_path)
