@@ -45,6 +45,8 @@ interface LanguageParserConfig {
   parseSingleFile?: (code: string, options: Record<string, any>) => any
   /** 项目解析回调 */
   parseProject?: (rootDir: string, options: Record<string, any>) => Promise<any>
+  /** 语言解析器异步初始化钩子（如加载 WASM 模块） */
+  ensureInitialized?: () => Promise<void>
 
   /**
    * 是否需要设置 loc.sourcefile（默认 true）
@@ -702,17 +704,31 @@ class BaseParser {
       supportsIncremental: false,
       parseAsFiles: true,
       filePatterns: ['**/*.php'],
+      ensureInitialized: async () => {
+        const PhpParser = require('./php/php-ast-builder')
+        await PhpParser.ensureInitialized()
+      },
       parseSingleFile: (code, options) => {
         const PhpParser = require('./php/php-ast-builder')
         return PhpParser.parseSingleFile(code, options)
       },
-      parseProject: async (rootDir, options) => {
-        const PhpParser = require('./php/php-ast-builder')
-        await PhpParser.ensureInitialized()
-        return null
-      },
       needsSourcefile: true,
     })
+  }
+
+  /**
+   * 确保指定语言的解析器已完成异步初始化（如 PHP tree-sitter WASM 加载）
+   * @param {string} [language] - 语言标识
+   * @returns {Promise<void>}
+   */
+  async ensureInitialized(language?: string): Promise<void> {
+    if (!language) {
+      return
+    }
+    const config = this.registry.get(language)
+    if (config?.ensureInitialized) {
+      await config.ensureInitialized()
+    }
   }
 
   /**
@@ -916,7 +932,10 @@ class BaseParser {
     const language = options.language!
     const enableIncremental = this.shouldEnableIncremental(language)
 
-    // parseAsFiles 模式下，先调用 config.parseProject 做语言特定的初始化（如 PHP tree-sitter WASM 加载）
+    // parseAsFiles 模式下，先执行语言特定的异步初始化（如 PHP tree-sitter WASM 加载）
+    if (config.ensureInitialized) {
+      await config.ensureInitialized()
+    }
     if (config.parseProject) {
       await config.parseProject(rootDir, options)
     }
@@ -1412,9 +1431,19 @@ async function dumpAllAST(
   return parser.dumpAllAST(rootDir, reportDir, options)
 }
 
+/**
+ * 确保指定语言的解析器已完成异步初始化（如 PHP tree-sitter WASM 加载）
+ * @param {string} [language] - 语言标识
+ * @returns {Promise<void>}
+ */
+async function ensureInitialized(language?: string): Promise<void> {
+  return parser.ensureInitialized(language)
+}
+
 // ================== 导出接口 ====================
 
 module.exports = {
+  ensureInitialized,
   parseSingleFile,
   parseProject,
   dumpAllAST,
