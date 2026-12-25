@@ -910,6 +910,53 @@ function testConsumerFastPathSkipsImpactAddedChange(): void {
   assert.strictEqual(fs.existsSync(path.join(reportDir, 'report.sarif')), false)
 }
 
+function checkDiffPaths(...paths: [string, string, string][]): void {
+  const dir = makeTempDir('diff-path')
+  try {
+    const diffFile = path.join(dir, 'change.diff')
+    const lines = paths.flatMap(([oldPath, newPath]) => [
+      '--- ' + oldPath, '+++ ' + newPath, '@@ -1 +1 @@', '-old', '+new',
+    ])
+    fs.writeFileSync(diffFile, lines.join('\n') + '\n')
+    assert.deepStrictEqual(parseUnifiedDiff(diffFile), paths.map(([, , file]) => ({
+      file, startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1,
+    })))
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+}
+
+function testDiffPathWithSpaces(): void {
+  checkDiffPaths(['a/src/my file.ts\t', 'b/src/my file.ts\t', 'src/my file.ts'])
+  checkDiffPaths(['a/ends in space \t2025-01-01', 'b/ends in space \t2025-01-02', 'ends in space '])
+}
+
+function testQuotedUtf8DiffPath(): void {
+  const name = String.raw`src/\347\273\237\350\256\241.ts`
+  checkDiffPaths(['"a/' + name + '"', '"b/' + name + '"', 'src/统计.ts'])
+  checkDiffPaths(['a/src/统计.ts', 'b/src/统计.ts', 'src/统计.ts'])
+}
+
+function testDiffPathWithPrefixDirectory(): void {
+  checkDiffPaths(['a/b/docs/name.ts', 'b/b/docs/name.ts', 'b/docs/name.ts'])
+  checkDiffPaths(['a/a/docs/name.ts', 'b/a/docs/name.ts', 'a/docs/name.ts'])
+}
+
+function testEscapedDiffPath(): void {
+  const name = String.raw`src/表\"a\"\t\\123.ts`
+  checkDiffPaths(['"a/' + name + '"', '"b/' + name + '"', 'src/表"a"\t\\123.ts'])
+}
+
+function testNonUtf8DiffPathsStayDistinct(): void {
+  checkDiffPaths(
+    ['"a/src/\\376.ts"', '"b/src/\\376.ts"', '"src/\\376.ts"'],
+    ['"a/src/\\377.ts"', '"b/src/\\377.ts"', '"src/\\377.ts"'],
+    ['"a/src/\\357\\277\\275.ts"', '"b/src/\\357\\277\\275.ts"', 'src/�.ts'],
+    ['"a/src/\\\\376.ts"', '"b/src/\\\\376.ts"', 'src/\\376.ts'],
+    ['"a/src/\\\\377.ts"', '"b/src/\\\\377.ts"', 'src/\\377.ts'],
+  )
+}
+
 function testFullFallbackMergedSarifUsesHeadReport(): void {
   const root = makeTempDir('cia-full-fallback-merge')
   const sourcePath = path.join(root, 'src')
@@ -994,6 +1041,11 @@ function main(): void {
   testDbFactGapDoesNotPublishBaseOnlyMerge()
   testConsumerFastPathSkipsDbFactGapEmptySelection()
   testConsumerFastPathSkipsImpactAddedChange()
+  testDiffPathWithSpaces()
+  testQuotedUtf8DiffPath()
+  testDiffPathWithPrefixDirectory()
+  testEscapedDiffPath()
+  testNonUtf8DiffPathsStayDistinct()
   testFullFallbackMergedSarifUsesHeadReport()
   testCallchainJsonPlaceholderIsNotPublishedAsSarif()
   testMultilineReplacementDiff()

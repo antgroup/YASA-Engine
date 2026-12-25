@@ -815,11 +815,11 @@ export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
   let newLine = 0
   for (const line of content.split(/\r?\n/)) {
     if (line.startsWith('--- ')) {
-      oldFile = cleanDiffPath(line.slice(4).trim())
+      oldFile = cleanDiffPath(line.slice(4))
       continue
     }
     if (line.startsWith('+++ ')) {
-      newFile = cleanDiffPath(line.slice(4).trim())
+      newFile = cleanDiffPath(line.slice(4))
       continue
     }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
@@ -1196,10 +1196,28 @@ function readBaseEntrypointCount(plan: IncrementalPlan): number {
   return 0
 }
 
+const gitPathEscapes: Record<string, string> = {
+  a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '"': '"', '\\': '\\',
+}
+
 function cleanDiffPath(value: string): string {
-  const first = value.split(/\s+/)[0]
-  if (first === '/dev/null') return ''
-  return normalizePath(first.replace(/^a\//, '').replace(/^b\//, ''))
+  const file = value.split('\t', 1)[0]
+  if (file === '/dev/null') return ''
+  if (!file.startsWith('"') || !file.endsWith('"')) return normalizePath(file.replace(/^[ab]\//, ''))
+
+  const quotedPath = file.slice(1, -1).replace(/^[ab]\//, '')
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  try {
+    // Git writes non-ASCII bytes as octal escapes. Decode adjacent bytes together.
+    return quotedPath.replace(/(?:\\[0-3][0-7]{2})+|\\([abfnrtv"\\])/g, (escape, char) => {
+      if (char) return gitPathEscapes[char]
+      const bytes = escape.slice(1).split('\\').map((octal: string) => parseInt(octal, 8))
+      return decoder.decode(Uint8Array.from(bytes))
+    })
+  } catch {
+    // Keep Git's spelling so distinct non-UTF-8 names don't collapse to the same replacement character.
+    return '"' + quotedPath + '"'
+  }
 }
 
 function buildRunId(identity: PlanInputIdentity): string {
