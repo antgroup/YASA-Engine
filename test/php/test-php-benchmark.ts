@@ -2,6 +2,7 @@ import * as fs from 'fs'
 import * as path from 'path'
 import { describe, it, before } from 'mocha'
 import * as assert from 'assert'
+import './test-patch-uast-parser-php'
 const config = require('../../src/config')
 const PhpAnalyzer = require('../../src/engine/analyzer/php/common/php-analyzer')
 const { recordFindingStr } = require('../test-utils')
