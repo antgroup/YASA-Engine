@@ -265,6 +265,10 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
   return allFindings
 }
 
+// Config exposes the selected analyzer to checkers. Only an inferred value can be
+// reconsidered when the next call explicitly requests a different language.
+let autoSelection: { name: string; language: string; lastRequest?: string } | undefined
+
 /**
  * Initialize the analyzer with command line arguments
  * @param {any} dir - Source directory or file path
@@ -610,6 +614,10 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // 解析命令行参数
   program.parse(args, { from: 'user' })
 
+  if (program.getOptionValueSource('analyzer') === 'cli' || autoSelection?.name !== Config.analyzer) {
+    autoSelection = undefined
+  }
+
   // commander 回调中遇到致命错误，直接返回
   if (initError) return null
 
@@ -792,6 +800,16 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   const PhpAnalyzer = require('../engine/analyzer/php/common/php-analyzer')
 
+  // Reusing an analyzer below overwrites Config.language, so capture the request first.
+  const requestedLanguage = program.getOptionValueSource('language') === 'cli' ? Config.language : undefined
+  if (
+    requestedLanguage && autoSelection?.lastRequest &&
+    (autoSelection.lastRequest !== requestedLanguage || autoSelection.language !== requestedLanguage)
+  ) {
+    Config.analyzer = ''
+    autoSelection = undefined
+  }
+
   const analyzerEnum = {
     EggAnalyzer,
     JavaScriptAnalyzer,
@@ -853,8 +871,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       }
     }
     Config.analyzer = f
+    autoSelection = { name: f, language: Config.language }
     Analyzer = (analyzerEnum as any)[Config.analyzer]
   }
+  // Keep the inferred origin across a gap in explicit language requests.
+  if (autoSelection) autoSelection.lastRequest = requestedLanguage
   yasaLog(`Analysis language: ${Config.language}`, 'init')
   yasaLog(`Analysis analyzer: ${Config.analyzer}`, 'init')
   logScanInit(performanceTracker)
@@ -977,6 +998,7 @@ function loadConfig(configfile: any) {
       const cf = FileUtil.loadJSONfile(file)
       if (cf) {
         for (const x in cf) {
+          if (x === 'analyzer') autoSelection = undefined
           Config[x] = cf[x]
         }
       }
