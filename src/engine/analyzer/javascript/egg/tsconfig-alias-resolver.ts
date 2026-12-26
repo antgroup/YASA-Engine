@@ -97,6 +97,10 @@ export class TypeScriptAliasResolver {
       .map((mapping) => ({ mapping, match: this.matchPattern(mapping.pattern, specifier) }))
       .filter((item): item is { mapping: PathMapping; match: string } => item.match !== undefined)
       .sort((left, right) => {
+        const leftWildcard = left.mapping.pattern.includes('*')
+        const rightWildcard = right.mapping.pattern.includes('*')
+        if (leftWildcard !== rightWildcard) return leftWildcard ? 1 : -1
+
         const specificity = right.mapping.pattern.length - left.mapping.pattern.length
         return specificity === 0 ? left.mapping.order - right.mapping.order : specificity
       })
