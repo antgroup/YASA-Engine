@@ -1204,7 +1204,7 @@ class JavaAnalyzer extends Analyzer {
 
     // 开始解析阶段：解析源代码为 AST
     this.performanceTracker.start(PARSE_CODE_STAGE)
-    const astMap = await Parser.parseProject(dir, this.options, this.sourceCodeCache)
+    const astMap = await Parser.parseProject(dir, this.options, this.sourceCodeCache, this.parseStats)
     this.performanceTracker.end(PARSE_CODE_STAGE)
 
     // 防御性检查：确保 astMap 不为 null 或 undefined
