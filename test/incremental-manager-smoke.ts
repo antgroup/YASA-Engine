@@ -775,6 +775,65 @@ function testKeptBaseSarifLocationsRemapToHeadCoordinates(): void {
   assert.strictEqual(sourcePhysicalLocation?.region?.endLine, 13)
 }
 
+function testDiffDeletionBeforeReplacementInAnotherHunk(): void {
+  const diffFile = path.join(makeTempDir('cia-hunks'), 'change.diff')
+  fs.writeFileSync(diffFile, [
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1 +0,0 @@',
+    '-removed',
+    '@@ -17 +16 @@',
+    '-old',
+    '+new',
+    '',
+  ].join('\n'))
+
+  assert.deepStrictEqual(parseUnifiedDiff(diffFile), [
+    { file: 'src/a.ts', startLine: 1, endLine: 1, kind: 'deleted' },
+    { file: 'src/a.ts', startLine: 16, endLine: 16, kind: 'modified', oldStartLine: 17, oldEndLine: 17 },
+  ])
+}
+
+function testDiffContextSeparatesChanges(): void {
+  const diffFile = path.join(makeTempDir('cia-context'), 'change.diff')
+  fs.writeFileSync(diffFile, [
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,4 +1,4 @@',
+    '-removed',
+    ' unchanged',
+    '-old',
+    '+new',
+    ' kept',
+    '+added',
+    '',
+  ].join('\n'))
+
+  assert.deepStrictEqual(parseUnifiedDiff(diffFile), [
+    { file: 'src/a.ts', startLine: 1, endLine: 1, kind: 'deleted' },
+    { file: 'src/a.ts', startLine: 2, endLine: 2, kind: 'modified', oldStartLine: 3, oldEndLine: 3 },
+    { file: 'src/a.ts', startLine: 4, endLine: 4, kind: 'added' },
+  ])
+}
+
+function testDiffEmptyContextSeparatesDeletionAndAddition(): void {
+  const diffFile = path.join(makeTempDir('cia-empty-context'), 'change.diff')
+  fs.writeFileSync(diffFile, [
+    '--- a/src/a.ts',
+    '+++ b/src/a.ts',
+    '@@ -1,2 +1,2 @@',
+    '-removed',
+    '',
+    '+added',
+    '',
+  ].join('\n'))
+
+  assert.deepStrictEqual(parseUnifiedDiff(diffFile), [
+    { file: 'src/a.ts', startLine: 1, endLine: 1, kind: 'deleted' },
+    { file: 'src/a.ts', startLine: 2, endLine: 2, kind: 'added' },
+  ])
+}
+
 function testDbFactGapDoesNotPublishBaseOnlyMerge(): void {
   const root = makeTempDir('cia-no-impact-merge')
   const sourcePath = path.join(root, 'src')
@@ -991,6 +1050,9 @@ function main(): void {
   testPythonClassBridgeSelectsImpactedEntrypoints()
   testPythonClassBridgeSkipsWeakNames()
   testKeptBaseSarifLocationsRemapToHeadCoordinates()
+  testDiffDeletionBeforeReplacementInAnotherHunk()
+  testDiffContextSeparatesChanges()
+  testDiffEmptyContextSeparatesDeletionAndAddition()
   testDbFactGapDoesNotPublishBaseOnlyMerge()
   testConsumerFastPathSkipsDbFactGapEmptySelection()
   testConsumerFastPathSkipsImpactAddedChange()
