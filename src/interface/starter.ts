@@ -60,6 +60,21 @@ const CLI_HELP_COMMON_EXAMPLE = [
   '  [--workerCount 0]',
 ].join('\n')
 
+const ANALYZER_LANGUAGES = {
+  EggAnalyzer: 'javascript',
+  JavaScriptAnalyzer: 'javascript',
+  JavaAnalyzer: 'java',
+  SpringAnalyzer: 'java',
+  GoAnalyzer: 'golang',
+  PythonAnalyzer: 'python',
+  PhpAnalyzer: 'php',
+} as const
+type AnalyzerName = keyof typeof ANALYZER_LANGUAGES
+
+const ANALYZER_HELP = Object.entries(ANALYZER_LANGUAGES)
+  .map(([name, language]) => `  ${name} (${language})`)
+  .join('\n')
+
 function getDataflowInternalOptionNames(): readonly string[] {
   return DATAFLOW_INTERNAL_OPTION_NAMES
 }
@@ -338,7 +353,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       }
       Config.language = lang
     })
-    .option('--analyzer <analyzer>', '指定框架', (f: any) => {
+    .option('--analyzer <analyzer>', `指定分析器\n${ANALYZER_HELP}`, (f: any) => {
       Config.analyzer = f
     })
     .option('--single', '单文件模式', () => {
@@ -800,27 +815,16 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     SpringAnalyzer,
     PythonAnalyzer,
     PhpAnalyzer,
-  }
-  const analyzerLanguage = {
-    EggAnalyzer: 'javascript',
-    JavaScriptAnalyzer: 'javascript',
-    JavaAnalyzer: 'java',
-    SpringAnalyzer: 'java',
-    GoAnalyzer: 'golang',
-    PythonAnalyzer: 'python',
-    PhpAnalyzer: 'php',
-  }
+  } satisfies Record<AnalyzerName, unknown>
 
   let Analyzer: any
   if (Config.analyzer && Config.analyzer !== '') {
-    Analyzer = (analyzerEnum as any)[Config.analyzer]
-    Config.language = (analyzerLanguage as any)[Config.analyzer]
+    const name = Config.analyzer as AnalyzerName
+    Analyzer = analyzerEnum[name]
+    Config.language = ANALYZER_LANGUAGES[name]
     if (!Analyzer || Analyzer === '') {
-      handleException(
-        null,
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
-      )
+      const message = `analyzer set failed,now YASA supported ${Object.keys(ANALYZER_LANGUAGES).join('|')}`
+      handleException(null, message, message)
       return
     }
   } else {
