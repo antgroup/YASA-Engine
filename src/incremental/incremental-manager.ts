@@ -660,10 +660,13 @@ function addDeletedChanges(plan: IncrementalPlan, dbPath: string, oldEntrypoints
   }
 
   const rows = readDbImpactedEntrypoints(dbPath, range)
+  const rangeFile = normalizePath(range.file)
   let impacted = 0
   for (const row of rows) {
     const ep = dbRowToIdentity(row)
     if (touchedKeys.has(ep.epKey)) continue
+    // Don't reselect a rejected literal suffix as a body hit. Keep SQLite-only matches and callers.
+    if (row.reason === 'entrypoint_body' && (ep.filePath.endsWith(rangeFile) || rangeFile.endsWith(ep.filePath))) continue
     const reason = `${row.reason}: ${range.file}:${range.startLine}-${range.endLine}`
     plan.epChanges.push(makeEpChange('modified', ep, row.ep_id, [reason], true))
     addAllowlist(plan, ep.epKey, [reason])
@@ -1297,7 +1300,8 @@ function touchesAnyRange(ep: EpIdentity, ranges: DiffLineRange[]): boolean {
 function touchesRange(ep: EpIdentity, range: DiffLineRange): boolean {
   const epFile = normalizePath(ep.filePath)
   const rangeFile = normalizePath(range.file)
-  if (!(epFile.endsWith(rangeFile) || rangeFile.endsWith(epFile))) return false
+  const pathMatches = epFile === rangeFile || epFile.endsWith(`/${rangeFile}`) || rangeFile.endsWith(`/${epFile}`)
+  if (!pathMatches) return false
   const newTouches = ep.funcLocStart <= range.endLine && ep.funcLocEnd >= range.startLine
   if (range.kind !== 'modified') return newTouches
   return newTouches || (ep.funcLocStart <= impactEndLine(range) && ep.funcLocEnd >= impactStartLine(range))
