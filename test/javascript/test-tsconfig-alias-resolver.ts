@@ -58,6 +58,25 @@ describe('TypeScriptAliasResolver', () => {
     assert.strictEqual(resolver?.resolveScannedModulePath('@app/common/util', modules), path.join(root, 'src/common/util.ts'))
   })
 
+  it('prefers an exact paths alias over a wildcard regardless of declaration order', () => {
+    const wildcard = { 'app/*': ['./shared/*'] }
+    const exact = { 'app/form': ['./forms/current'] }
+    for (const paths of [{ ...wildcard, ...exact }, { ...exact, ...wildcard }]) {
+      const root = createProject(
+        { compilerOptions: { paths } },
+        { 'shared/form.ts': 'export const form = 1', 'forms/current.ts': 'export const form = 2' }
+      )
+      const expected = path.join(root, 'forms/current.ts')
+      const modules = new Map([
+        [path.join(root, 'shared/form.ts'), {}],
+        [expected, {}],
+      ])
+      const resolver = TypeScriptAliasResolver.load(root)
+
+      assert.strictEqual(resolver?.resolveScannedModulePath('app/form', modules), expected)
+    }
+  })
+
   it('uses jsconfig when tsconfig is absent', () => {
     const root = createProject({ compilerOptions: { baseUrl: './app' } }, {}, 'jsconfig.json')
     const module = {}
