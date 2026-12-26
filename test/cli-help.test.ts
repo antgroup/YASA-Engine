@@ -136,6 +136,23 @@ describe('CLI help grouping', () => {
     assert.ok(helpText.includes('0表示自动计算，>0表示使用设置的值'))
   })
 
+  it('lists each supported analyzer with its language in the --analyzer option', async () => {
+    const helpText = await captureHelpText()
+    const option = helpText.match(/^\s*--analyzer <analyzer>([\s\S]*?)\n\s*--/m)
+    assert.ok(option, 'missing --analyzer description')
+
+    const analyzers = option[1].match(/\w+Analyzer \(\w+\)/g) || []
+    assert.deepStrictEqual(analyzers.sort(), [
+      'EggAnalyzer (javascript)',
+      'GoAnalyzer (golang)',
+      'JavaAnalyzer (java)',
+      'JavaScriptAnalyzer (javascript)',
+      'PhpAnalyzer (php)',
+      'PythonAnalyzer (python)',
+      'SpringAnalyzer (java)',
+    ])
+  })
+
   it('does not expose confirmed Dataflow internal options in default help', async () => {
     const helpText = await captureHelpText()
     const names = optionNames(helpText)
