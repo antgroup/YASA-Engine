@@ -79,6 +79,24 @@ describe('TypeScriptAliasResolver', () => {
     assert.strictEqual(resolver?.resolveScannedModulePath('@app/common/util', modules), path.join(root, 'configs/src/common/util.ts'))
   })
 
+  it('prefers an exact paths key over an equally long wildcard in either order', () => {
+    const wildcard = { 'app/*': ['./shared/*'] }
+    const exact = { 'app/x': ['./missing', './forms/current'] }
+    for (const paths of [{ ...wildcard, ...exact }, { ...exact, ...wildcard }]) {
+      const root = createProject({ compilerOptions: { paths } }, { 'shared/x.ts': '', 'forms/current.ts': '' })
+      const expected = path.join(root, 'forms/current.ts')
+      const modules = new Map([
+        [path.join(root, 'shared/x.ts'), {}],
+        [expected, {}],
+      ])
+      const resolver = TypeScriptAliasResolver.load(root)
+
+      assert.strictEqual(resolver?.resolveScannedModulePath('app/x', modules), expected)
+      modules.delete(expected)
+      assert.strictEqual(resolver?.resolveScannedModulePath('app/x', modules), undefined)
+    }
+  })
+
   it('rejects paths mappings that escape the project root', () => {
     const root = createProject({ compilerOptions: { paths: { '@app/*': ['../outside/*'] } } })
     const resolver = TypeScriptAliasResolver.load(root)
