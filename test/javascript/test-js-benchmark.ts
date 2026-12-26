@@ -1,5 +1,6 @@
 import * as _ from 'lodash'
 import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import { describe, it, before } from 'mocha'
 import * as assert from 'assert'
@@ -16,13 +17,9 @@ const taint_flow_name = ['taint_flow_test']
 function regressionXastJsBenchmark(): void {
   const jsBenchmarkPath = path.resolve(__dirname, BENCHMARKS_DIR, XAST_JS_BENCHMARK)
   const expectResultPath = path.join(path.resolve(jsBenchmarkPath), '..', '..', 'expect', 'jsbenchmark-expect.json')
-  let expectedResult: Record<string, any> = {}
-  if (fs.existsSync(expectResultPath)) {
-    const expectedData = fs.readFileSync(expectResultPath).toString()
-    expectedResult = JSON.parse(expectedData)
-  } else {
-    logger.warn(`JS benchmark expectation file not found: ${expectResultPath}`)
-  }
+  const expectedResult: Record<string, string> | undefined = fs.existsSync(expectResultPath)
+    ? JSON.parse(fs.readFileSync(expectResultPath, 'utf8'))
+    : undefined
 
   describe('YASA test Xast Js Benchmark', function () {
     this.timeout(0)
@@ -35,7 +32,10 @@ function regressionXastJsBenchmark(): void {
         this.skip()
         return
       }
-      const result = await runXastJsBenchmark(jsBenchmarkPath)
+      if (!expectedResult) {
+        throw new Error('JS benchmark expectation file not found: ' + expectResultPath)
+      }
+      const result = await runXastJsBenchmark(jsBenchmarkPath, expectedResult)
       actualRes = result.actualRes
       actualResMap = result.actualResMap
       benchmarkReady = true
@@ -76,8 +76,8 @@ function regressionXastJsBenchmark(): void {
   })
 }
 
-function getAllTestCase(filename: string): string[] {
-  const ALL_TEST_CASE: string[] = []
+function getAllTestCase(root: string): Map<string, string> {
+  const cases = new Map<string, string>()
 
   function loadTestCase(filename: string): void {
     let fileStat: fs.Stats | undefined
@@ -100,29 +100,21 @@ function getAllTestCase(filename: string): string[] {
       }
     } else {
       if (!filename.endsWith('.js')) return
-      ALL_TEST_CASE.push(filename)
+      // Prepared cases are at the root. Also accept the two unflattened layouts.
+      const relative = path.relative(root, filename).split(path.sep).join('/')
+      const key = '/jsbenchmark/' + relative.replace(/^(?:sast-js\/)?case\//, '').replace(/\.js$/, '')
+      if (cases.has(key)) {
+        throw new Error('Duplicate JS benchmark key: ' + key + ' (' + cases.get(key) + ', ' + filename + ')')
+      }
+      cases.set(key, filename)
     }
   }
 
-  loadTestCase(filename)
-  return ALL_TEST_CASE
+  loadTestCase(root)
+  return cases
 }
 
-function recordFinding(finding: any, filename: string, findingResMap: Map<string, any>): void {
-  // 规范化路径分隔符为 /，兼容不同操作系统（Windows 使用 \）
-  const normalizedFilename = filename.replace(/\\/g, '/')
-  // 兼容 /benchmarks 和 /jsbenchmark 两种路径格式
-  let keyname: string
-  const benchmarksIndex = normalizedFilename.lastIndexOf('/benchmarks')
-  const jsbenchmarkIndex = normalizedFilename.lastIndexOf('/jsbenchmark')
-  if (benchmarksIndex !== -1) {
-    keyname = normalizedFilename.substring(benchmarksIndex)
-  } else if (jsbenchmarkIndex !== -1) {
-    keyname = normalizedFilename.substring(jsbenchmarkIndex)
-  } else {
-    // 如果都找不到，使用整个路径
-    keyname = normalizedFilename
-  }
+function recordFinding(finding: any, keyname: string, findingResMap: Map<string, any>): void {
   for (const ruleName of taint_flow_name) {
     if (!finding || Object.keys(finding).length === 0) {
       findingResMap.set(keyname, { [ruleName]: 0 })
@@ -262,9 +254,10 @@ function getTFPN(findingResMap: Map<string, any>): {
 
 async function runSingleTest(
   casePath: string,
+  filename: string,
   actualResMap: Map<string, any>,
   outputStrategyAutoRegister: any
-): Promise<any> {
+): Promise<string | undefined> {
   config.ruleConfigFile = './test/javascript/rule_config.json'
   config.checkerIds = ['taint_flow_test']
   config.language = 'javascript'
@@ -273,13 +266,6 @@ async function runSingleTest(
 
   const code = fs.readFileSync(casePath).toString()
   const recorder = recordFindingStr()
-  // 规范化路径分隔符为 /，兼容不同操作系统（Windows 使用 \），保持原有提取逻辑
-  const normalizedCasePath = casePath.replace(/\\/g, '/')
-  let filename = normalizedCasePath.substring(normalizedCasePath.lastIndexOf('/jsbenchmark')).replace(/\.js/g, '')
-  // 兼容期望结果格式：去掉 /sast-js/case 或 /case 目录（期望结果文件中不包含这些目录）
-  // 这样既兼容原有逻辑，又能匹配期望的 key 格式
-  filename = filename.replace(/^\/jsbenchmark\/sast-js\/case\//, '/jsbenchmark/')
-  filename = filename.replace(/^\/jsbenchmark\/case\//, '/jsbenchmark/')
   const analyzer = new Analyzer({
     ...config,
     language: 'javascript',
@@ -307,26 +293,30 @@ async function runSingleTest(
       }
     }
     recordFinding(findingRes, filename, actualResMap)
-    return { [filename]: recorder.getFormatResult() }
+    return recorder.getFormatResult()
   }
 }
 
-async function runXastJsBenchmark(dir: string): Promise<{
+async function runXastJsBenchmark(dir: string, expected?: Record<string, string>): Promise<{
   actualRes: Record<string, any>
   actualResMap: Map<string, any>
 }> {
-  const allCases = getAllTestCase(dir)
+  const cases = getAllTestCase(dir)
+  if (expected) {
+    for (const key of cases.keys()) {
+      if (!Object.prototype.hasOwnProperty.call(expected, key)) {
+        throw new Error('Unexpected JS benchmark key: ' + key)
+      }
+    }
+  }
+
   const actualRes: Record<string, any> = {}
   const actualResMap = new Map<string, any>()
   const outputStrategyAutoRegister = new OutputStrategyAutoRegister()
   outputStrategyAutoRegister.autoRegisterAllStrategies()
-  for (const casePath of allCases) {
-    const singleRes = await runSingleTest(casePath, actualResMap, outputStrategyAutoRegister)
-    if (singleRes) {
-      for (const [key, value] of Object.entries(singleRes)) {
-        actualRes[key as string] = value
-      }
-    }
+  for (const [key, casePath] of cases) {
+    const singleRes = await runSingleTest(casePath, key, actualResMap, outputStrategyAutoRegister)
+    if (singleRes !== undefined) actualRes[key] = singleRes
   }
   return {
     actualRes,
@@ -339,19 +329,7 @@ regressionXastJsBenchmark()
 // updateJsBenchmarkBackupfile(JSBENCHMARK_PATH)
 
 async function updateJsBenchmarkBackupfile(dir: string): Promise<void> {
-  const allCases = getAllTestCase(dir)
-  const actualRes: Record<string, any> = {}
-  const actualResMap = new Map<string, any>()
-  const outputStrategyAutoRegister = new OutputStrategyAutoRegister()
-  outputStrategyAutoRegister.autoRegisterAllStrategies()
-  for (const casePath of allCases) {
-    const singleRes = await runSingleTest(casePath, actualResMap, outputStrategyAutoRegister)
-    if (singleRes) {
-      for (const [key, value] of Object.entries(singleRes)) {
-        actualRes[key as string] = value
-      }
-    }
-  }
+  const { actualRes } = await runXastJsBenchmark(dir)
   fs.writeFileSync(
     path.join(path.resolve(dir), '..', '..', 'expect', 'jsbenchmark-expect.json'),
     JSON.stringify(actualRes),
@@ -362,3 +340,40 @@ async function updateJsBenchmarkBackupfile(dir: string): Promise<void> {
 module.exports = {
   regressionXastJsBenchmark,
 }
+
+describe('JS benchmark inputs', function () {
+  function collectKeys(files: string[]) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'js-cases-'))
+    try {
+      for (const file of files) {
+        const fullPath = path.join(root, file)
+        fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+        fs.writeFileSync(fullPath, '')
+      }
+      return [...getAllTestCase(root).keys()].sort()
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  }
+
+  it('rejects two layouts with the same key', function () {
+    const files = ['sample_F.js', 'case/sample_F.js']
+    assert.throws(() => collectKeys(files), /Duplicate JS benchmark key: \/jsbenchmark\/sample_F/)
+  })
+
+  it('keeps nested directories and removes only the final extension', function () {
+    const files = ['a/sample_F.js', 'b/sample_F.js', 'sast-js/case/a/sample.js_F.js']
+    assert.deepStrictEqual(collectKeys(files), [
+      '/jsbenchmark/a/sample.js_F',
+      '/jsbenchmark/a/sample_F',
+      '/jsbenchmark/b/sample_F',
+    ])
+  })
+
+  it('records distinct keys under nested jsbenchmark directories', function () {
+    const keys = ['/jsbenchmark/a/jsbenchmark/same_F', '/jsbenchmark/b/jsbenchmark/same_F']
+    const results = new Map<string, any>()
+    for (const key of keys) recordFinding({}, key, results)
+    assert.deepStrictEqual([...results.keys()], keys)
+  })
+})
