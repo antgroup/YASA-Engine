@@ -809,6 +809,13 @@ function hasSameEntrypointIdentity(left: EpIdentity, right: EpIdentity): boolean
 export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
   const content = fs.readFileSync(diffFile, 'utf8')
   const ranges: DiffLineRange[] = []
+  const changes: DiffLineRange[] = []
+  function flushChanges(): void {
+    if (changes.length === 0) return
+    for (const range of markModifiedPairs(changes)) ranges.push(range)
+    changes.length = 0
+  }
+
   let oldFile = ''
   let newFile = ''
   let oldLine = 0
@@ -824,27 +831,31 @@ export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
     }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
     if (hunk) {
+      flushChanges()
       oldLine = Number(hunk[1])
       newLine = Number(hunk[3])
       continue
     }
     if (oldLine === 0 && newLine === 0) continue
     if (line.startsWith('+') && !line.startsWith('+++')) {
-      ranges.push({ file: newFile || oldFile, startLine: newLine, endLine: newLine, kind: 'added' })
+      changes.push({ file: newFile || oldFile, startLine: newLine, endLine: newLine, kind: 'added' })
       newLine += 1
       continue
     }
     if (line.startsWith('-') && !line.startsWith('---')) {
-      ranges.push({ file: oldFile || newFile, startLine: oldLine, endLine: oldLine, kind: 'deleted' })
+      changes.push({ file: oldFile || newFile, startLine: oldLine, endLine: oldLine, kind: 'deleted' })
       oldLine += 1
       continue
     }
-    if (line.startsWith(' ')) {
+    // With diff.suppressBlankEmpty, an empty context line has no leading space.
+    if (line === '' || line.startsWith(' ')) {
+      flushChanges()
       oldLine += 1
       newLine += 1
     }
   }
-  return coalesceDiffRanges(markModifiedPairs(ranges))
+  flushChanges()
+  return coalesceDiffRanges(ranges)
 }
 
 function markModifiedPairs(ranges: DiffLineRange[]): DiffLineRange[] {
