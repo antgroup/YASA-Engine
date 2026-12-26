@@ -169,6 +169,7 @@ class CheckerManager {
 
     if (!this.options) return
     const { yasaSeparator } = require('../../../util/format-util')
+    let failureMessage = 'Error occurred in CheckerManager_ctor'
     try {
       this.kit = checkerKit
       this.resultManager = resultManager || new ResultManager()
@@ -204,6 +205,17 @@ class CheckerManager {
           }
         }
       }
+      // 导出模式可能隐式选择 checker，或只需要入口点。
+      if (!this.options.dumpEntrypoint && !this.options.dumpCG && !this.options.dumpAllCG) {
+        if (targetCheckerIds.length > 0) {
+          failureMessage = 'Failed to load a selected checker. See the error log for details.'
+        } else if (checkerIds?.length || checkerPackIds?.length) {
+          failureMessage =
+            'No checkers matched. Check --checkerIds and --checkerPackIds against the installed checker configuration.'
+        } else {
+          failureMessage = 'No checkers selected. Specify --checkerIds or --checkerPackIds.'
+        }
+      }
       for (let i = 0; i < targetCheckerPaths.length; i++) {
         const checkerId = targetCheckerIds[i]
         let targetCheckerPath = targetCheckerPaths[i]
@@ -226,7 +238,7 @@ class CheckerManager {
       const checkerCount = loadCheckerNames.length
       yasaLog(`Successfully loaded ${checkerCount} checker(s): [${loadCheckerNames.join(', ')}]`, 'init')
     } catch (e) {
-      handleException(e, 'Error occurred in CheckerManager_ctor', 'Error occurred in CheckerManager_ctor')
+      handleException(e, failureMessage, failureMessage)
     }
   }
 
