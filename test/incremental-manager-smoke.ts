@@ -582,6 +582,92 @@ function testNewEntrypointTouchingAddedRangeStaysAdded(): void {
   assert.strictEqual(addedChange?.reasons.includes('head_entrypoint_compare'), true)
 }
 
+function assertAddedPathMatches(changed: string, suffixMatch: string, partial: string): void {
+  const root = makeTempDir('cia-added-path')
+  const sourcePath = path.join(root, 'src')
+  const reportDir = path.join(root, 'report')
+  const cacheDir = path.join(root, 'cache')
+  const baseReportDir = path.join(cacheDir, 'base-report')
+  const diffFile = path.join(root, 'change.diff')
+  fs.writeFileSync(diffFile, ['--- /dev/null', `+++ b/${changed}`, '@@ -0,0 +1,3 @@', '+one', '+two', '+three', ''].join('\n'))
+  writeEmptyDataflowDb(path.join(baseReportDir, 'dataflow.db'))
+  writeBaseIncrementalIndex(cacheDir, sourcePath, baseReportDir)
+
+  const entryPoints = [
+    makeEntryPoint(path.join(sourcePath, changed), 'exact', 1, 3),
+    makeEntryPoint(suffixMatch, 'suffix', 1, 3),
+    makeEntryPoint(partial, 'partial', 1, 3),
+    makeEntryPoint(changed + 'x', 'otherExtension', 1, 3),
+    makeEntryPoint(changed, 'outside', 4, 6),
+  ]
+  const filtered = applyIncrementalEntrypointAllowlist(entryPoints, { cacheDir, diffFile, mode: 'auto' }, sourcePath, reportDir)
+  const { epChanges } = readJson<{ epChanges: Array<{ status: string; functionName: string; rerun: boolean }> }>(
+    path.join(reportDir, 'incremental', 'ep-changes.json')
+  )
+  const added = epChanges.filter((change) => change.status === 'added')
+  assert.deepStrictEqual(filtered.map((ep) => ep.functionName), ['exact', 'suffix'])
+  assert.deepStrictEqual(added.map((change) => [change.functionName, change.rerun]), [['exact', true], ['suffix', true]])
+}
+
+function testAddedPathRejectsPartialFilename(): void {
+  assertAddedPathMatches('a.ts', 'lib/a.ts', 'beta.ts')
+}
+
+function testAddedPathRejectsShorterEntrypointName(): void {
+  assertAddedPathMatches('beta.ts', 'lib\\beta.ts', 'a.ts')
+}
+
+function testAddedPathRejectsPartialDirectory(): void {
+  assertAddedPathMatches('src/new_api.ts', 'copy\\src\\new_api.ts', 'mysrc\\new_api.ts')
+  assertAddedPathMatches('copy/src/new_api.ts', 'src/new_api.ts', 'rc/new_api.ts')
+}
+
+function deletedPathImpact(bodyPath: string, callerPath: string, changed = 'a.ts') {
+  const root = makeTempDir('cia-deleted-path')
+  const sourcePath = path.join(root, 'src')
+  const reportDir = path.join(root, 'report')
+  const cacheDir = path.join(root, 'cache')
+  const baseReportDir = path.join(cacheDir, 'base-report')
+  const diffFile = path.join(root, 'change.diff')
+  const dbPath = path.join(baseReportDir, 'dataflow.db')
+  fs.writeFileSync(diffFile, [`--- a/${changed}`, '+++ /dev/null', '@@ -1 +0,0 @@', '-old', ''].join('\n'))
+  writeEmptyDataflowDb(dbPath)
+  const db = new Database(dbPath)
+  try {
+    const insert = db.prepare('INSERT INTO entrypoints (id, ep_id, file, func_name, start_line, end_line, ep_type, attribute) VALUES (?, ?, ?, ?, 1, 3, ?, ?)')
+    insert.run(1, 'a', changed, 'removed', 'http', 'GET')
+    insert.run(2, 'b', bodyPath, 'candidate', 'http', 'GET')
+    insert.run(3, 'c', callerPath, 'caller', 'http', 'GET')
+    db.prepare('INSERT INTO callgraph (ep_id, call_site_file, call_site_line) VALUES (3, ?, 1)').run(changed)
+  } finally {
+    db.close()
+  }
+  writeBaseIncrementalIndex(cacheDir, sourcePath, baseReportDir)
+  const entryPoints = [makeEntryPoint(bodyPath, 'candidate', 1, 3), makeEntryPoint(callerPath, 'caller', 1, 3)]
+  const filtered = applyIncrementalEntrypointAllowlist(entryPoints, { cacheDir, diffFile, mode: 'auto' }, sourcePath, reportDir)
+  const { epChanges } = readJson<{ epChanges: Array<{ status: string; functionName: string }> }>(
+    path.join(reportDir, 'incremental', 'ep-changes.json')
+  )
+  return { selected: filtered.map((ep) => ep.functionName), epChanges }
+}
+
+function testDeletedPathRejectsPartialFilenameButKeepsCallers(): void {
+  const { selected, epChanges } = deletedPathImpact('beta.ts', 'delta.ts')
+  assert.deepStrictEqual(selected, ['caller'])
+  assert.deepStrictEqual(epChanges.map((change) => [change.status, change.functionName]), [['deleted', 'removed'], ['modified', 'caller']])
+}
+
+function testDeletedPathRejectsReverseBodySuffix(): void {
+  const { selected, epChanges } = deletedPathImpact('a.ts', 'caller.ts', '%a.ts')
+  assert.deepStrictEqual(selected, ['caller'])
+  assert.deepStrictEqual(epChanges.filter((change) => change.status === 'deleted').map((change) => change.functionName), ['removed'])
+}
+
+function testDeletedPathKeepsCaseInsensitiveDatabaseMatch(): void {
+  const { selected } = deletedPathImpact('A.ts', 'caller.ts')
+  assert.deepStrictEqual(selected, ['candidate', 'caller'])
+}
+
 function testDeletedEntrypointBodyStaysNonRerunDeleted(): void {
   const root = makeTempDir('cia-deleted-ep-body')
   const sourcePath = path.join(root, 'src')
@@ -987,6 +1073,12 @@ function main(): void {
   testReplacementRangeUsesOldCoordinatesForDbImpact()
   testCoordinateDriftEntrypointStaysModifiedOnly()
   testNewEntrypointTouchingAddedRangeStaysAdded()
+  testAddedPathRejectsPartialFilename()
+  testAddedPathRejectsShorterEntrypointName()
+  testAddedPathRejectsPartialDirectory()
+  testDeletedPathRejectsPartialFilenameButKeepsCallers()
+  testDeletedPathRejectsReverseBodySuffix()
+  testDeletedPathKeepsCaseInsensitiveDatabaseMatch()
   testDeletedEntrypointBodyStaysNonRerunDeleted()
   testPythonClassBridgeSelectsImpactedEntrypoints()
   testPythonClassBridgeSkipsWeakNames()
