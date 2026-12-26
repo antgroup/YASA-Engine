@@ -1,10 +1,11 @@
 import * as fs from 'fs'
+import * as os from 'os'
 import * as path from 'path'
 import { describe, it, before } from 'mocha'
 import * as assert from 'assert'
 const config = require('../../src/config')
 const PhpAnalyzer = require('../../src/engine/analyzer/php/common/php-analyzer')
-const { recordFindingStr } = require('../test-utils')
+const testUtils = require('../test-utils')
 const _ = require('lodash')
 const { handleException } = require('../../src/engine/analyzer/common/exception-handler')
 const OutputStrategyAutoRegister = require('../../src/engine/analyzer/common/output-strategy-auto-register')
@@ -12,7 +13,8 @@ const { execute } = require('../../src/interface/starter')
 const logger = require('../../src/util/logger')(__filename)
 
 const taint_flow_name = ['taint_flow_test', 'taintflow']
-const phpBenchmarkPath = path.resolve(__dirname, 'benchmarks/sast-php/')
+const benchmarkDir = 'benchmarks/sast-php'
+const phpBenchmarkPath = path.resolve(__dirname, benchmarkDir)
 // 默认严格校验；显式启用时只生成候选预期，绝不覆盖基线。
 const updateExpectMode = ['YASA_UPDATE_PHP_BENCHMARK_EXPECT', 'UPDATE_PHP_BENCHMARK_EXPECT']
   .some((name) => /^(1|true)$/i.test(process.env[name] || ''))
@@ -21,7 +23,7 @@ const updateExpectMode = ['YASA_UPDATE_PHP_BENCHMARK_EXPECT', 'UPDATE_PHP_BENCHM
 interface TestUnit {
   type: 'file' | 'dir'
   path: string
-  /** 从 /benchmarks 截取的相对标签，用作 Map key */
+  /** 以 /benchmarks 开头的快照标签，用作 Map key */
   label: string
 }
 
@@ -32,6 +34,11 @@ interface TestUnit {
  */
 function getAllTestUnits(rootDir: string): TestUnit[] {
   const units: TestUnit[] = []
+
+  function labelFor(fullPath: string): string {
+    const relative = path.relative(rootDir, fullPath).split(path.sep).join('/')
+    return '/' + benchmarkDir + '/case/' + relative.replace(/\.php$/, '')
+  }
 
   function scan(dir: string): void {
     let entries: string[]
@@ -56,14 +63,12 @@ function getAllTestUnits(rootDir: string): TestUnit[] {
       if (stat.isDirectory()) {
         // 目录名以 _T 或 _F 结尾，且内含 .php → 跨文件目录型 case
         if (/_[TF]$/.test(entry) && hasPhpFile(fullPath)) {
-          const label = fullPath.substring(fullPath.lastIndexOf('/benchmarks'))
-          units.push({ type: 'dir', path: fullPath, label })
+          units.push({ type: 'dir', path: fullPath, label: labelFor(fullPath) })
         } else {
           scan(fullPath)
         }
       } else if (stat.isFile() && /_(T|F)\.php$/.test(entry)) {
-        const label = fullPath.substring(fullPath.lastIndexOf('/benchmarks')).replace(/\.php$/, '')
-        units.push({ type: 'file', path: fullPath, label })
+        units.push({ type: 'file', path: fullPath, label: labelFor(fullPath) })
       }
     }
   }
@@ -82,8 +87,7 @@ function hasPhpFile(dir: string): boolean {
   }
 }
 
-function recordFinding(finding: any, filename: string, findingResMap: Map<string, any>): void {
-  const keyname = filename.substring(filename.lastIndexOf('/benchmarks'))
+function recordFinding(finding: any, keyname: string, findingResMap: Map<string, any>): void {
   for (const ruleName of taint_flow_name) {
     if (!finding || Object.keys(finding).length === 0) {
       findingResMap.set(keyname, { [ruleName]: 0 })
@@ -185,19 +189,44 @@ function getTFPN(findingResMap: Map<string, any>): {
   return { TP, TN, FP, FN, tpChainNum, tnChainNum, unknown }
 }
 
+// Normalize paths at the recorder boundary. PHP source and names can contain the same backslashes.
+function recordFindingStr() {
+  const recorder = testUtils.recordFindingStr()
+  let trace = false
+  function printAndAppend(...args: any[]) {
+    const first = args[0]
+    if (first === 'File:' && typeof args[1] === 'string') {
+      args[1] = snapshotPath(args[1])
+    } else if (typeof first?.filePath === 'string') {
+      args[0] = { ...first, filePath: snapshotPath(first.filePath) }
+    } else if (trace && typeof first === 'string') {
+      // A trace file has one leading space. Numbered source lines have two.
+      // Only LF starts a new trace line. PHP strings can contain other line separators.
+      args[0] = first.replace(/(^|\n) (\\[^\r\n]+\.php)(?=\r?\n|$)/g, (_, start, file) => start + ' ' + snapshotPath(file))
+    }
+    trace = first === 'Trace: '
+    recorder.printAndAppend(...args)
+  }
+  return { printAndAppend, getFormatResult: recorder.getFormatResult }
+}
+
+function snapshotPath(file: string): string {
+  return file.startsWith('\\') ? file.replace(/\\/g, '/') : file
+}
+
 async function runSingleTest(
   casePath: string,
+  label: string,
   actualResMap: Map<string, any>,
   outputStrategyAutoRegister: any
 ): Promise<Record<string, string>> {
   config.ruleConfigFile = __dirname + '/rule_config.json'
   config.checkerIds = ['taint_flow_test', 'sanitizer']
   config.language = 'php'
-  config.maindirPrefix = __dirname + '/benchmarks'
+  config.maindirPrefix = path.dirname(phpBenchmarkPath)
 
   const code = fs.readFileSync(casePath).toString()
   const recorder = recordFindingStr()
-  const filename = casePath.substring(casePath.lastIndexOf('/benchmarks')).replace(/\.php$/g, '')
   const analyzer = new PhpAnalyzer({
     language: 'php',
     examineIssues: true,
@@ -224,11 +253,11 @@ async function runSingleTest(
         strategy.outputFindings(resultManager, strategy.getOutputFilePath(), config, recorder.printAndAppend)
       }
     }
-    recordFinding(findingRes, filename, actualResMap)
+    recordFinding(findingRes, label, actualResMap)
   } else {
-    recordFinding(null, filename, actualResMap)
+    recordFinding(null, label, actualResMap)
   }
-  return { [filename]: recorder.getFormatResult() }
+  return { [label]: recorder.getFormatResult() }
 }
 
 /**
@@ -307,7 +336,7 @@ async function collect(dir: string): Promise<CollectionResult> {
   for (const unit of allUnits) {
     try {
       const result = unit.type === 'file'
-        ? await runSingleTest(unit.path, actualResMap, outputStrategyAutoRegister)
+        ? await runSingleTest(unit.path, unit.label, actualResMap, outputStrategyAutoRegister)
         : await runDirectoryTest(unit.path, unit.label, actualResMap, outputStrategyAutoRegister, analysisFailure)
       Object.assign(actualRes, result)
     } catch (e) {
@@ -332,6 +361,55 @@ function writeCandidateExpect(actualRes: Record<string, string>): void {
     { encoding: 'utf8' }
   )
 }
+
+describe('PHP benchmark paths', function () {
+  it('keeps nested benchmarks in file and directory labels', function () {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'php-benchmark-'))
+    try {
+      const nested = path.join(root, 'group', 'benchmarks')
+      const dir = path.join(nested, 'multi_F')
+      fs.mkdirSync(dir, { recursive: true })
+      fs.writeFileSync(path.join(dir, 'main.php'), '')
+      fs.writeFileSync(path.join(nested, 'single_T.php'), '')
+      assert.deepStrictEqual(getAllTestUnits(root).map(unit => unit.label), [
+        '/benchmarks/sast-php/case/group/benchmarks/multi_F',
+        '/benchmarks/sast-php/case/group/benchmarks/single_T',
+      ])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('preserves path-like text inside a numbered source line', function () {
+    const recorder = recordFindingStr()
+    const source = ['\r', '\u2028', '\u2029']
+      .map(sep => '  4: $text = "left' + sep + ' \\lib\\main.php' + sep + 'right";')
+      .join('\n')
+    recorder.printAndAppend('Trace: ')
+    recorder.printAndAppend(source)
+    assert.strictEqual(recorder.getFormatResult(), 'Trace:\n' + source)
+  })
+
+  for (const file of ['\\lib\\main.php', '/lib/main.php']) {
+    it('formats only path fields for ' + file, function () {
+      const recorder = recordFindingStr()
+      const source = '  4: Demo\\Run("\\lib\\main.php")'
+      recorder.printAndAppend('File:', file)
+      recorder.printAndAppend('entrypoint: ')
+      recorder.printAndAppend({ filePath: file, functionName: 'Demo\\Run' })
+      recorder.printAndAppend('Trace: ')
+      recorder.printAndAppend(' ' + file + '\n' + source)
+      assert.strictEqual(recorder.getFormatResult(), [
+        'File:/lib/main.php',
+        'entrypoint:',
+        JSON.stringify({ filePath: '/lib/main.php', functionName: 'Demo\\Run' }),
+        'Trace:',
+        ' /lib/main.php',
+        source,
+      ].join('\n'))
+    })
+  }
+})
 
 describe('YASA test All PhpBenchmarks', function () {
   this.timeout(600000)
