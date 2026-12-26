@@ -7,6 +7,8 @@
     YASAMCP_BINARY=dist/yasamcp/yasamcp python -m pytest tests/integration/yasamcp_client_integration/test_cli_tools.py -q
 
     UPDATE_SNAPSHOTS=1 python -m pytest tests/integration/yasamcp_client_integration/test_cli_tools.py -q
+
+    YASA_INCLUDE_CROSS_APP=1 python -m pytest tests/integration/yasamcp_client_integration/test_cli_tools.py -m cross_app
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from tests.integration.yasamcp_client_integration.case_assertions import check_cli_result
 from tests.integration.yasamcp_client_integration.cli_args import CliArgBuilder
 from tests.integration.yasamcp_client_integration.config import IntegrationCase, IntegrationConfig
 from tests.integration.yasamcp_client_integration.latency import LatencyCollector
@@ -41,17 +44,6 @@ def extract_json(output: str) -> dict | None:
                 except (json.JSONDecodeError, TypeError):
                     continue
         return None
-
-
-def is_nonempty(result) -> bool:
-    if result is None:
-        return False
-    if isinstance(result, dict):
-        for k in ("results", "items", "data"):
-            if result.get(k) is not None:
-                return bool(result.get(k))
-        return bool(result)
-    return bool(result)
 
 
 class TestCLITools:
@@ -93,12 +85,7 @@ class TestCLITools:
                        check=False, capture_output=True, timeout=300)
         init_done.add(key)
 
-    @pytest.mark.parametrize(
-        "case",
-        [c for c in IntegrationConfig().discover_cases()],
-        ids=lambda c: c.id if isinstance(c, IntegrationCase) else str(c),
-        scope="class",
-    )
+    @pytest.mark.parametrize("case", IntegrationConfig().cli_params(), scope="class")
     def test_cli_tool(self, case: IntegrationCase, config: IntegrationConfig, collector: LatencyCollector, init_done: set[str]):
         if case.tool == "init_project":
             start = time.perf_counter()
@@ -117,30 +104,41 @@ class TestCLITools:
         ms = (time.perf_counter() - start) * 1000
 
         result = extract_json(out) if code == 0 else None
-        collector.record(case.tool, case.case, ms, result is not None, case.app, case.lang)
+        ok = False
+        try:
+            assert code == 0, f"{case.id} CLI exit={code}, stderr:\n{out[:500]}"
+            assert result is not None, f"{case.id} 无法解析 JSON: {out[:500]}"
+            check_cli_result(case, result, update_snapshots=config.update_snapshots)
+            ok = True
+        finally:
+            collector.record(case.tool, case.case, ms, ok, case.app, case.lang)
 
-        assert code == 0, f"{case.id} CLI exit={code}, stderr:\n{out[:500]}"
-        assert result is not None, f"{case.id} 无法解析 JSON: {out[:500]}"
 
-        exp = case.expected_file
+@pytest.mark.integration
+@pytest.mark.cross_app
+@pytest.mark.parametrize(
+    ("case_path_prefix", "expected_count"),
+    [
+        ("java/fchades", 6),
+        ("java/hrcareersweb", 9),
+        ("java/newzdataconsole", 1),
+    ],
+)
+def test_new_cross_app_cases_are_collected_with_marker(
+    case_path_prefix: str,
+    expected_count: int,
+) -> None:
+    config = IntegrationConfig()
+    if not (config.dataset_dir / case_path_prefix).is_dir() or not any(
+        name in config.enabled_roots and (root / case_path_prefix).is_dir()
+        for name, root in config.cases_roots
+    ):
+        pytest.skip(f"External project or cases not installed: {case_path_prefix}")
 
-        if config.update_snapshots:
-            exp.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
-            return
-
-        if exp.exists():
-            expected = json.loads(exp.read_text("utf-8").strip())
-            if not is_nonempty(expected):
-                return  # expected 为空，接受空结果
-            assert is_nonempty(result), f"{case.id} expected 非空但实际为空"
-            def norm(x):
-                if isinstance(x, dict) and "results" in x:
-                    return sorted(x["results"], key=lambda r: json.dumps(r, ensure_ascii=False, sort_keys=True, default=str))
-                return x
-            assert norm(result) == norm(expected), (
-                f"{case.id} 结果与 expected 不一致:\n"
-                f"  expected n={len(norm(expected))} actual n={len(norm(result))}"
-            )
-        else:
-            if is_nonempty(result):
-                exp.write_text(json.dumps(result, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
+    config.include_cross_app = True
+    params = [
+        param for param in config.cli_params()
+        if param.id.startswith(f"{case_path_prefix}/get_function_by_call/rpc_")
+    ]
+    assert len(params) == expected_count
+    assert all(any(mark.name == "cross_app" for mark in param.marks) for param in params)

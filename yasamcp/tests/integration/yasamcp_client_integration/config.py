@@ -74,6 +74,8 @@ class IntegrationConfig:
         self.bin_dir: Path = Path(os.environ.get("YASA_BIN_DIR", str(default_bin_dir)))
 
         self.update_snapshots: bool = os.environ.get("UPDATE_SNAPSHOTS", "0") == "1"
+        # The public dataset does not include the services needed by RPC cases.
+        self.include_cross_app = os.environ.get("YASA_INCLUDE_CROSS_APP") == "1"
 
     # ── 用例发现 ──────────────────────────────────────────────────────────
 
@@ -106,7 +108,9 @@ class IntegrationConfig:
                             continue
                         for input_file in sorted(tool_dir.glob("*_input.json")):
                             stem = input_file.name.replace("_input.json", "")
-                            if stem.startswith("rpc_"):
+                            if stem.startswith("rpc_") and not (
+                                self.include_cross_app and tool == "get_function_by_call"
+                            ):
                                 continue
                             data = self.read_json(input_file)
                             if data is None:
@@ -123,6 +127,19 @@ class IntegrationConfig:
                                 root=root_name,
                             ))
         return cases
+
+    def cli_params(self) -> list:
+        """Mark RPC cases so pytest can exclude them with -m 'not cross_app'."""
+        import pytest
+
+        return [
+            pytest.param(
+                case,
+                id=case.id,
+                marks=pytest.mark.cross_app if case.case.startswith("rpc_") else (),
+            )
+            for case in self.discover_cases()
+        ]
 
     @staticmethod
     def read_json(path: Path) -> dict | None:
