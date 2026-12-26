@@ -277,6 +277,51 @@ function loadJsonFileAsts(filename: string): ASTFileUnit[] | ASTFileUnit {
   }
 }
 
+function findCircularRefs(value: any) {
+  const cycles: Array<{ current: string; previous: string; obj: any }> = []
+  const path: string[] = []
+  // Positive depths identify ancestors on this path. Zero marks a completed subtree.
+  const depths = new WeakMap<object, number>()
+
+  function visit(obj: any, key: string): void {
+    if (obj == null || typeof obj !== 'object') return
+
+    const depth = depths.get(obj)
+    if (depth !== undefined) {
+      if (depth > 0) {
+        cycles.push({ current: [...path, key].join('.'), previous: path.slice(0, depth).join('.'), obj })
+      }
+      return
+    }
+
+    path.push(key)
+    depths.set(obj, path.length)
+    try {
+      if (Array.isArray(obj)) {
+        for (let i = 0; i < obj.length; i++) {
+          visit(obj[i], `[${i}]`)
+        }
+      } else {
+        for (const name in obj) {
+          if (!Object.prototype.hasOwnProperty.call(obj, name)) continue
+          if (name.startsWith('__') || name === 'symbolTable' || name === 'astManager') continue
+          try {
+            visit(obj[name], name)
+          } catch (e) {
+            // 忽略访问器错误
+          }
+        }
+      }
+    } finally {
+      path.pop()
+      depths.set(obj, 0)
+    }
+  }
+
+  visit(value, 'root')
+  return cycles
+}
+
 // write JSON into a file
 /**
  * 将 JSON 写入文件
@@ -286,126 +331,29 @@ function loadJsonFileAsts(filename: string): ASTFileUnit[] | ASTFileUnit {
 function writeJSONfile(filename: string, value: any, diagnosticTiming = false): void {
   // logger.info('writing JSON file: ' + filename);
   try {
-    // 检测循环引用的函数
-    const detectCircularRefs = (
-      obj: any,
-      path: string[] = [],
-      visited: WeakMap<any, string[]> = new WeakMap()
-    ): string[] => {
-      const circularPaths: string[] = []
-
-      if (obj == null || typeof obj !== 'object') {
-        return circularPaths
-      }
-
-      // 检查是否已经访问过这个对象
-      const previousPath = visited.get(obj)
-      if (previousPath) {
-        // 找到循环引用，记录完整路径
-        const currentPathStr = path.join('.')
-        const previousPathStr = previousPath.join('.')
-        circularPaths.push(`Circular reference: ${currentPathStr} -> ${previousPathStr}`)
-        return circularPaths
-      }
-
-      // 记录当前路径
-      visited.set(obj, path)
-
-      // 处理普通对象
-      if (!Array.isArray(obj)) {
-        for (const key in obj) {
-          if (Object.prototype.hasOwnProperty.call(obj, key)) {
-            // 跳过内部属性
-            if (key.startsWith('__') || key === 'symbolTable' || key === 'astManager') {
-              continue
-            }
-
-            try {
-              const val = obj[key]
-              if (val != null && typeof val === 'object') {
-                const newPath = [...path, key]
-                const subCircular = detectCircularRefs(val, newPath, visited)
-                circularPaths.push(...subCircular)
-              }
-            } catch (e) {
-              // 忽略访问器错误
-            }
-          }
-        }
-      } else {
-        // 处理数组
-        for (let i = 0; i < obj.length; i++) {
-          const item = obj[i]
-          if (item != null && typeof item === 'object') {
-            const newPath = [...path, `[${i}]`]
-            const subCircular = detectCircularRefs(item, newPath, visited)
-            circularPaths.push(...subCircular)
-          }
-        }
-      }
-
-      return circularPaths
-    }
-
     // 在序列化前检测循环引用
     const circularStartedAt = diagnosticTiming ? Date.now() : 0
-    const circularPaths = detectCircularRefs(value, ['root'])
+    const circularPaths = findCircularRefs(value)
     const circularElapsed = diagnosticTiming ? Date.now() - circularStartedAt : 0
     if (circularPaths.length > 0) {
       logger.error('=== Circular References Detected ===')
-      circularPaths.forEach((path, index) => {
-        logger.error(`${index + 1}. ${path}`)
+      circularPaths.forEach(({ current, previous }, index) => {
+        logger.error(`${index + 1}. Circular reference: ${current} -> ${previous}`)
       })
       logger.error('====================================')
 
-      // 尝试打印第一个循环引用的详细信息
-      if (circularPaths.length > 0) {
-        logger.error('Detailed analysis of first circular reference:')
-        const visited = new WeakMap<any, string[]>()
-        const findFirstCircular = (obj: any, path: string[]): any => {
-          if (obj == null || typeof obj !== 'object') {
-            return null
-          }
-
-          const previousPath = visited.get(obj)
-          if (previousPath) {
-            logger.error(`  Current path: ${path.join('.')}`)
-            logger.error(`  Previous path: ${previousPath.join('.')}`)
-            logger.error(`  Object type: ${obj.constructor?.name || 'Object'}`)
-            if (obj.vtype) logger.error(`  vtype: ${obj.vtype}`)
-            if (obj.qid) logger.error(`  qid: ${obj.qid}`)
-            if (obj.uuid) logger.error(`  uuid: ${obj.uuid}`)
-            if (obj.sid) logger.error(`  sid: ${obj.sid}`)
-            return obj
-          }
-
-          visited.set(obj, path)
-
-          if (!Array.isArray(obj)) {
-            for (const key in obj) {
-              if (Object.prototype.hasOwnProperty.call(obj, key)) {
-                if (key.startsWith('__') || key === 'symbolTable' || key === 'astManager') {
-                  continue
-                }
-                try {
-                  const result = findFirstCircular(obj[key], [...path, key])
-                  if (result) return result
-                } catch (e) {
-                  // 忽略访问器错误
-                }
-              }
-            }
-          } else {
-            for (let i = 0; i < obj.length; i++) {
-              const result = findFirstCircular(obj[i], [...path, `[${i}]`])
-              if (result) return result
-            }
-          }
-
-          return null
-        }
-
-        findFirstCircular(value, ['root'])
+      const { current, previous, obj } = circularPaths[0]
+      logger.error('Detailed analysis of first circular reference:')
+      logger.error(`  Current path: ${current}`)
+      logger.error(`  Previous path: ${previous}`)
+      try {
+        logger.error(`  Object type: ${obj.constructor?.name || 'Object'}`)
+        if (obj.vtype) logger.error(`  vtype: ${obj.vtype}`)
+        if (obj.qid) logger.error(`  qid: ${obj.qid}`)
+        if (obj.uuid) logger.error(`  uuid: ${obj.uuid}`)
+        if (obj.sid) logger.error(`  sid: ${obj.sid}`)
+      } catch (e) {
+        // 忽略访问器错误
       }
     }
 
@@ -426,47 +374,7 @@ function writeJSONfile(filename: string, value: any, diagnosticTiming = false): 
       logger.error(`Error message: ${err.message}`)
       logger.error('Attempting to locate circular reference...')
 
-      const visited = new WeakMap<any, string[]>()
-      const circularInfo: Array<{ current: string; previous: string; obj: any }> = []
-
-      const findCircular = (obj: any, path: string[]): void => {
-        if (obj == null || typeof obj !== 'object') {
-          return
-        }
-
-        const previousPath = visited.get(obj)
-        if (previousPath) {
-          circularInfo.push({
-            current: path.join('.'),
-            previous: previousPath.join('.'),
-            obj,
-          })
-          return
-        }
-
-        visited.set(obj, path)
-
-        if (!Array.isArray(obj)) {
-          for (const key in obj) {
-            if (Object.prototype.hasOwnProperty.call(obj, key)) {
-              if (key.startsWith('__') || key === 'symbolTable' || key === 'astManager') {
-                continue
-              }
-              try {
-                findCircular(obj[key], [...path, key])
-              } catch (e) {
-                // 忽略访问器错误
-              }
-            }
-          }
-        } else {
-          for (let i = 0; i < obj.length; i++) {
-            findCircular(obj[i], [...path, `[${i}]`])
-          }
-        }
-      }
-
-      findCircular(value, ['root'])
+      const circularInfo = findCircularRefs(value)
 
       if (circularInfo.length > 0) {
         logger.error(`Found ${circularInfo.length} circular reference(s):`)
