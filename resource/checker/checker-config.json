@@ -35,6 +35,11 @@
     "description": "CallGraph采集checker"
   },
   {
+    "checkerId": "starlette-entrypoint-collect-checker",
+    "checkerPath": "checker/callgraph/python/starlette-entrypoint-collect-checker.ts",
+    "description": "采集 Starlette HTTP 路由处理函数作为 Python 调用图入口"
+  },
+  {
     "checkerId": "sanitizer",
     "checkerPath": "checker/sanitizer/sanitizer-checker.ts",
     "description": "Sanitizer checker",

@@ -1,4 +1,6 @@
 import type { CallInfo } from '../../../engine/analyzer/common/call-args'
+import type { EntryPoint as PythonEntryPoint } from '../../../engine/analyzer/common/entrypoint/entrypoint'
+import { findStarletteEntryPoints } from '../../../engine/analyzer/python/starlette/entrypoint-collector/starlette-entrypoint'
 
 const _ = require('lodash')
 const QidUnifyUtil = require('../../../util/qid-unify-util')
@@ -15,6 +17,20 @@ const Config = require('../../../config')
 const { extractRelativePath } = require('../../../util/file-util')
 const logger = require('../../../util/logger')(__filename)
 const { loadPythonDefaultRule } = require('../../taint/python/python-taint-abstract-checker')
+
+const appendStarletteEntries = (
+  entries: PythonEntryPoint[],
+  files: Parameters<typeof findStarletteEntryPoints>[0],
+  dir: string,
+  index: ReturnType<typeof buildFclosIndex>
+) => {
+  if (!Config.dumpEntrypoint || Config.entryPointMode === 'ONLY_CUSTOM') return
+  const existing = new Set(entries.map((entry) => entry.entryPointSymVal))
+  const lookup = (file: string, name: string) => lookupFclos(index, file, name)
+  for (const entry of findStarletteEntryPoints(files, dir, lookup)) {
+    if (!existing.has(entry.entryPointSymVal)) entries.push(entry)
+  }
+}
 
 /**
  * Python callchain checker
@@ -136,6 +152,8 @@ class PythonCallchainChecker extends CallchainChecker {
     if (unmatchedEntryPointCount > 0) {
       logger.info(`${unmatchedEntryPointCount} entrypoints unmatched`)
     }
+
+    appendStarletteEntries(this.entryPoints, fileManager, dir, fclosIndex)
 
     for (const fileEntryPoint of fileEntryPoints) {
       const fullFilePath = `${Config.maindir}${fileEntryPoint.filePath}`.replace('//', '/')
@@ -259,4 +277,4 @@ class PythonCallchainChecker extends CallchainChecker {
 
 }
 
-module.exports = PythonCallchainChecker
+export = PythonCallchainChecker
