@@ -3,11 +3,13 @@
 import json
 import subprocess
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import Mock, patch
 
 import pytest
 
 from yasa_mcp.core.enums import Language, Tool
+from yasa_mcp.core.exceptions import InvalidToolError, LanguageNotSupportedError
+from yasa_mcp.core.runtime import YasaMcpRuntime
 from yasa_mcp.tools.scc.scc_bin_layout import SccBinaryLayout
 from yasa_mcp.tools.scc.scc_tool import SccTool
 
@@ -39,47 +41,40 @@ class TestSccBinaryLayout:
             _ = layout.scc_bin
 
 
+def _make_scc_tool(tmp_path: Path) -> SccTool:
+    (tmp_path / "scc").touch()
+    return SccTool(SccBinaryLayout(root_path=tmp_path))
+
+
 # ── SccTool.check_available ──────────────────────────────────
 
 
 class TestSccToolCheckAvailable:
     def test_available(self, tmp_path):
-        """check_binary_available 返回 True 时，initialized 为 True。"""
-        scc_dir = tmp_path / "scc"
-        scc_dir.mkdir()
-        scc_bin = scc_dir / "scc"
-        scc_bin.touch()
-        layout = SccBinaryLayout(root_path=scc_dir)
-
-        with patch("yasa_mcp.tools.scc.scc_tool.command_util.check_binary_available", return_value=True):
-            tool = SccTool(layout)
+        tool = _make_scc_tool(tmp_path)
         assert tool.initialized is True
 
     def test_not_available(self, tmp_path):
-        """check_binary_available 返回 False 时，initialized 为 False。"""
-        scc_dir = tmp_path / "scc"
-        scc_dir.mkdir()
-        scc_bin = scc_dir / "scc"
-        scc_bin.touch()
-        layout = SccBinaryLayout(root_path=scc_dir)
+        with patch("yasa_mcp.tools.scc.scc_tool.command_util.binary_exists", return_value=False) as exists:
+            tool = _make_scc_tool(tmp_path)
 
-        with patch("yasa_mcp.tools.scc.scc_tool.command_util.check_binary_available", return_value=False):
-            tool = SccTool(layout)
+        exists.assert_called_once_with(tool.scc_layout.scc_bin)
         assert tool.initialized is False
+
+    def test_check_available_probes_binary_on_demand(self, tmp_path):
+        with patch(
+            "yasa_mcp.tools.scc.scc_tool.command_util.check_binary_available", side_effect=[False, True]
+        ) as probe:
+            tool = _make_scc_tool(tmp_path)
+            assert tool.initialized is True
+            probe.assert_not_called()
+
+            assert tool.check_available() is False
+            probe.assert_called_once_with(tool.scc_layout.scc_bin)
+            assert tool.check_available() is True
 
 
 # ── SccTool.detect_languages ─────────────────────────────────
-
-
-def _make_scc_tool(tmp_path) -> SccTool:
-    """构造一个 mock 过 check_available 的 SccTool 实例。"""
-    scc_dir = tmp_path / "scc"
-    scc_dir.mkdir(exist_ok=True)
-    scc_bin = scc_dir / "scc"
-    scc_bin.touch()
-    layout = SccBinaryLayout(root_path=scc_dir)
-    with patch("yasa_mcp.tools.scc.scc_tool.command_util.check_binary_available", return_value=True):
-        return SccTool(layout)
 
 
 class TestDetectLanguages:
@@ -242,126 +237,113 @@ class TestLanguageTryParse:
 # ── resolve_languages 增强逻辑 ──────────────────────────────
 
 
+def _resolve_with_scc(
+    *,
+    supported: list[Language],
+    detected: list[Language],
+    language: str | None = None,
+) -> tuple[bool, list[Language]]:
+    from yasa_mcp.core.context_builder_facade import resolve_languages
+
+    project = Path("/fake/project")
+    scc = Mock(spec_set=SccTool)
+    scc.detect_languages.return_value = detected
+    runtime = Mock(spec_set=YasaMcpRuntime)
+    runtime.get_tool.return_value = scc
+
+    with (
+        patch("yasa_mcp.core.context_builder_facade.global_config.support_languages", supported),
+        patch("yasa_mcp.core.context_builder_facade.get_runtime", return_value=runtime),
+    ):
+        result = resolve_languages(language, project_path=project)
+
+    runtime.get_tool.assert_called_once_with(Tool.SCC)
+    scc.detect_languages.assert_called_once_with(project)
+    return result
+
+
 class TestResolveLanguagesWithScc:
-    """测试 resolve_languages 的 scc 增强逻辑。"""
-
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_available_returns_primary_language(self, mock_config, mock_get_runtime):
-        """scc 可用且检测到支持的语言时，应只返回主语言。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
-
-        mock_config.support_languages = [Language.JAVA, Language.PYTHON]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = [Language.PYTHON, Language.JAVA]
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
-
-        assert from_scc is True
-        assert result == [Language.PYTHON]
-        mock_scc_tool.detect_languages.assert_called_once_with(Path("/fake/project"))
-
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_selects_first_supported_language(self, mock_config, mock_get_runtime):
-        """应选择 scc 按文件数降序返回的第一个受支持语言。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
-
-        mock_config.support_languages = [Language.JAVA, Language.PYTHON, Language.GO]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = [Language.PYTHON, Language.GO, Language.JAVA]
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
-
+    def test_scc_available_returns_primary_language(self):
+        from_scc, result = _resolve_with_scc(
+            supported=[Language.JAVA, Language.PYTHON],
+            detected=[Language.PYTHON, Language.JAVA],
+        )
         assert from_scc is True
         assert result == [Language.PYTHON]
 
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_intersection_filters_unsupported(self, mock_config, mock_get_runtime):
-        """scc 检测到不在 supported 中的语言应被过滤。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
+    def test_scc_selects_first_supported_language(self):
+        from_scc, result = _resolve_with_scc(
+            supported=[Language.JAVA, Language.PYTHON],
+            detected=[Language.GO, Language.PYTHON, Language.JAVA],
+        )
+        assert from_scc is True
+        assert result == [Language.PYTHON]
 
-        mock_config.support_languages = [Language.JAVA]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = [Language.PYTHON, Language.JAVA]
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
-
+    def test_scc_intersection_filters_unsupported(self):
+        from_scc, result = _resolve_with_scc(
+            supported=[Language.JAVA],
+            detected=[Language.PYTHON, Language.JAVA],
+        )
         assert from_scc is True
         assert result == [Language.JAVA]
 
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_empty_result_fallback(self, mock_config, mock_get_runtime):
-        """scc 检测结果为空时，应 fallback (from_scc=False)。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
+    def test_scc_takes_precedence_over_explicit_language(self):
+        from_scc, result = _resolve_with_scc(
+            supported=[Language.JAVA, Language.PYTHON],
+            detected=[Language.PYTHON],
+            language="java",
+        )
+        assert from_scc is True
+        assert result == [Language.PYTHON]
 
-        mock_config.support_languages = [Language.JAVA, Language.PYTHON]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = []
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
-
+    def test_scc_empty_result_fallback(self):
+        from_scc, result = _resolve_with_scc(supported=[Language.JAVA, Language.PYTHON], detected=[])
         assert from_scc is False
         assert result == [Language.JAVA, Language.PYTHON]
 
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_no_intersection_fallback(self, mock_config, mock_get_runtime):
-        """scc 检测的语言都不在 supported 中时，应 fallback (from_scc=False)。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
-
-        mock_config.support_languages = [Language.JAVA]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = [Language.GO]
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
-
+    def test_scc_no_intersection_fallback(self):
+        from_scc, result = _resolve_with_scc(supported=[Language.JAVA], detected=[Language.GO])
         assert from_scc is False
         assert result == [Language.JAVA]
 
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
+    @pytest.fixture
+    def unavailable_scc_runtime(self):
+        runtime = Mock(spec_set=YasaMcpRuntime)
+        runtime.get_tool.side_effect = InvalidToolError("SCC unavailable")
+        with patch("yasa_mcp.core.context_builder_facade.get_runtime", return_value=runtime):
+            yield runtime
+
     @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_tool_not_in_runtime_fallback(self, mock_config, mock_get_runtime):
-        """runtime.tools 中没有 SCC 时，应 fallback (from_scc=False)。"""
+    def test_scc_tool_not_in_runtime_fallback(self, mock_config, unavailable_scc_runtime):
         from yasa_mcp.core.context_builder_facade import resolve_languages
 
         mock_config.support_languages = [Language.JAVA, Language.PYTHON]
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {}
-        mock_get_runtime.return_value = mock_runtime
-
         from_scc, result = resolve_languages(None, project_path=Path("/fake/project"))
 
+        unavailable_scc_runtime.get_tool.assert_called_once_with(Tool.SCC)
         assert from_scc is False
         assert result == [Language.JAVA, Language.PYTHON]
+
+    @patch("yasa_mcp.core.context_builder_facade.global_config")
+    def test_scc_fallback_rejects_disabled_language(self, mock_config, unavailable_scc_runtime):
+        from yasa_mcp.core.context_builder_facade import resolve_languages
+
+        mock_config.support_languages = [Language.JAVA]
+        with pytest.raises(LanguageNotSupportedError):
+            resolve_languages("python", project_path=Path("/fake/project"))
+        unavailable_scc_runtime.get_tool.assert_called_once_with(Tool.SCC)
+
+    @patch("yasa_mcp.core.context_builder_facade.get_runtime", return_value=None)
+    @patch("yasa_mcp.core.context_builder_facade.global_config")
+    def test_no_runtime_uses_explicit_language(self, mock_config, mock_get_runtime):
+        from yasa_mcp.core.context_builder_facade import resolve_languages
+
+        mock_config.support_languages = [Language.JAVA, Language.PYTHON]
+        from_scc, result = resolve_languages("python", project_path=Path("/fake/project"))
+
+        mock_get_runtime.assert_called_once_with()
+        assert from_scc is False
+        assert result == [Language.PYTHON]
 
     @patch("yasa_mcp.core.context_builder_facade.global_config")
     def test_no_project_path_fallback(self, mock_config):
@@ -390,7 +372,6 @@ class TestResolveLanguagesWithScc:
     @patch("yasa_mcp.core.context_builder_facade.global_config")
     def test_unsupported_language_raises(self, mock_config):
         """传入不支持的语言时应抛出 LanguageNotSupportedError。"""
-        from yasa_mcp.core.exceptions import LanguageNotSupportedError
         from yasa_mcp.core.context_builder_facade import resolve_languages
 
         mock_config.support_languages = [Language.JAVA]
@@ -398,23 +379,12 @@ class TestResolveLanguagesWithScc:
         with pytest.raises(LanguageNotSupportedError):
             resolve_languages("ruby")
 
-    @patch("yasa_mcp.core.context_builder_facade.get_runtime")
-    @patch("yasa_mcp.core.context_builder_facade.global_config")
-    def test_scc_empty_with_language_returns_single(self, mock_config, mock_get_runtime):
-        """scc 返回空且 language 非空时，应返回 (False, [该语言])。"""
-        from yasa_mcp.core.context_builder_facade import resolve_languages
-
-        mock_config.support_languages = [Language.JAVA, Language.PYTHON]
-
-        mock_scc_tool = MagicMock()
-        mock_scc_tool.detect_languages.return_value = []
-
-        mock_runtime = MagicMock()
-        mock_runtime.tools = {Tool.SCC: mock_scc_tool}
-        mock_get_runtime.return_value = mock_runtime
-
-        from_scc, result = resolve_languages("java", project_path=Path("/fake/project"))
-
+    def test_scc_empty_with_language_returns_single(self):
+        from_scc, result = _resolve_with_scc(
+            supported=[Language.JAVA, Language.PYTHON],
+            detected=[],
+            language="java",
+        )
         assert from_scc is False
         assert result == [Language.JAVA]
 
