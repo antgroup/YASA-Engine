@@ -185,6 +185,14 @@
     "description": "JavaScript callchain checker - 只检测sink匹配"
   },
   {
+    "checkerPackId": "callgraph-python-starlette",
+    "checkerIds": [
+      "starlette-entrypoint-collect-checker",
+      "callgraph"
+    ],
+    "description": "从 Starlette HTTP 路由生成 Python 调用图"
+  },
+  {
     "checkerPackId": "callchain-python",
     "checkerIds": [
       "callchain_python"
