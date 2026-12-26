@@ -53,7 +53,10 @@ function detectAnalyzer(language: string, dir: string): string {
 
   if (language === 'java') {
     // 检查 Maven/Gradle 配置文件
-    const mavenOrGradleFiles = FileUtil.loadAllFileTextGlobby(['**/pom.xml', '**/build.gradle'], dir)
+    const mavenOrGradleFiles = FileUtil.loadAllFileTextGlobby(
+      ['**/pom.xml', '**/build.gradle', '**/build.gradle.kts'],
+      dir
+    )
     for (const mavenOrGradleFile of mavenOrGradleFiles) {
       try {
         const { content } = mavenOrGradleFile
