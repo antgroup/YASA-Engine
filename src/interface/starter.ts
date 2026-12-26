@@ -289,6 +289,14 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // load the basic configuration from e.g. 'config.json'
   resetDataflowCliConfig()
   loadConfig(Config.configFilePath)
+
+  let callgraphSelection: string[] | undefined
+  function requestCallgraph() {
+    const ids = Config.checkerIds
+    callgraphSelection = Array.isArray(ids) ? ids : ids ? [ids] : []
+    Config.checkerIds = callgraphSelection
+  }
+
   const program = new Command()
   let reportPath = ''
   configureCliHelp(program)
@@ -403,15 +411,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     })
     .option('--dumpCG', '输出函数调用图', () => {
       Config.dumpCG = true
-      if (!Config.checkerIds) Config.checkerIds = []
-      Config.checkerIds = Array.isArray(Config.checkerIds) ? Config.checkerIds : [Config.checkerIds]
-      Config.checkerIds.push('callgraph')
+      requestCallgraph()
     })
     .option('--dumpAllCG', '输出完整调用图输出', () => {
       Config.dumpAllCG = true
-      if (!Config.checkerIds) Config.checkerIds = []
-      Config.checkerIds = Array.isArray(Config.checkerIds) ? Config.checkerIds : [Config.checkerIds]
-      Config.checkerIds.push('callgraph')
+      requestCallgraph()
     })
     .option('--dumpEntrypoint', '输出入口点信息到 entrypoints.json', () => {
       Config.dumpEntrypoint = true
@@ -612,6 +616,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // commander 回调中遇到致命错误，直接返回
   if (initError) return null
+
+  // --checkerIds updates the array in place. A later config file can replace it entirely.
+  if (callgraphSelection && callgraphSelection === Config.checkerIds && !callgraphSelection.includes('callgraph')) {
+    callgraphSelection.push('callgraph')
+  }
 
   if (Config.incrementalCache) {
     if (Config.incrementalDiff && !fs.existsSync(Config.incrementalDiff)) {
