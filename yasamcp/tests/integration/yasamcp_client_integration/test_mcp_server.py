@@ -32,6 +32,7 @@ async def run_tests():
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
 
+    from tests.integration.yasamcp_client_integration.case_assertions import check_result_contract
     from tests.integration.yasamcp_client_integration.cli_args import TOOL_MAP, McpArgBuilder
     from tests.integration.yasamcp_client_integration.config import IntegrationConfig
     from tests.integration.yasamcp_client_integration.latency import LatencyCollector
@@ -99,15 +100,22 @@ async def run_tests():
 
                         expected = json.loads(c.expected_file.read_text("utf-8").strip())
 
-                        if normalize_json(actual) == normalize_json(expected):
+                        detail = label
+                        try:
+                            matched = check_result_contract(actual, expected, label) or (
+                                normalize_json(actual) == normalize_json(expected)
+                            )
+                        except AssertionError as exc:
+                            matched = False
+                            detail = str(exc)
+                        collector.record(c.tool, c.case, ms, matched, c.app, c.lang)
+                        if matched:
                             passed += 1
-                            collector.record(c.tool, c.case, ms, True, c.app, c.lang)
                             print(f"  PASS [{c.tool}/{c.case}] {ms:.0f}ms")
                         else:
                             failed += 1
-                            errors.append(label)
-                            collector.record(c.tool, c.case, ms, False, c.app, c.lang)
-                            print(f"  FAIL [{c.tool}/{c.case}] {ms:.0f}ms")
+                            errors.append(detail)
+                            print(f"  FAIL [{detail}] {ms:.0f}ms")
                     except Exception as e:
                         failed += 1
                         errors.append(f"{label}: 异常 {e}")
