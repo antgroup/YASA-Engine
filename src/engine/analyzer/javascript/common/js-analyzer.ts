@@ -306,7 +306,7 @@ class JsAnalyzer extends Analyzer {
 
     // 开始解析阶段：使用统一的 parseProject 接口，支持增量并行
     this.performanceTracker.start(PARSE_CODE_STAGE)
-    const astMap = await Parser.parseProject(dir, this.options, this.sourceCodeCache)
+    const astMap = await Parser.parseProject(dir, this.options, this.sourceCodeCache, this.parseStats)
     this.performanceTracker.end(PARSE_CODE_STAGE)
 
     // 防御性检查：确保 astMap 不为 null 或 undefined

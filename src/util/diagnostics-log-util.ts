@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports, import/no-commonjs */
+import type { ProjectParseStats } from '../engine/parser/parser'
+
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
@@ -498,8 +500,9 @@ function logScanInit(performanceTracker: any): void {
  * 生成 scan_summary.json 文件
  * @param scanSummary - 扫描摘要 JSON 字符串
  * @param ruleConfigContent - 规则配置 JSON 字符串
+ * @param astCache - 仅写入报告。read 提供命中数和非空输入数，其他状态无命中率，不支持时省略
  */
-function writeScanSummaryJson(scanSummary: string, ruleConfigContent: string): void {
+function writeScanSummaryJson(scanSummary: string, ruleConfigContent: string, astCache?: ProjectParseStats['astCache']): void {
   try {
     const reportDir = getReportDir()
     // 确保目录存在
@@ -530,6 +533,7 @@ function writeScanSummaryJson(scanSummary: string, ruleConfigContent: string): v
     // 合并对象：scanSummary 在前，ruleConfig 在后
     const summaryJson = {
       ...scanSummaryObj,
+      astCache,
       ruleConfig: ruleConfigObj,
     }
 
@@ -601,7 +605,7 @@ function logScanSummary(
   })
 
   // 生成 scan_summary.json 文件（包含 ruleConfig）
-  writeScanSummaryJson(scanSummary, ruleConfigContent)
+  writeScanSummaryJson(scanSummary, ruleConfigContent, analyzer?.parseStats?.astCache)
 }
 
 // eslint-disable-next-line import/no-commonjs

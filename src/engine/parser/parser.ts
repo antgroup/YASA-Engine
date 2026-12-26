@@ -29,6 +29,10 @@ const MAX_CONCURRENCY = Math.max(CPU_COUNT, 16) * 2
 
 // ================ 语言解析器配置接口 ================
 
+export interface ProjectParseStats {
+  astCache?: { status: 'read'; hits: number; total: number } | { status: 'empty' | 'forced' | 'disabled' }
+}
+
 /**
  * 语言解析器配置接口
  */
@@ -788,8 +792,10 @@ class BaseParser {
   async parseProject(
     rootDir: string,
     options: { language?: string; [key: string]: any },
-    sourceCodeCache?: Map<string, string[]>
+    sourceCodeCache?: Map<string, string[]>,
+    stats?: ProjectParseStats
   ): Promise<any> {
+    if (stats) delete stats.astCache
     const language = options.language!
     const config = this.registry.get(language)!
 
@@ -800,7 +806,7 @@ class BaseParser {
         if (config.parseAsFiles === false) {
           result = await config.parseProject!(rootDir, options)
         } else {
-          const parseResult = await this.parseProjectAsFiles(rootDir, config, options, sourceCodeCache)
+          const parseResult = await this.parseProjectAsFiles(rootDir, config, options, sourceCodeCache, stats)
           result = parseResult.result
           // parseProjectAsFiles 路径中，AST 已经处理过了，不需要额外处理
           return result
@@ -911,7 +917,8 @@ class BaseParser {
     rootDir: string,
     config: LanguageParserConfig,
     options: Record<string, any>,
-    sourceCodeCache?: Map<string, string[]>
+    sourceCodeCache?: Map<string, string[]>,
+    stats?: ProjectParseStats
   ): Promise<{ result: Record<string, any> }> {
     const language = options.language!
     const enableIncremental = this.shouldEnableIncremental(language)
@@ -968,9 +975,18 @@ class BaseParser {
       cachedResults = result.cachedResults
       cacheList = result.cacheList
       performanceTracker.record('preProcess.parseCode.loadCache').end()
+      if (stats) {
+        // 与命中日志一致，分母只包含读取成功且非空的输入。
+        stats.astCache = files.length
+          ? { status: 'read', hits: cachedResults.size, total: files.length }
+          : { status: 'empty' }
+      }
     } else {
       // false 模式和 force 模式：不读取缓存，所有文件都需要重新解析
       filesToParse = [...files]
+      if (stats && config.supportsIncremental) {
+        stats.astCache = { status: enableIncremental ? 'forced' : 'disabled' }
+      }
     }
 
     // 4. 并发解析需要解析的文件
@@ -1386,14 +1402,16 @@ function parseSingleFile(
  * @param {Record<string, any>} options - 解析选项，必须包含 language
  * @param {string} options.language - 语言标识（必填）
  * @param {Map<string, string>} [sourceCodeCache] - 可选的源代码缓存，如果提供则优先从缓存获取，读取后自动填充
+ * @param stats - 本次解析的可选统计信息，由调用方持有
  * @returns {Promise<any>} 解析结果，根据 unit 类型返回不同格式
  */
 async function parseProject(
   rootDir: string,
   options: { language?: string; [key: string]: any },
-  sourceCodeCache?: Map<string, string[]>
+  sourceCodeCache?: Map<string, string[]>,
+  stats?: ProjectParseStats
 ): Promise<any> {
-  return parser.parseProject(rootDir, options, sourceCodeCache)
+  return parser.parseProject(rootDir, options, sourceCodeCache, stats)
 }
 
 /**
