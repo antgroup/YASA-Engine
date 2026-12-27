@@ -330,7 +330,8 @@ export function tryCompleteIncrementalConsumerRun(config: IncrementalConfig, sou
   writeIncrementalOutputs(plan, headEntrypoints)
   writePartialMergedOutputs(plan)
   publishMergedSarifAsPublicReport(plan)
-  completeIncrementalPlan(plan, sourcePath, reportDir, 'output')
+  // No analysis ran. A metrics file in a reused report directory belongs to an earlier scan.
+  completeIncrementalPlan(plan, sourcePath, reportDir, 'output', [])
   return { completed: true, finalFindings: readFinalFindingsCount(plan) }
 }
 

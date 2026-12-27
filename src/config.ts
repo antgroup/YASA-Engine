@@ -102,6 +102,7 @@ export interface IConfig {
   dumpCG?: boolean
   dumpAllCG?: boolean
   dumpEntrypoint?: boolean
+  dumpEntrypointMetrics?: boolean
   needBenchmarkJson?: boolean
 
   // Rules
@@ -192,6 +193,7 @@ const configObject: IConfig = {
   format: 'sarif', // sarif | json | plaintext | html
   dumpCG: false,
   dumpEntrypoint: false,
+  dumpEntrypointMetrics: false,
   needBenchmarkJson: true,
   //* ***************************** rules *****************
   loadDefaultRule: true,

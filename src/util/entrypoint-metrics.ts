@@ -405,10 +405,14 @@ export class EntryPointMetricsCollector {
 }
 
 export function writeEntryPointMetrics(reportDir: string, metrics: readonly EntryPointMetric[]): void {
-  if (!reportDir || metrics.length === 0) return
+  if (!reportDir) return
   if (!fs.existsSync(reportDir)) {
     fs.mkdirSync(reportDir, { recursive: true })
   }
   const outputPath = path.join(reportDir, 'entrypoint-metrics.json')
-  fs.writeFileSync(outputPath, `${JSON.stringify(metrics, null, 2)}\n`, 'utf8')
+  // Keep analyzer diagnostics out of the report, including any fields added later.
+  const rows = metrics.map(({ index, epKey, file, function: fn, type, durationMs, skipped, skipReason }) => ({
+    index, epKey, file, function: fn, type, durationMs, skipped, skipReason,
+  }))
+  fs.writeFileSync(outputPath, `${JSON.stringify(rows, null, 2)}\n`, 'utf8')
 }
