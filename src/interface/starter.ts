@@ -142,20 +142,24 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
   }
 
   if (analyzer) {
+    let ownsDataflowDb = false
     // dataflow 显式模式才加载统计模块；默认全量扫描不加载 SQLite/数据流统计模块。
     if (Config.dataflowDb && Config.reportDir) {
       const dfStats = require('../engine/analyzer/common/dataflow-edge-stats')
+      // initSqlite reuses an open handle if a previous scan aborted before closing it.
+      const wasOpen = dfStats.getDataflowDbRuntimeState().transactionOpen
       dfStats.enableDataflowDb({
         mode: Config.dataflowDbMode,
       })
       dfStats.initSqlite(Config.reportDir, Config.maindirPrefix)
+      ownsDataflowDb = !wasOpen && dfStats.getDataflowDbRuntimeState().transactionOpen
     }
     const processingDir = Config.maindir
     const exitCode = await executeAnalyzer(analyzer, processingDir)
     setExitCode(exitCode)
     if (exitCode === 0) {
       try {
-        result = await outputAnalyzerResult(analyzer, printf)
+        result = await outputAnalyzerResult(analyzer, printf, ownsDataflowDb)
         if (Config.incrementalRuntime?.cacheDir) {
           const { completeIncrementalRun } = loadIncrementalManager()
           completeIncrementalRun(Config.incrementalRuntime, Config.maindir, Config.reportDir, typeof analyzer.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : [])
@@ -186,19 +190,21 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
  * @returns {any} All findings or null
  */
 
-function writeDataflowSourceFiles(sourcePath: string | undefined): void {
-  if (!sourcePath) return
+function writeDataflowSourceFiles(sourcePath: string | undefined): boolean {
+  if (!sourcePath) return false
   try {
-    if (fs.statSync(sourcePath).isFile()) return
+    if (fs.statSync(sourcePath).isFile()) return true
     const { recordSourceFiles } = require('../engine/analyzer/common/dataflow-edge-stats')
     const { collectProjectSourceFiles } = require('../dataflow/source-files')
     recordSourceFiles(collectProjectSourceFiles(sourcePath))
+    return true
   } catch (error) {
     logger.warn(`Failed to record source files for dataflow.db: ${error instanceof Error ? error.message : String(error)}`)
+    return false
   }
 }
 
-async function outputAnalyzerResult(analyzer: any, printf: any) {
+async function outputAnalyzerResult(analyzer: any, printf: any, ownsDataflowDb: boolean) {
   if (!printf || typeof printf !== 'function') {
     printf = logger.info.bind(logger)
   }
@@ -234,6 +240,7 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
 
     // SQLite 数据流图统计 + 源文件写入
     if (SQLITE_ENABLED) {
+      let summary: { dbMode: string; nodes: number; edges: number } | undefined
       try {
         const stats = getSqliteStats()
         if (stats) {
@@ -255,10 +262,14 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
           } catch (_e) { /* 忽略 */ }
         }
 
-        writeDataflowSourceFiles(Config.maindir)
+        const sourcesWritten = writeDataflowSourceFiles(Config.maindir)
+        if (ownsDataflowDb && stats && sourcesWritten) {
+          summary = { dbMode: stats.dbMode, nodes: stats.nodes, edges: stats.edges }
+        }
       } finally {
         closeSqlite()
       }
+      if (summary) analyzer.dataflowDbStats = summary
     }
   }
 
@@ -376,7 +387,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       yasaLog(`Specified checker pack IDs: [${checkerPackIds.join(', ')}]`, 'init')
     })
     .optionsGroup('DB / Dataflow')
-    .option('--dataflowDb', '生成离线数据流 SQLite 数据库（默认 incremental-facts，输出 <reportDir>/dataflow.db）', () => {
+    .option('--dataflowDb', '生成离线数据流 SQLite 数据库（默认 incremental-facts，输出 <reportDir>/dataflow.db），成功后在 scan_summary.json 的 dataflowDb 中记录 dbMode、nodes、edges', () => {
       Config.dataflowDb = true
       if (!Config.dataflowDbMode) Config.dataflowDbMode = 'incremental-facts'
     })
