@@ -12,11 +12,15 @@ function getJavaMainEntryPointAndSource(packageManager: any) {
   const TaintSource: any[] = []
 
   const entryPoints = []
+  const visited = new Set()
   let list = []
   list.push(packageManager)
   while (list.length > 0) {
     const newList = []
     for (const item of list) {
+      // Inherited enum constants can contain themselves in their member graph.
+      if (!item || visited.has(item)) continue
+      visited.add(item)
       if (item.vtype === 'fclos') {
         if (item.ast?.node?.type === 'FunctionDefinition' && item.ast?.node?.id?.name === 'main') {
           entryPoints.push(item)
@@ -43,7 +47,11 @@ function getJavaMainEntryPointAndSource(packageManager: any) {
       entrypoint.functionName = entrypoint.sid
       entrypoint.attribute = 'HTTP'
     }
-    if (entryPointAndSourceAtSameTimeJava && entrypoint.ast?.node?.parameters && entrypoint.ast?.node?.id.type === 'Identifier') {
+    if (
+      entryPointAndSourceAtSameTimeJava &&
+      entrypoint.ast?.node?.parameters &&
+      entrypoint.ast?.node?.id.type === 'Identifier'
+    ) {
       for (const param of entrypoint.ast.node.parameters) {
         if (param.type === 'VariableDeclaration' && param.id?.type === 'Identifier') {
           TaintSource.push({
