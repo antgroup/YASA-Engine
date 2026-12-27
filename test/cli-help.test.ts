@@ -119,6 +119,12 @@ describe('CLI help grouping', () => {
     }
   })
 
+  it('documents the optional entrypoint metrics report', async () => {
+    const helpText = await captureHelpText()
+    assert.ok(optionNames(helpText).includes('--dumpEntrypointMetrics'), 'missing option --dumpEntrypointMetrics')
+    assert.ok(helpText.includes('entrypoint-metrics.json'))
+  })
+
   it('covers all current public CLI options without duplicates', async () => {
     const names = optionNames(await captureHelpText())
 

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, import/no-commonjs, @typescript-eslint/no-use-before-define */
 
 import v8 from 'v8'
+import { writeEntryPointMetrics } from '../util/entrypoint-metrics'
 import { yasaLog, yasaSeparator } from "../util/format-util"
 import { printMemorial } from '../util/memorial'
 
@@ -136,6 +137,14 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
     const incrementalConsumerResult = tryCompleteIncrementalConsumerRun(Config.incrementalRuntime, Config.maindir, Config.reportDir)
     if (incrementalConsumerResult.completed) {
+      if (analyzer && Config.dumpEntrypointMetrics === true) {
+        try {
+          writeEntryPointMetrics(Config.reportDir, [])
+        } catch (error) {
+          handleException(error, 'Failed to write entrypoint-metrics.json', 'Failed to write entrypoint-metrics.json')
+          setExitCode(ErrorCode.fail_to_generate_report)
+        }
+      }
       performanceTracker.outputPerformanceReport()
       return result
     }
@@ -156,9 +165,16 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
     if (exitCode === 0) {
       try {
         result = await outputAnalyzerResult(analyzer, printf)
+        const dumpMetrics = Config.dumpEntrypointMetrics === true
+        const metrics = (dumpMetrics || Config.incrementalRuntime?.cacheDir) && typeof analyzer.getEntryPointMetrics === 'function'
+          ? analyzer.getEntryPointMetrics()
+          : []
+        if (dumpMetrics) {
+          writeEntryPointMetrics(Config.reportDir, metrics)
+        }
         if (Config.incrementalRuntime?.cacheDir) {
           const { completeIncrementalRun } = loadIncrementalManager()
-          completeIncrementalRun(Config.incrementalRuntime, Config.maindir, Config.reportDir, typeof analyzer.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : [])
+          completeIncrementalRun(Config.incrementalRuntime, Config.maindir, Config.reportDir, metrics)
           performanceTracker.collectAnalysisData(analyzer)
         }
       } catch (e: any) {
@@ -275,6 +291,7 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
  */
 // eslint-disable-next-line @typescript-eslint/no-unused-vars, complexity
 async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
+  Config.dumpEntrypointMetrics = false
   let sourcePath: any
   if (dir) {
     sourcePath = dir
@@ -415,6 +432,9 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     })
     .option('--dumpEntrypoint', '输出入口点信息到 entrypoints.json', () => {
       Config.dumpEntrypoint = true
+    })
+    .option('--dumpEntrypointMetrics', '输出逐入口耗时、跳过状态和原因到 entrypoint-metrics.json（无记录时写入空数组）', () => {
+      Config.dumpEntrypointMetrics = true
     })
     .optionsGroup('解析器运行依赖')
     .option('--uastSDKPath <dir>', 'UAST二进制文件路径', (uastDir: any) => {
