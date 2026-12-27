@@ -360,9 +360,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
           'EntrypointMode must be BOTH/SELF_COLLECT/ONLY_CUSTOM',
           'EntrypointMode must be BOTH/SELF_COLLECT/ONLY_CUSTOM'
         )
-      } else {
-        Config.entryPointMode = mode
+        initError = true
+        setExitCode(ErrorCode.config_error)
+        return
       }
+      Config.entryPointMode = mode
       yasaLog(`EntrypointMode set: ${mode}`, 'init')
     })
     .option('--checkerIds <list>', '指定检查器id列表（逗号分隔）', (list: any) => {
