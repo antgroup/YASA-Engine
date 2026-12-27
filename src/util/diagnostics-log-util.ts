@@ -400,6 +400,7 @@ function generateScanSummary(
     cgAlgorithm: cgAlgo,
     dumpAllCG,
     dumpAST,
+    dataflowDb: analyzer?.dataflowDbStats,
     scanStartTime: startTime ? new Date(startTime).toISOString() : null,
     scanEndTime: endTime ? new Date(endTime).toISOString() : null,
     findingCount: analysisData?.findingCount || 0,
