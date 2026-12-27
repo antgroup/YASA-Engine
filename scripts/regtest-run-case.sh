@@ -54,4 +54,6 @@ ARGS=(--sourcePath "$SOURCE_PATH" --checkerPackIds "$CHECKER_PACKS" --language "
 
 echo "[regtest] ENGINE=$ENGINE_DIR CASE=$CASE REPORT=$REPORT"
 /usr/bin/time -l node ./node_modules/tsx/dist/cli.mjs ./src/main.ts "${ARGS[@]}" 1>/dev/null 2>"$REPORT/time.log"
-echo "[regtest] exit=$?"
+status=$?
+echo "[regtest] exit=$status"
+exit "$status"
