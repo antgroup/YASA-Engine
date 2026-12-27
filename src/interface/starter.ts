@@ -3,6 +3,7 @@
 import v8 from 'v8'
 import { yasaLog, yasaSeparator } from "../util/format-util"
 import { printMemorial } from '../util/memorial'
+import { listCheckerPacks } from '../engine/analyzer/common/checker-config'
 
 const fs = require('fs-extra')
 const path = require('path')
@@ -286,9 +287,6 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // 标记是否显式设置了 --context-environment-dir
   let contextEnvironmentDirExplicitlySet = false
 
-  // load the basic configuration from e.g. 'config.json'
-  resetDataflowCliConfig()
-  loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
   configureCliHelp(program)
@@ -597,6 +595,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   program.optionsGroup('帮助与版本')
   program.version(YASA_VERSION, '-V, --version', '显示版本号')
   program.helpOption('-h, --help', '显示帮助信息')
+  program.option('--listCheckerPacks', '列出内置检查器组 ID 和每组的检查器数量，不执行分析')
   program.option('--echo', '致曾同行者', () => {
     printMemorial()
     process.exit(0)
@@ -607,6 +606,28 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     process.exit(0)
   }
 
+  if (args.includes('--listCheckerPacks')) {
+    // 只解析选项形式，避免触发扫描回调或把选项值误作查询。
+    const query = new Command()
+    for (const option of program.options) query.option(option.flags)
+    query.parseOptions(args)
+    if (query.opts().listCheckerPacks) {
+      try {
+        const packs = listCheckerPacks()
+        const lines = packs.map(({ id, count }) => `${id}\t${count}`)
+        lines.unshift(`Checker packs: ${packs.length}`)
+        await new Promise<void>(resolve => process.stdout.write(lines.join('\n') + '\n', () => resolve()))
+      } catch (error) {
+        console.error('Failed to list checker packs:', error instanceof Error ? error.message : error)
+        process.exit(ErrorCode.config_error)
+      }
+      process.exit(0)
+    }
+  }
+
+  // load the basic configuration from e.g. 'config.json'
+  resetDataflowCliConfig()
+  loadConfig(Config.configFilePath)
   // 解析命令行参数
   program.parse(args, { from: 'user' })
 
