@@ -760,7 +760,7 @@ export default class TypeRelatedInfoResolver extends MemSpace {
             toScopeAst: funcDef,
           }
           if (node?._meta?.nodehash) {
-            this.addInvocationToScope(scope, node._meta.nodehash, invocation)
+            this.addInvocationToScope(state.nodeScope, node._meta.nodehash, invocation)
           }
         }
       } else if (state.nodeScope) {

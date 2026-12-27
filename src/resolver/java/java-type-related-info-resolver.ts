@@ -7,6 +7,39 @@ const QidUnifyUtil = require('../../util/qid-unify-util')
 const { prettyPrint } = require('../../util/ast-util')
 const { getValueFromPackageByQid } = require('../../engine/util/value-util')
 
+// Core java.lang types are implicitly imported even without a JDK classpath.
+// Other external types remain unresolved when imports cannot identify them.
+const JAVA_LANG_TYPES = new Set([
+  'Boolean',
+  'Byte',
+  'Character',
+  'Class',
+  'ClassLoader',
+  'Double',
+  'Enum',
+  'Error',
+  'Exception',
+  'Float',
+  'Integer',
+  'Long',
+  'Number',
+  'Object',
+  'Process',
+  'ProcessBuilder',
+  'Runtime',
+  'RuntimeException',
+  'Short',
+  'StackTraceElement',
+  'String',
+  'StringBuffer',
+  'StringBuilder',
+  'System',
+  'Thread',
+  'ThreadGroup',
+  'Throwable',
+  'Void',
+])
+
 /**
  * JavaTypeRelatedInfoResolver
  *
@@ -262,18 +295,7 @@ export default class JavaTypeRelatedInfoResolver extends TypeRelatedInfoResolver
     }
 
     const resultArray: TypeRelatedInfoResult[] = []
-    resultArray.push(
-      this.assembleTypeResult(
-        node,
-        0,
-        node.name,
-        fieldType,
-        val,
-        shadowField,
-        defScope,
-        defScopeType
-      )
-    )
+    resultArray.push(this.assembleTypeResult(node, 0, node.name, fieldType, val, shadowField, defScope, defScopeType))
     return resultArray
   }
 
@@ -290,7 +312,7 @@ export default class JavaTypeRelatedInfoResolver extends TypeRelatedInfoResolver
     if (!body) return undefined
 
     // body 可能是 BlockStatement，也可能是数组
-    const statements: any[] = Array.isArray(body) ? body : (Array.isArray(body.body) ? body.body : [])
+    const statements: any[] = Array.isArray(body) ? body : Array.isArray(body.body) ? body.body : []
     for (const stmt of statements) {
       if (!stmt) continue
       if (stmt.type === 'VariableDeclaration' && stmt.id?.type === 'Identifier' && stmt.id.name === name) {
@@ -327,6 +349,56 @@ export default class JavaTypeRelatedInfoResolver extends TypeRelatedInfoResolver
     return results
   }
 
+  override resolveNewExpression(analyzer: any, scope: any, node: any, state: any): TypeRelatedInfoResult[] {
+    const results = super.resolveNewExpression(analyzer, scope, node, state)
+    const calleeName = prettyPrint(node.callee)
+    // Preserve project-class identity and constructor callgraph targets.
+    if (!calleeName || calleeName.includes('.') || results.some((result) => result.valueDefScope?.vtype === 'class')) {
+      return results
+    }
+    const resolvedType = this.resolveConstructorType(analyzer, scope, calleeName)
+    if (!resolvedType) return results
+
+    const invocations: Invocation[] = state.nodeScope?.invocationMap?.get(node._meta?.nodehash) ?? []
+    for (const invocation of invocations) {
+      if (invocation.callSite === node && !invocation.toScope && invocation.calleeType === calleeName) {
+        invocation.calleeType = resolvedType
+      }
+    }
+    for (const result of results) {
+      if (result.type === calleeName) result.type = resolvedType
+      if (result.valueDefScopeType === calleeName) result.valueDefScopeType = resolvedType
+    }
+    return results
+  }
+
+  private resolveConstructorType(analyzer: JavaAnalyzerLike, scope: JavaScopeLike, name: string): string | undefined {
+    const astBody = this.findFileScopeAstBody(scope) ?? []
+    for (const statement of astBody) {
+      const importedClass = this.getImportedClassName(statement, name)
+      if (importedClass) return importedClass
+    }
+
+    const wildcardTypes = new Set<string>()
+    for (const statement of astBody) {
+      const node = statement as { type?: string; argument?: { type?: string; from?: { value?: unknown } } }
+      if (node.type === 'SpreadElement' && node.argument?.type === 'ImportExpression') {
+        const packageName = node.argument.from?.value
+        if (typeof packageName === 'string' && packageName !== 'java.lang') {
+          wildcardTypes.add(`${packageName}.${name}`)
+        }
+      }
+    }
+    const knownTypes = [...wildcardTypes].filter((candidate) => this.classExists(analyzer, candidate))
+    const javaLangType = `java.lang.${name}`
+    if (JAVA_LANG_TYPES.has(name) || this.classExists(analyzer, javaLangType)) {
+      knownTypes.push(javaLangType)
+    }
+    if (knownTypes.length > 0) return knownTypes.length === 1 ? knownTypes[0] : undefined
+    // Without an external classpath, multiple on-demand imports are ambiguous.
+    return wildcardTypes.size === 1 ? [...wildcardTypes][0] : undefined
+  }
+
   private resolveImportedReceiverTypeForMemberAccess(
     analyzer: JavaAnalyzerLike,
     scope: JavaScopeLike,
@@ -353,7 +425,7 @@ export default class JavaTypeRelatedInfoResolver extends TypeRelatedInfoResolver
     let cur: any = scope
     let guard = 32
     while (cur && guard-- > 0) {
-      const body = (cur.fileScope?.ast?.node?.body) ?? (cur.scope?.fileScope?.ast?.node?.body)
+      const body = cur.fileScope?.ast?.node?.body ?? cur.scope?.fileScope?.ast?.node?.body
       if (Array.isArray(body)) return body
       cur = cur.parent
     }
@@ -396,7 +468,8 @@ export default class JavaTypeRelatedInfoResolver extends TypeRelatedInfoResolver
     if (node.id?.name !== name && node.init.imported?.name !== name) return undefined
     const importType = node.varType?.id?.name
     const importFrom = typeof node.init.from?.value === 'string' ? node.init.from.value : undefined
-    const candidate = importType && importType.includes('.') ? importType : importFrom ? `${importFrom}.${name}` : undefined
+    const candidate =
+      importType && importType.includes('.') ? importType : importFrom ? `${importFrom}.${name}` : undefined
     return candidate ? QidUnifyUtil.qidUnifyByRemoveAngleAndPrefix(candidate) : undefined
   }
 
