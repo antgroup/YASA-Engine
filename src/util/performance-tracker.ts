@@ -370,7 +370,7 @@ class PerformanceTracker {
       return stageData.totalTime > 0 ? stageData.totalTime + currentTime : currentTime
     }
 
-    if (stageData.totalTime > 0) {
+    if (stageData.hasRecorded || stageData.totalTime > 0) {
       return stageData.totalTime
     }
 
