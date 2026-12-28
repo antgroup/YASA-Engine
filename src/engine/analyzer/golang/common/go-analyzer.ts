@@ -237,6 +237,17 @@ const GO_EXTERNAL_RETURN_MODEL_RESOLVER = goExternalReturnModelResolver
 class GoAnalyzer extends Analyzer {
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = goCallSummaryPolicy
 
+  /** 已知模块名到默认包名的映射，用于修正 Go 默认导入变量名（如 echo/v4 -> echo）。 */
+  private static knownPackageName: Record<string, string> = {}
+
+  /**
+   * Register known module name to package name mapping for default import variable name fix.
+   * @param knownPackageName A map from module name to known package name
+   */
+  static registerKnownPackageNames(knownPackageName: Record<string, string>) {
+    GoAnalyzer.knownPackageName = { ...GoAnalyzer.knownPackageName, ...knownPackageName }
+  }
+
   /** 由 Go checker triggerAtStartOfAnalyze 调 typeResolver.findClassHierarchy 后写入，CHA dispatch / sink 穿透读取 */
   classHierarchyMap?: Map<string, ClassHierarchy>
 
@@ -1415,6 +1426,15 @@ class GoAnalyzer extends Analyzer {
         }
       }
     } else {
+      // 处理 default import 的包别名，例如 github.com/labstack/echo/v4 的默认包名是 echo 而不是 v4
+      if (
+        initialNode?.type === 'ImportExpression' &&
+        node._meta?.isDefaultImport === true &&
+        (initialNode as any).from?.value &&
+        GoAnalyzer.knownPackageName[(initialNode as any).from.value]
+      ) {
+        id.name = GoAnalyzer.knownPackageName[(initialNode as any).from.value]
+      }
       // 如果是import，则定义真正的包名而非目录名
       if (
         initialNode?.type === 'ImportExpression' &&
