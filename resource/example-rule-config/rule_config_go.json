@@ -465,6 +465,22 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "URLParam",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "URLParamFromCtx",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
