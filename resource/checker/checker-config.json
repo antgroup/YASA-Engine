@@ -159,6 +159,12 @@
     "description": "python Tornado框架 entrypoint采集以及框架source添加"
   },
   {
+    "checkerId": "taint_flow_python_bottle_input",
+    "checkerPath": "checker/taint/python/bottle-taint-checker.ts",
+    "description": "python Bottle框架 entrypoint采集以及框架source添加",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python.json"
+  },
+  {
     "checkerId": "taint_flow_python_httpserver_input",
     "checkerPath": "checker/taint/python/httpserver-taint-checker.ts",
     "description": "python http.server框架 entrypoint采集以及框架source添加"
