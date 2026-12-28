@@ -3,7 +3,8 @@
     "checkerIds": [
       "taint_flow_gin_input_inner",
       "taint_flow_go_input",
-      "taint_flow_gin_input"
+      "taint_flow_gin_input",
+      "taint_flow_fiber_input"
     ],
     "sources": {
       "FuncCallReturnValueTaintSource": [
@@ -2795,6 +2796,134 @@
           "attribute": "GoCommandExec",
           "calleeType": "",
           "fsig": "exec.LookPath"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "SendFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "fiber.Ctx",
+          "fsig": "SendFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "Download"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "fiber.Ctx",
+          "fsig": "Download"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "SaveFile"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "fiber.Ctx",
+          "fsig": "SaveFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "Redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "fiber.Ctx",
+          "fsig": "Redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "RedirectToRoute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "fiber.Ctx",
+          "fsig": "RedirectToRoute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "RedirectBack"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "fiber.Ctx",
+          "fsig": "RedirectBack"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "fiber.Redirect",
+          "fsig": "To"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "*fiber.Redirect",
+          "fsig": "To"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "*fiber.Ctx",
+          "fsig": "Render"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "fiber.Ctx",
+          "fsig": "Render"
         }
       ]
     }

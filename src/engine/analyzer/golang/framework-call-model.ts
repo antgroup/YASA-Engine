@@ -4,6 +4,7 @@ import type { Scope, State, Value } from '../../../types/analyzer'
 import { canProcessGoContextBuiltinMethod, processGoContextBuiltinCall } from './common/builtins/go-context-builtins'
 import { canProcessGoJsonBuiltinMethod, processGoJsonBuiltinCall } from './common/builtins/go-json-builtins'
 import { canProcessCobraContextMethod, processCobraContextCall } from './cobra/cobra-context-model'
+import { canProcessFiberContextMethod, processFiberContextCall } from './fiber/fiber-call-model'
 
 export interface GoFrameworkCallAnalyzer {
   processInstruction(scope: Scope, node: unknown, state: State): Value
@@ -32,7 +33,8 @@ export function processGoFrameworkCall(input: GoFrameworkCallInput): Value | nul
   if (
     !canProcessGoContextBuiltinMethod(methodName) &&
     !canProcessGoJsonBuiltinMethod(methodName) &&
-    !canProcessCobraContextMethod(methodName)
+    !canProcessCobraContextMethod(methodName) &&
+    !canProcessFiberContextMethod(methodName)
   ) return null
   const receiver = analyzer.processInstruction(scope, callee.object, state)
   return handleGoFrameworkCall({ ...input, methodName, receiver })
@@ -45,7 +47,10 @@ export function handleGoFrameworkCall(context: GoFrameworkCallContext): Value | 
   const jsonResult = processGoJsonBuiltinCall(context)
   if (jsonResult) return jsonResult
 
-  return processCobraContextCall(context)
+  const cobraResult = processCobraContextCall(context)
+  if (cobraResult) return cobraResult
+
+  return processFiberContextCall(context)
 }
 
 export function getGoMemberName(property: { name?: unknown; value?: unknown; sid?: unknown } | null | undefined): string | null {
