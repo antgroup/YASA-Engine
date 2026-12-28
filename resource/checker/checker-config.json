@@ -113,6 +113,11 @@
     "demoRuleConfigPath": ""
   },
   {
+    "checkerId": "java_xxe_config_checker",
+    "checkerPath": "checker/taint/java/java-xxe-config-checker.ts",
+    "description": "Java XML解析器安全配置状态流XXE检测checker (CWE-611)"
+  },
+  {
     "checkerId": "taint_flow_egg_input",
     "checkerPath": "checker/taint/js/egg-taint-checker.ts",
     "description": "JavaScript Egg框架污点分析checker",
