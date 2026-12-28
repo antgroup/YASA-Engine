@@ -1,4 +1,5 @@
 const { formatSanitizerTags } = require('../../../checker/sanitizer/sanitizer-checker')
+const { enrichSarifSecurityMetadata } = require('../../../util/sarif-security-metadata')
 
 type SarifProperties = Record<string, unknown>
 
@@ -18,6 +19,8 @@ interface CallstackElement {
 }
 
 interface SarifResult {
+  ruleId?: string
+  ruleIndex?: number
   message: { text: string }
   level: string
   rank: number
@@ -154,7 +157,7 @@ function prepareTrace(locations: SarifLocation[]): any[] {
  * @param graphs
  */
 function prepareSarifFormat(results: SarifResult[], graphs: any): Record<string, any> {
-  return {
+  const sarif = {
     runs: [
       {
         tool: {
@@ -169,6 +172,7 @@ function prepareSarifFormat(results: SarifResult[], graphs: any): Record<string,
     ],
     version: '2.1.0',
   }
+  return enrichSarifSecurityMetadata(sarif)
 }
 
 /**
@@ -213,4 +217,5 @@ module.exports = {
   prepareTrace,
   prepareSarifFormat,
   prepareCallstackElements,
+  enrichSarifSecurityMetadata,
 }
