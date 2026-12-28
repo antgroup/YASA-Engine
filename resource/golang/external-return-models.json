@@ -14,5 +14,72 @@
       },
       { "type": "Identifier", "name": "error" }
     ]
+  },
+  "github.com/zeromicro/go-zero/rest.MustNewServer": {
+    "packageAliases": ["rest"],
+    "importPaths": ["github.com/zeromicro/go-zero/rest", "github.com/tal-tech/go-zero/rest"],
+    "calleeNames": ["MustNewServer"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "rest" },
+          "property": { "type": "Identifier", "name": "Server" }
+        }
+      }
+    ]
+  },
+  "github.com/zeromicro/go-zero/rest.NewServer": {
+    "packageAliases": ["rest"],
+    "importPaths": ["github.com/zeromicro/go-zero/rest", "github.com/tal-tech/go-zero/rest"],
+    "calleeNames": ["NewServer"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "rest" },
+          "property": { "type": "Identifier", "name": "Server" }
+        }
+      },
+      { "type": "Identifier", "name": "error" }
+    ]
+  },
+  "github.com/zeromicro/go-zero/rest/pathvar.Vars": {
+    "packageAliases": ["pathvar"],
+    "importPaths": ["github.com/zeromicro/go-zero/rest/pathvar", "github.com/tal-tech/go-zero/rest/pathvar"],
+    "calleeNames": ["Vars"],
+    "returnTypes": [
+      {
+        "type": "MapType",
+        "keyType": { "type": "Identifier", "name": "string" },
+        "valueType": { "type": "Identifier", "name": "string" }
+      }
+    ]
+  },
+  "github.com/zeromicro/go-zero/core/stores/sqlx.NewMysql": {
+    "packageAliases": ["sqlx"],
+    "importPaths": ["github.com/zeromicro/go-zero/core/stores/sqlx", "github.com/tal-tech/go-zero/core/stores/sqlx"],
+    "calleeNames": ["NewMysql", "NewSqlConn"],
+    "returnTypes": [
+      {
+        "type": "MemberAccess",
+        "object": { "type": "Identifier", "name": "sqlx" },
+        "property": { "type": "Identifier", "name": "SqlConn" }
+      }
+    ]
+  },
+  "github.com/zeromicro/go-zero/core/stores/sqlc.NewConn": {
+    "packageAliases": ["sqlc"],
+    "importPaths": ["github.com/zeromicro/go-zero/core/stores/sqlc", "github.com/tal-tech/go-zero/core/stores/sqlc"],
+    "calleeNames": ["NewConn"],
+    "returnTypes": [
+      {
+        "type": "MemberAccess",
+        "object": { "type": "Identifier", "name": "sqlc" },
+        "property": { "type": "Identifier", "name": "CachedConn" }
+      }
+    ]
   }
 }

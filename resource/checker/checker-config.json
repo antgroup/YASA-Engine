@@ -58,6 +58,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
   },
   {
+    "checkerId": "taint_flow_gozero_input",
+    "checkerPath": "checker/taint/go/gozero-taint-checker.ts",
+    "description": "Go go-zero (zeromicro/go-zero/rest) taint_flow checker，支持 AddRoute/AddRoutes/WithMiddlewares/Use 路由与高阶工厂闭包自采集及 httpx/pathvar 污点规则",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
+  },
+  {
     "checkerId": "taint_flow_go_input",
     "checkerPath": "checker/taint/go/go-default-taint-checker.ts",
     "description": "Go framework checker，会使用CallGraph边界制作entrypoint",

@@ -3,7 +3,8 @@
     "checkerIds": [
       "taint_flow_gin_input_inner",
       "taint_flow_go_input",
-      "taint_flow_gin_input"
+      "taint_flow_gin_input",
+      "taint_flow_gozero_input"
     ],
     "sources": {
       "FuncCallArgTaintSource": [
@@ -2140,6 +2141,159 @@
           "fregex": "(?:[a-zA-Z0-9_./]*\\\\.)?remotecommand\\\\.\\\\s*NewSPDYExecutor\\\\s*\\\\([^)]*\\\\)\\\\.\\\\s*StreamWithContext(?:\\\\s*\\\\([^)]*\\\\))?",
           "kind": "GO_INPUT",
           "sanitizerIds": [ ]
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "net/http",
+          "fsig": "Redirect",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "Exec",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "ExecCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "Prepare",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "PrepareCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRow",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowPartial",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowPartialCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRows",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsPartial",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsPartialCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowNoCache",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowNoCacheCtx",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowsNoCache",
+          "kind": "GO_INPUT"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowsNoCacheCtx",
+          "kind": "GO_INPUT"
         }
       ]
     },
