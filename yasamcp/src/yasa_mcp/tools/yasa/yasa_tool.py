@@ -1,6 +1,5 @@
 import os
 import logging
-import pickle
 from enum import Enum
 
 from pathlib import Path
@@ -103,14 +102,23 @@ class YasaTool(ToolProtocol):
                              logger=logger)
             return yasa_module.CallGraph(nodes={}, edges={})
 
-        callgraph_pkl = callgraph_path.with_suffix('.json.pkl')
-        if callgraph_pkl.exists():
+        src_stat = callgraph_path.stat()
+        expected_project = str(project_path.resolve()) if project_path is not None else None
+        callgraph_cache = callgraph_path.with_suffix('.cache.json')
+        if callgraph_cache.is_file():
             try:
-                with open(callgraph_pkl, 'rb') as f:
-                    log_util.info(f"Loading callgraph from cache: {callgraph_pkl}", logger=logger)
-                    return pickle.load(f)
+                cached = json_util.load_json_from_file(callgraph_cache)
+                if (
+                    isinstance(cached, dict)
+                    and cached.get("source_mtime_ns") == src_stat.st_mtime_ns
+                    and cached.get("source_size") == src_stat.st_size
+                    and cached.get("project_path") == expected_project
+                    and isinstance(cached.get("callgraph"), dict)
+                ):
+                    log_util.info(f"Loading callgraph from JSON cache: {callgraph_cache}", logger=logger)
+                    return yasa_module.CallGraph.model_validate(cached["callgraph"])
             except Exception as e:
-                log_util.warning(f"Failed to load pickle cache :{e}", logger=logger)
+                log_util.warning(f"Failed to load callgraph JSON cache: {e}", logger=logger)
 
         callgraph_json = json_util.load_json_from_file(callgraph_path)
         if not callgraph_json:
@@ -120,12 +128,19 @@ class YasaTool(ToolProtocol):
         callgraph = yasa_module.CallGraph.model_validate(callgraph_json,
                                                          context={"project_path": project_path})
 
-        # 将解析好的对象保存为 Pickle 缓存
+        # 使用 JSON 缓存替代 pickle，避免反序列化不可信缓存文件导致任意代码执行
         try:
-            with open(callgraph_pkl, 'wb') as f:
-                pickle.dump(callgraph, f, protocol=pickle.HIGHEST_PROTOCOL)
-                log_util.info(f"Saved callgraph cache to: {callgraph_pkl}", logger=logger)
+            json_util.write_json_to_file(
+                callgraph_cache,
+                {
+                    "source_mtime_ns": src_stat.st_mtime_ns,
+                    "source_size": src_stat.st_size,
+                    "project_path": expected_project,
+                    "callgraph": callgraph.model_dump(mode="json"),
+                },
+            )
+            log_util.info(f"Saved callgraph JSON cache to: {callgraph_cache}", logger=logger)
         except Exception as e:
-            log_util.warning(f"Failed to save pickle cache: {e}", logger=logger)
+            log_util.warning(f"Failed to save callgraph JSON cache: {e}", logger=logger)
 
         return callgraph

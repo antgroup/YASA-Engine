@@ -749,7 +749,7 @@ def search_symbol(
         content = ""
         if detail_level == "full" and location is not None:
             if row.kind == "file":
-                content = file_util.get_file_content(context.project_path / location.file_path)
+                content = file_util.get_project_file_content(context.project_path, location.file_path)
             else:
                 content = file_util.get_file_content_by_location(context.project_path, location)
         results.append(
@@ -852,8 +852,11 @@ def get_file_by_keyword(
         if limit and len(results) >= limit:
             break
 
+        abs_path = file_util.resolve_path_within_project(context.project_path, rel_path)
+        if abs_path is None:
+            continue
+
         if detail_level == "full":
-            abs_path = context.project_path / rel_path
             content = file_util.get_file_content(abs_path)
             results.append(
                 models.GetFileContentByKeywordOutput(
@@ -863,7 +866,6 @@ def get_file_by_keyword(
             )
         else:
             # summary 模式：返回匹配行及前后各5行上下文片段
-            abs_path = context.project_path / rel_path
             try:
                 all_lines = abs_path.read_text(encoding="utf-8", errors="replace").splitlines()
             except Exception:
