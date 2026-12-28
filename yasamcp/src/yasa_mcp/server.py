@@ -471,7 +471,7 @@ async def get_api_by_name(
 )
 @click.option(
     "--host",
-    default="0.0.0.0",
+    default="127.0.0.1",
     envvar="YASA_MCP_HOST",
     help="Host for sse/streamable-http transport",
 )

@@ -57,9 +57,40 @@ def get_file_lines(file_path: Path) -> tuple[str, ...]:
     return tuple(content.splitlines(keepends=True))
 
 
+def resolve_path_within_project(project_path: Path, target_path: str | Path) -> Path | None:
+    """解析目标路径并确保其位于 project_path 根目录内，越界时返回 None。
+
+    防止来自外部工具、缓存或数据库记录的 ``../``、绝对路径或符号链接越界读取项目外文件。
+    """
+    if not target_path:
+        return None
+    project_root = Path(project_path).resolve()
+    raw_path = Path(target_path)
+    candidate = raw_path.resolve() if raw_path.is_absolute() else (project_root / raw_path).resolve()
+    try:
+        candidate.relative_to(project_root)
+    except ValueError:
+        log_util.warning(
+            f'拒绝读取项目外源码路径: {target_path!s}',
+            logger=logger,
+        )
+        return None
+    return candidate
+
+
+def get_project_file_content(project_path: Path, file_path: str | Path) -> str:
+    """在校验路径位于 project_path 内后读取完整文件内容，越界返回空字符串。"""
+    resolved = resolve_path_within_project(project_path, file_path)
+    if resolved is None:
+        return ''
+    return get_file_content(resolved)
+
+
 @timed(logger, "file_util", "get_file_content_by_lines")
 def get_file_content_by_lines(project_path: Path, location: LocationProtocol, total_line: int = 1) -> str:
-    file_path = (project_path / location.file_path).resolve()
+    file_path = resolve_path_within_project(project_path, location.file_path)
+    if file_path is None:
+        return ''
     try:
         lines = get_file_lines(file_path)
         if not lines:
@@ -101,18 +132,9 @@ def get_file_content_by_line_range(
     if not file_path or start_line < 1 or end_line < start_line:
         return ''
 
-    project_root = project_path.resolve()
-    raw_path = Path(file_path)
-    candidate = raw_path.resolve() if raw_path.is_absolute() else (project_root / raw_path).resolve()
-    try:
-        # 以下为安全注释COSEC：file_path 可能来自外部工具或缓存。读取前必须确认
-        # resolve 后仍在 project root 内，防止 ../、绝对路径或符号链接越界读取。
-        candidate.relative_to(project_root)
-    except ValueError:
-        log_util.warning(
-            f'拒绝读取项目外源码路径: {file_path!s}',
-            logger=logger,
-        )
+    project_root = Path(project_path).resolve()
+    candidate = resolve_path_within_project(project_root, file_path)
+    if candidate is None:
         return ''
 
     relative_path = candidate.relative_to(project_root)
@@ -129,10 +151,14 @@ def get_file_content_by_line_range(
 
 
 def get_file_content_by_location(project_path, location: LocationProtocol, use_column: bool = False) -> str:
-    file_path = (project_path / location.file_path).resolve()
+    file_path = None
     try:
         # 默认文件直接返回空字符串
-        if location.file_path.as_posix() == "default":
+        if Path(location.file_path).as_posix() == "default":
+            return ''
+
+        file_path = resolve_path_within_project(project_path, location.file_path)
+        if file_path is None:
             return ''
             
         # 使用缓存的行列表，避免每次调用都 splitlines

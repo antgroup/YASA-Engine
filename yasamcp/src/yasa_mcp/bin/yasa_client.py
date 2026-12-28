@@ -399,7 +399,7 @@ def callgraph(ctx: click.Context, project: str, name: str, fqn: str, file_path: 
 @cli.command()
 @click.option("-t", "--transport", type=click.Choice(["stdio", "sse", "streamable-http"]), default="stdio", envvar="YASA_MCP_TRANSPORT", help="传输协议：stdio 供 CC/Codex 直接 spawn，sse/streamable-http 常驻多客户端")
 @click.option("-b", "--bin", "bin_dir", type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_BIN_DIR", help="native binary 目录，包含 codegraph/yasa 等可执行文件")
-@click.option("--host", default="0.0.0.0", envvar="YASA_MCP_HOST", help="监听地址，用于 sse/streamable-http")
+@click.option("--host", default="127.0.0.1", envvar="YASA_MCP_HOST", help="监听地址，用于 sse/streamable-http")
 @click.option("--port", type=int, default=8000, envvar="YASA_MCP_PORT", help="监听端口，用于 sse/streamable-http")
 @click.pass_context
 def server(ctx: click.Context, transport: str, bin_dir: str, host: str, port: int) -> None:
