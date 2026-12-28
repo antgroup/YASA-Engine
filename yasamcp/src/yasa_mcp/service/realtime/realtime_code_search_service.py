@@ -327,13 +327,12 @@ def realtime_get_function_by_code(
     if not matches:
         return []
 
-    # Group hit lines by file
+    # Ripgrep traversal order can differ between processes. Page actual unique
+    # functions in a stable order, not the first N raw matching files.
+    matches = sorted(matches, key=lambda m: (str(m.file_path), m.line))
     limit = max_results if max_results > 0 else 0
     file_to_lines: dict[str, list[int]] = {}
     for m in matches:
-        # Truncate to avoid excessive AST parsing
-        if limit and len(file_to_lines) >= 5 * (limit + offset):
-            break
         file_key = str(m.file_path)
         file_to_lines.setdefault(file_key, []).append(m.line)
     logger.info(
