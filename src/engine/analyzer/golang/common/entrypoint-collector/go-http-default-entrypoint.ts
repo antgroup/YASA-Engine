@@ -12,16 +12,16 @@ const UrlValuesType = 'url.Values'
 const defaultHttpRequestFieldTaintSource = ['URL']
 
 // 返回值 source：方法调用结果作为 taint
-// *http.Request: FormValue / PostFormValue（旁路：典型 Web 输入方法）
+// *http.Request: FormValue / PostFormValue / PathValue（Go 1.22+ 路径参数与典型 Web 输入方法）
 // *url.URL: Query（覆盖节点 2 .Query()）
 // url.Values: Get（覆盖节点 3 .Get(...)）
-const defaultHttpRequestFuncCallReturnValueTaintSource = ['FormValue', 'PostFormValue']
+const defaultHttpRequestFuncCallReturnValueTaintSource = ['FormValue', 'PostFormValue', 'PathValue']
 const defaultUrlURLFuncCallReturnValueTaintSource = ['Query']
 const defaultUrlValuesFuncCallReturnValueTaintSource = ['Get']
 
 /**
- * 获取 net/http default source（仅 source，无 entrypoint 自采集）
- * @returns 三类 taint source 数组
+ * 获取 net/http default source（仅 source，路由入口由 go-servemux-collector 自采集）
+ * @returns {object} 三类 taint source 数组
  */
 function getGoHttpEntryPointAndSource(): {
   TaintSource: any[]

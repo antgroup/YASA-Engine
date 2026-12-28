@@ -9,21 +9,28 @@ const GoHttpEntryPoint = require('../../../engine/analyzer/golang/common/entrypo
 const AstUtil = require('../../../util/ast-util')
 const logger = require('../../../util/logger')(__filename)
 const TaintChecker = require('../taint-checker')
+const { getLegacyArgValues } = require('../../../engine/analyzer/common/call-args')
+const {
+  collectGoHttpServeMuxEntryPoints,
+} = require('../../../engine/analyzer/golang/common/entrypoint-collector/go-servemux-collector')
 
 const TAINT_TAG_NAME_GO_HTTP = 'GO_INPUT'
 
 /**
  * net/http taint_flow checker
- * 仅做 source 注入（*http.Request / *url.URL / url.Values）
- * 不做 entrypoint 自采集（net/http 路由形态多样，由现有 main / callgraph 兜底）
+ * 支持 *http.Request / *url.URL / url.Values source 注入（含 Go 1.22+ r.PathValue），
+ * 以及 net/http ServeMux / http.HandleFunc / http.Handle 路由入口自采集与去重增强
  */
 class GoHttpTaintChecker extends TaintChecker {
+  private processedRouteRegistry: Set<string>
+
   /**
    * constructor
    * @param resultManager
    */
   constructor(resultManager: any) {
     super(resultManager, 'taint_flow_go_http_input')
+    this.processedRouteRegistry = new Set<string>()
   }
 
   /**
@@ -35,6 +42,7 @@ class GoHttpTaintChecker extends TaintChecker {
    * @param info
    */
   triggerAtStartOfAnalyze(analyzer: any, scope: any, node: any, state: any, info: any) {
+    this.processedRouteRegistry.clear()
     const { topScope } = analyzer
     this.prepareEntryPoints(analyzer, topScope)
     this.addSourceTagForSourceScope(TAINT_TAG_NAME_GO_HTTP, this.sourceScope.value)
@@ -74,7 +82,21 @@ class GoHttpTaintChecker extends TaintChecker {
   }
 
   /**
-   * FunctionCallAfter trigger（识别 .Query() / .Get() / .FormValue() 返回值 source）
+   * FunctionCallBefore trigger（采集 net/http ServeMux / http.HandleFunc / http.Handle 路由入口点）
+   * @param analyzer Go 分析器实例
+   * @param scope 当前作用域
+   * @param node 调用表达式 AST 节点
+   * @param state 分析状态
+   * @param info 调用信息（包含 fclos、callInfo、argvalues）
+   */
+  triggerAtFunctionCallBefore(analyzer: any, scope: any, node: any, state: any, info: any) {
+    const { fclos, callInfo, argvalues } = info || {}
+    const resolvedArgs = Array.isArray(argvalues) && argvalues.length > 0 ? argvalues : getLegacyArgValues(callInfo)
+    collectGoHttpServeMuxEntryPoints(analyzer, scope, node, state, fclos, resolvedArgs, this.processedRouteRegistry)
+  }
+
+  /**
+   * FunctionCallAfter trigger（识别 .Query() / .Get() / .FormValue() / .PathValue() 返回值 source）
    * @param analyzer
    * @param scope
    * @param node
@@ -96,7 +118,7 @@ class GoHttpTaintChecker extends TaintChecker {
       AstUtil.prettyPrint(fclos?.rtype?.definiteType) === '*http.Request'
     ) {
       const propName = node.callee.property?.name
-      if (propName === 'Get' || propName === 'FormValue' || propName === 'PostFormValue') {
+      if (propName && ['Get', 'FormValue', 'PostFormValue', 'PathValue'].includes(propName)) {
         IntroduceTaint.markTaintSource(ret, { path: node, kind: TAINT_TAG_NAME_GO_HTTP })
       }
     }
