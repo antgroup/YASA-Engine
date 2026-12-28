@@ -747,6 +747,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       process.exitCode = ecode
       return
     }
+    await Parser.ensureInitialized(Config.language)
     if (Config.ASTFileOutput) {
       await dumpAST(apps, fs.writeFileSync)
     } else {

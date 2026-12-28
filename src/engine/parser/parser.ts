@@ -45,6 +45,8 @@ interface LanguageParserConfig {
   parseSingleFile?: (code: string, options: Record<string, any>) => any
   /** 项目解析回调 */
   parseProject?: (rootDir: string, options: Record<string, any>) => Promise<any>
+  /** 可选的异步初始化回调（如 PHP tree-sitter WASM） */
+  ensureInitialized?: () => Promise<void>
 
   /**
    * 是否需要设置 loc.sourcefile（默认 true）
@@ -711,8 +713,24 @@ class BaseParser {
         await PhpParser.ensureInitialized()
         return null
       },
+      ensureInitialized: async () => {
+        const PhpParser = require('./php/php-ast-builder')
+        await PhpParser.ensureInitialized()
+      },
       needsSourcefile: true,
     })
+  }
+
+  /**
+   * 执行语言特定的异步初始化（如 PHP parser 的 tree-sitter WASM）
+   * @param {string} language - 语言标识
+   * @returns {Promise<void>}
+   */
+  async ensureInitialized(language: string): Promise<void> {
+    const config = this.registry.get(language)
+    if (config?.ensureInitialized) {
+      await config.ensureInitialized()
+    }
   }
 
   /**
@@ -1381,6 +1399,15 @@ function parseSingleFile(
 }
 
 /**
+ * 执行语言特定的异步初始化（如 PHP parser 的 tree-sitter WASM）
+ * @param {string} language - 语言标识
+ * @returns {Promise<void>}
+ */
+async function ensureInitialized(language: string): Promise<void> {
+  return parser.ensureInitialized(language)
+}
+
+/**
  * 解析项目/包（用户操作接口）
  * @param {string} rootDir - 项目根目录
  * @param {Record<string, any>} options - 解析选项，必须包含 language
@@ -1415,6 +1442,7 @@ async function dumpAllAST(
 // ================== 导出接口 ====================
 
 module.exports = {
+  ensureInitialized,
   parseSingleFile,
   parseProject,
   dumpAllAST,
