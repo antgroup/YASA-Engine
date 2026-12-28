@@ -5,6 +5,7 @@
       "taint_flow_gin_input",
       "taint_flow_go_http_input",
       "taint_flow_go_input",
+      "taint_flow_go_zipslip",
       "cobra.Command-builtIn",
       "go-restful-entryPoints-collect-checker",
       "beego-entrypoint-collect-checker",
