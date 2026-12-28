@@ -137,6 +137,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_nodejs_cli.json"
   },
   {
+    "checkerId": "taint_flow_js_websocket_input",
+    "checkerPath": "checker/taint/js/js-websocket-taint-checker.ts",
+    "description": "JS/TS WebSocket (ws & socket.io) 嵌套事件入口采集与污点源 checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
+  },
+  {
     "checkerId": "taint_flow_python_input",
     "checkerPath": "checker/taint/python/python-default-taint-checker.ts",
     "description": "Python污点分析checker，会使用CallGraph边界制作entrypoint",

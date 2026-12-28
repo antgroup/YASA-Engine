@@ -71,6 +71,7 @@
   {
     "checkerPackId": "taint-flow-javascript-default",
     "checkerIds": [
+      "taint_flow_js_websocket_input",
       "taint_flow_js_input",
       "taint_flow_egg_input",
       "callgraph",
