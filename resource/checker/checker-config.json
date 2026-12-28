@@ -76,6 +76,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_go_cli.json"
   },
   {
+    "checkerId": "taint_flow_go_zipslip",
+    "checkerPath": "checker/taint/go/go-zipslip-taint-checker.ts",
+    "description": "Go Archive Zip-Slip / Tar-Slip 污点检测 checker，识别 archive/zip 与 archive/tar 归档条目路径并感知边界校验净化"
+  },
+  {
     "checkerId": "gorilla-mux-entrypoint-collect-checker",
     "checkerPath": "checker/taint/go/gorilla-mux-entrypoint-collect-checker.ts",
     "description": "Mux entryPoint采集以及框架source添加"
