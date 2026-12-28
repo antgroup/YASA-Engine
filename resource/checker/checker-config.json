@@ -76,6 +76,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_go_cli.json"
   },
   {
+    "checkerId": "taint_flow_go_sql_concat",
+    "checkerPath": "checker/taint/go/go-sql-concat-taint-checker.ts",
+    "description": "Go 参数化感知 SQL 字符串拼接注入检测 checker (CWE-89)，精准识别动态 SQL 拼接并对参数化绑定查询 0 误报",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
+  },
+  {
     "checkerId": "gorilla-mux-entrypoint-collect-checker",
     "checkerPath": "checker/taint/go/gorilla-mux-entrypoint-collect-checker.ts",
     "description": "Mux entryPoint采集以及框架source添加"
