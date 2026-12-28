@@ -1965,9 +1965,86 @@ class PhpAnalyzer extends Analyzer {
     return new UndefinedValue()
   }
 
+  // return 不设置循环信号。倒序检查能否到达尾部条件，continue 绕过其后的 return。
+  private canReachDoTest(node: any, next = true, jumpTarget?: boolean): boolean {
+    switch (node?.type) {
+      case 'ReturnStatement':
+        return !!node.isYield && next
+      case 'ThrowStatement':
+        return false
+      case 'BreakStatement':
+        return jumpTarget ?? false
+      case 'ContinueStatement':
+        return jumpTarget ?? true
+      case 'ScopedStatement':
+        return node.body.reduceRight((tail: boolean, stmt: any) => this.canReachDoTest(stmt, tail, jumpTarget), next)
+      case 'IfStatement': {
+        const { test, consequent, alternative } = node
+        if (test?.type === 'Literal' && this.isDirectDoCondition(node)) {
+          return this.canReachDoTest(test.value ? consequent : alternative, next, jumpTarget)
+        }
+        return this.canReachDoTest(consequent, next, jumpTarget) || this.canReachDoTest(alternative, next, jumpTarget)
+      }
+      case 'WhileStatement':
+        return node.isPostTest ? this.canReachDoTest(node.body, next, next) : next
+      case 'TryStatement': {
+        const tail = this.canReachDoTest(node.finalizer, next, jumpTarget)
+        return this.canReachDoTest(node.body, tail, jumpTarget) ||
+          (node.handlers ?? []).some((handler: any) => this.canReachDoTest(handler.body, tail, jumpTarget))
+      }
+      default:
+        return next
+    }
+  }
+
+  private isDirectDoCondition(node: any): boolean {
+    // 动态变量可能只保留内部字面量，须从 if 开始核对。use const 也能重命名布尔常量。
+    const { test, loc } = node
+    const start = loc?.start
+    const end = test.loc?.start
+    if (!start || !end || !(typeof test.value === 'boolean' || Number.isFinite(test.value))) return false
+    const lines = this.sourceCodeCache.get(loc.sourcefile)
+    if (!lines || lines.length < end.line) return false
+    if (typeof test.value === 'boolean' && lines.some(line => /\buse\b/i.test(line)) &&
+        lines.some(line => /\bconst\b/i.test(line))) return false
+    const prefix = lines.slice(start.line - 1, end.line)
+    prefix[prefix.length - 1] = prefix[prefix.length - 1].slice(0, end.column - 1)
+    return /^(?:else)?if[\s(]+$/i.test(prefix.join('\n').slice(start.column - 1))
+  }
+
+  private processDoWhile(scope: any, node: any, state: any): void {
+    let reachesTest = this.canReachDoTest(node.body)
+    if (!reachesTest && node.loc) {
+      // goto 可能绕过块中的 return。
+      const { start, end, sourcefile } = node.loc
+      const lines = this.sourceCodeCache.get(sourcefile)?.slice(start.line - 1, end.line)
+      if (lines?.length) {
+        lines[lines.length - 1] = lines[lines.length - 1].slice(0, end.column - 1)
+        lines[0] = lines[0].slice(start.column - 1)
+        reachesTest = lines.some(line => /\bgoto\b/i.test(line))
+      }
+    }
+    // 保留两轮展开上限，每轮在正常结束或 continue 后求值一次。
+    for (let step = 0; step < 2; step++) {
+      this.processInstruction(scope, node.body, state)
+      this._continueSignal = false
+      if (this._breakSignal || this._throwSignal || !reachesTest) {
+        this._breakSignal = false
+        break
+      }
+      const test = this.processInstruction(scope, node.test, state)
+      if (test?.type === 'Literal' && (!test.value || test.value === '0')) break
+    }
+  }
+
   /** while 语句：三信号处理 */
   override processWhileStatement(scope: any, node: any, state: any): any {
     StateUtil.pushLoopInfo(state, node)
+    if (node.isPostTest) {
+      this.processDoWhile(scope, node, state)
+      StateUtil.popLoopInfo(state)
+      return new UndefinedValue()
+    }
     let test = this.processInstruction(scope, node.test, state)
     if (test && test.type === 'Literal') {
       if (test.value) this.processInstruction(scope, node.body, state)
@@ -2181,8 +2258,11 @@ class PhpAnalyzer extends Analyzer {
           this._throwSignal = false
           this._continueSignal = false
           this.processInstruction(scope, node.consequent, lstate)
-          this._breakSignal = savedBreak || this._breakSignal
-          this._throwSignal = savedThrow || this._throwSignal
+          // do...while 的另一条路径仍可执行后续语句和尾部条件。
+          const loops = state.einfo?.loop_stack
+          const postTest = loops?.[loops.length - 1]?.isPostTest
+          this._breakSignal = savedBreak || (!postTest && this._breakSignal)
+          this._throwSignal = savedThrow || (!postTest && this._throwSignal)
           this._continueSignal = savedContinue
 
           MemState.unionValues([scope, scope], substates, lstate.brs)
