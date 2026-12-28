@@ -465,6 +465,15 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "chi.URLParam",
+          "calleeType": "",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
@@ -760,7 +769,7 @@
           "fsig": "Select",
           "calleeType": "*sqlx.DB",
           "args": [
-            "*"
+            "0"
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
@@ -967,9 +976,143 @@
           "className": "os",
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "path": "Data",
+          "className": "*nats.Msg",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "Subject",
+          "className": "*nats.Msg",
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ]
     },
+    "sanitizers": [
+      {
+        "id": "GO_SANITIZER_STRCONV_ATOI",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "strconv",
+        "fsig": "Atoi",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_STRCONV_PARSEINT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "strconv",
+        "fsig": "ParseInt",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_STRCONV_PARSEUINT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "strconv",
+        "fsig": "ParseUint",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_STRCONV_PARSEFLOAT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "strconv",
+        "fsig": "ParseFloat",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_STRCONV_PARSEBOOL",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "strconv",
+        "fsig": "ParseBool",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_FILEPATH_BASE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "path/filepath",
+        "fsig": "Base",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_HTML_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "html",
+        "fsig": "EscapeString",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_HTML_TEMPLATE_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "html/template",
+        "fsig": "HTMLEscapeString",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_HTML_TEMPLATE_JS_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "html/template",
+        "fsig": "JSEscapeString",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_URL_QUERY_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "net/url",
+        "fsig": "QueryEscape",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_URL_PATH_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "net/url",
+        "fsig": "PathEscape",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_LDAP_ESCAPE_FILTER",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "",
+        "fsig": "ldap.EscapeFilter",
+        "args": [
+          "0"
+        ]
+      }
+    ],
     "sinks": {
       "FuncCallTaintSink": [
         {
@@ -1026,7 +1169,13 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "Remove"
+          "fsig": "Remove",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
         },
         {
           "args": [
@@ -1034,7 +1183,13 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "RemoveAll"
+          "fsig": "RemoveAll",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
         },
         {
           "args": [
@@ -1042,7 +1197,13 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "Rename"
+          "fsig": "Rename",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
         },
         {
           "args": [
@@ -1282,7 +1443,17 @@
           ],
           "attribute": "GoResponseWrite",
           "calleeType": "fmt",
-          "fsig": "Fprintf"
+          "fsig": "Fprintf",
+          "sanitizerIds": [
+            "GO_SANITIZER_HTML_ESCAPE",
+            "GO_SANITIZER_HTML_TEMPLATE_ESCAPE",
+            "GO_SANITIZER_HTML_TEMPLATE_JS_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
@@ -1290,7 +1461,17 @@
           ],
           "attribute": "GoResponseWrite",
           "calleeType": "io",
-          "fsig": "WriteString"
+          "fsig": "WriteString",
+          "sanitizerIds": [
+            "GO_SANITIZER_HTML_ESCAPE",
+            "GO_SANITIZER_HTML_TEMPLATE_ESCAPE",
+            "GO_SANITIZER_HTML_TEMPLATE_JS_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
@@ -1635,6 +1816,36 @@
           "attribute": "GoSqlInjection",
           "calleeType": "*pg.Query",
           "fsig": "FormatQuery"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*pgx.Conn",
+          "fsig": "Query",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*pgx.Conn",
+          "fsig": "Exec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
@@ -2094,51 +2305,93 @@
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "Select"
+          "fsig": "Select",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "Get"
+          "fsig": "Get",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "MustExec"
+          "fsig": "MustExec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "Queryx"
+          "fsig": "Queryx",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "NamedExec"
+          "fsig": "NamedExec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*DB",
-          "fsig": "NamedQuery"
+          "fsig": "NamedQuery",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
         },
         {
           "args": [
@@ -2795,6 +3048,439 @@
           "attribute": "GoCommandExec",
           "calleeType": "",
           "fsig": "exec.LookPath"
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Symlink",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Link",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Chmod",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Chown",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "MkdirAll",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "Truncate",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "Queryx",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "QueryRowx",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "Select",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "Get",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "Exec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "MustExec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "NamedQuery",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.DB",
+          "fsig": "NamedExec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.Tx",
+          "fsig": "Queryx",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sqlx.Tx",
+          "fsig": "MustExec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*bun.DB",
+          "fsig": "NewRaw",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*bun.Tx",
+          "fsig": "NewRaw",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*pgxpool.Pool",
+          "fsig": "Query",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*pgxpool.Pool",
+          "fsig": "Exec",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT",
+            "GO_SANITIZER_STRCONV_PARSEFLOAT",
+            "GO_SANITIZER_STRCONV_PARSEBOOL"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoDeserializationGadget",
+          "calleeType": "encoding/gob",
+          "fsig": "NewDecoder"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoDeserializationGadget",
+          "calleeType": "",
+          "fsig": "yaml.Unmarshal"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoDeserializationGadget",
+          "calleeType": "",
+          "fsig": "yaml.NewDecoder"
+        },
+        {
+          "args": [
+            "0",
+            "6"
+          ],
+          "attribute": "GoLdapInjection",
+          "calleeType": "",
+          "fsig": "ldap.NewSearchRequest",
+          "sanitizerIds": [
+            "GO_SANITIZER_LDAP_ESCAPE_FILTER",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoLdapInjection",
+          "calleeType": "*ldap.Conn",
+          "fsig": "Search",
+          "sanitizerIds": [
+            "GO_SANITIZER_LDAP_ESCAPE_FILTER",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoCodeExecution",
+          "calleeType": "plugin",
+          "fsig": "Open",
+          "sanitizerIds": [
+            "GO_SANITIZER_FILEPATH_BASE"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoCodeExecution",
+          "calleeType": "*redis.Client",
+          "fsig": "Eval",
+          "sanitizerIds": [
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "*resty.Request",
+          "fsig": "Get",
+          "sanitizerIds": [
+            "GO_SANITIZER_URL_QUERY_ESCAPE",
+            "GO_SANITIZER_URL_PATH_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "*resty.Request",
+          "fsig": "Post",
+          "sanitizerIds": [
+            "GO_SANITIZER_URL_QUERY_ESCAPE",
+            "GO_SANITIZER_URL_PATH_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "fasthttp.Get",
+          "sanitizerIds": [
+            "GO_SANITIZER_URL_QUERY_ESCAPE",
+            "GO_SANITIZER_URL_PATH_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSSRF",
+          "calleeType": "",
+          "fsig": "fasthttp.Post",
+          "sanitizerIds": [
+            "GO_SANITIZER_URL_QUERY_ESCAPE",
+            "GO_SANITIZER_URL_PATH_ESCAPE",
+            "GO_SANITIZER_STRCONV_ATOI",
+            "GO_SANITIZER_STRCONV_PARSEINT",
+            "GO_SANITIZER_STRCONV_PARSEUINT"
+          ]
         }
       ]
     }
