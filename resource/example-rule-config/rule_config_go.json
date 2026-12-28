@@ -3,7 +3,8 @@
     "checkerIds": [
       "taint_flow_gin_input_inner",
       "taint_flow_go_input",
-      "taint_flow_gin_input"
+      "taint_flow_gin_input",
+      "taint_flow_gozero_input"
     ],
     "sources": {
       "FuncCallReturnValueTaintSource": [
@@ -2795,6 +2796,142 @@
           "attribute": "GoCommandExec",
           "calleeType": "",
           "fsig": "exec.LookPath"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoOpenRedirect",
+          "calleeType": "net/http",
+          "fsig": "Redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "Exec"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "ExecCtx"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "Prepare"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "PrepareCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRow"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowPartial"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowPartialCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRows"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsPartial"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlx.SqlConn",
+          "fsig": "QueryRowsPartialCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowNoCache"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowNoCacheCtx"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowsNoCache"
+        },
+        {
+          "args": [
+            "2"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "sqlc.CachedConn",
+          "fsig": "QueryRowsNoCacheCtx"
         }
       ]
     }
