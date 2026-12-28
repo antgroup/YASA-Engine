@@ -14,5 +14,20 @@
       },
       { "type": "Identifier", "name": "error" }
     ]
+  },
+  "github.com/gofiber/fiber/v2.New": {
+    "packageAliases": ["fiber"],
+    "importPaths": ["github.com/gofiber/fiber/v2", "github.com/gofiber/fiber/v3", "github.com/gofiber/fiber"],
+    "calleeNames": ["New"],
+    "returnTypes": [
+      {
+        "type": "PointerType",
+        "element": {
+          "type": "MemberAccess",
+          "object": { "type": "Identifier", "name": "fiber" },
+          "property": { "type": "Identifier", "name": "App" }
+        }
+      }
+    ]
   }
 }

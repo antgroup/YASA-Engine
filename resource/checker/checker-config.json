@@ -58,6 +58,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
   },
   {
+    "checkerId": "taint_flow_fiber_input",
+    "checkerPath": "checker/taint/go/fiber-taint-checker.ts",
+    "description": "Go Fiber (v2/v3) taint_flow checker，支持路由/路由组/子路由/中间件自采集及框架 source/sink 规则",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
+  },
+  {
     "checkerId": "taint_flow_go_input",
     "checkerPath": "checker/taint/go/go-default-taint-checker.ts",
     "description": "Go framework checker，会使用CallGraph边界制作entrypoint",

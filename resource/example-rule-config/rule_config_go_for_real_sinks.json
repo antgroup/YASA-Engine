@@ -3,7 +3,8 @@
     "checkerIds": [
       "taint_flow_gin_input_inner",
       "taint_flow_go_input",
-      "taint_flow_gin_input"
+      "taint_flow_gin_input",
+      "taint_flow_fiber_input"
     ],
     "sources": {
       "FuncCallArgTaintSource": [
