@@ -13,7 +13,7 @@ const Constant = require('../../../util/constant')
 const EntryPoint = require('../../../engine/analyzer/common/entrypoint/entrypoint')
 const Config = require('../../../config')
 const { extractRelativePath } = require('../../../util/file-util')
-const { findBottleRouteFunctions, getBottleSourcePaths } = require('./bottle-util')
+const { findBottleRouteFunctions, getBottleSourcePaths, resolveBottleCallbackImport } = require('./bottle-util')
 
 const TAINT_TAG_NAME_PYTHON = 'PYTHON_INPUT'
 
@@ -90,11 +90,27 @@ class BottleTaintChecker extends PythonTaintAbstractChecker {
 
       const relativeFile = filename.startsWith(dir) ? extractRelativePath(filename, dir) : filename
       for (const route of routes) {
-        const matched = lookupFclos(fclosIndex, relativeFile, route.name)
+        let targetRelativeFile = relativeFile
+        let targetFunctionName = route.name
+        let matched = lookupFclos(fclosIndex, relativeFile, route.name)
+        if (_.isEmpty(matched)) {
+          const imported = resolveBottleCallbackImport(filenameAstObj[filename], route, relativeFile)
+          if (imported) {
+            for (const candidate of imported.candidates) {
+              const importedMatches = lookupFclos(fclosIndex, candidate, imported.functionName)
+              if (!_.isEmpty(importedMatches)) {
+                matched = importedMatches
+                targetRelativeFile = candidate
+                targetFunctionName = imported.functionName
+                break
+              }
+            }
+          }
+        }
         if (_.isEmpty(matched)) continue
 
         let valFuncs = matched as any[]
-        if (route.locStart != null) {
+        if (targetRelativeFile === relativeFile && route.locStart != null) {
           const exactMatches = valFuncs.filter((value: any) => value?.ast?.node?.loc?.start?.line === route.locStart)
           if (exactMatches.length > 0) valFuncs = exactMatches
         }
@@ -103,11 +119,13 @@ class BottleTaintChecker extends PythonTaintAbstractChecker {
 
         for (const valFunc of valFuncs) {
           const entryPoint = new EntryPoint(Constant.ENGIN_START_FUNCALL)
-          entryPoint.filePath = relativeFile
-          entryPoint.functionName = route.name
+          entryPoint.filePath = targetRelativeFile
+          entryPoint.functionName = targetFunctionName
           entryPoint.attribute = 'HTTP'
-          entryPoint.funcLocStart = route.locStart
-          entryPoint.funcLocEnd = route.locEnd
+          entryPoint.funcLocStart =
+            targetRelativeFile === relativeFile ? route.locStart : valFunc?.ast?.node?.loc?.start?.line
+          entryPoint.funcLocEnd =
+            targetRelativeFile === relativeFile ? route.locEnd : valFunc?.ast?.node?.loc?.end?.line
           entryPoint.entryPointSymVal = valFunc
           entryPoint.scopeVal = valFunc.parent
           this.entryPoints.push(entryPoint)

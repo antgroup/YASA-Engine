@@ -3,8 +3,10 @@ import { describe, it } from 'mocha'
 import {
   findBottleRouteFunctions,
   getBottleImportInfo,
+  getBottleRouteMethod,
   getBottleSourcePaths,
   isBottleRouteDecorator,
+  resolveBottleCallbackImport,
 } from '../../src/checker/taint/python/bottle-util'
 
 function importFromBottle(names: string[]): any[] {
@@ -17,6 +19,18 @@ function importFromBottle(names: string[]): any[] {
       imported: { type: 'Identifier', name },
     },
   }))
+}
+
+function importFrom(module: string, importedName: string, localName = importedName): any {
+  return {
+    type: 'VariableDeclaration',
+    id: { type: 'Identifier', name: localName },
+    init: {
+      type: 'ImportExpression',
+      from: { type: 'Literal', value: module },
+      imported: { type: 'Identifier', name: importedName },
+    },
+  }
 }
 
 function importModule(name: string, localName: string): any {
@@ -114,6 +128,81 @@ describe('Bottle framework AST helpers', () => {
     assert.deepStrictEqual(findBottleRouteFunctions(fileAst), [])
   })
 
+  it('recognizes imperative callback registration', () => {
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        ...importFromBottle(['Bottle']),
+        {
+          type: 'VariableDeclaration',
+          id: identifier('app'),
+          init: { type: 'CallExpression', callee: identifier('Bottle'), arguments: [] },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'route'),
+            arguments: [
+              { type: 'Literal', value: '/hello' },
+              {
+                type: 'VariableDeclaration',
+                id: identifier('callback'),
+                init: identifier('hello'),
+              },
+            ],
+          },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: {
+              type: 'CallExpression',
+              callee: memberAccess('app', 'get'),
+              arguments: [{ type: 'Literal', value: '/bye' }],
+            },
+            arguments: [identifier('bye')],
+          },
+        },
+      ],
+    }
+    assert.deepStrictEqual(
+      findBottleRouteFunctions(fileAst)
+        .map((route) => route.name)
+        .sort(),
+      ['bye', 'hello']
+    )
+  })
+
+  it('recognizes bottle module callback registration', () => {
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        importModule('bottle', 'bottle'),
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('bottle', 'post'),
+            arguments: [
+              { type: 'Literal', value: '/submit' },
+              {
+                type: 'VariableDeclaration',
+                id: identifier('callback'),
+                init: identifier('submit_form'),
+              },
+            ],
+          },
+        },
+      ],
+    }
+    assert.deepStrictEqual(
+      findBottleRouteFunctions(fileAst).map((route) => route.name),
+      ['submit_form']
+    )
+  })
+
   it('provides Bottle request source paths', () => {
     const paths = getBottleSourcePaths()
     for (const expected of ['request', 'bottle.request', 'request.query', 'request.forms', 'request.params']) {
@@ -141,5 +230,184 @@ describe('Bottle framework AST helpers', () => {
       isBottleRouteDecorator(decoratorCall(memberAccess('app', 'websocket')), importInfo, new Set(['app'])),
       false
     )
+  })
+
+  it('recognizes Bottle positional callback signatures for route and HTTP shortcuts', () => {
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        ...importFromBottle(['Bottle']),
+        {
+          type: 'VariableDeclaration',
+          id: identifier('app'),
+          init: { type: 'CallExpression', callee: identifier('Bottle'), arguments: [] },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'get'),
+            arguments: [{ type: 'Literal', value: '/a' }, identifier('get_handler')],
+          },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'route'),
+            arguments: [
+              { type: 'Literal', value: '/b' },
+              { type: 'Literal', value: 'POST' },
+              identifier('route_handler'),
+            ],
+          },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'post'),
+            arguments: [
+              { type: 'Literal', value: '/c' },
+              { type: 'VariableDeclaration', id: identifier('callback'), init: identifier('kw_handler') },
+              { type: 'VariableDeclaration', id: identifier('name'), init: { type: 'Literal', value: 'x' } },
+            ],
+          },
+        },
+      ],
+    }
+    assert.deepStrictEqual(
+      findBottleRouteFunctions(fileAst)
+        .map((route) => route.name)
+        .sort(),
+      ['get_handler', 'kw_handler', 'route_handler']
+    )
+  })
+
+  it('recognizes aliased route imports and default_app applications', () => {
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        importFrom('bottle', 'route', 'route_alias'),
+        importFrom('bottle', 'default_app', 'make_app'),
+        {
+          type: 'VariableDeclaration',
+          id: identifier('api'),
+          init: { type: 'CallExpression', callee: identifier('make_app'), arguments: [] },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: identifier('route_alias'),
+            arguments: [{ type: 'Literal', value: '/x' }, { type: 'Literal', value: 'GET' }, identifier('bare_alias')],
+          },
+        },
+        routeFunction('api_index', [decoratorCall(memberAccess('api', 'get'))]),
+      ],
+    }
+    assert.deepStrictEqual(
+      findBottleRouteFunctions(fileAst)
+        .map((route) => route.name)
+        .sort(),
+      ['api_index', 'bare_alias']
+    )
+  })
+
+  it('collects app bindings declared inside factory functions', () => {
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        ...importFromBottle(['Bottle']),
+        {
+          type: 'FunctionDefinition',
+          id: identifier('create_app'),
+          body: [
+            {
+              type: 'VariableDeclaration',
+              id: identifier('custom_api'),
+              init: { type: 'CallExpression', callee: identifier('Bottle'), arguments: [] },
+            },
+            routeFunction('health', [decoratorCall(memberAccess('custom_api', 'route'))]),
+          ],
+        },
+      ],
+    }
+    assert.deepStrictEqual(
+      findBottleRouteFunctions(fileAst).map((route) => route.name),
+      ['health']
+    )
+  })
+
+  it('resolves imported callback aliases, modules, and qualified callbacks', () => {
+    const importInfo = getBottleImportInfo({
+      type: 'CompileUnit',
+      body: [...importFromBottle(['Bottle']), importModule('bottle', 'bottle')],
+    })
+    assert.strictEqual(getBottleRouteMethod(identifier('Bottle'), importInfo, new Set(['app'])), undefined)
+    assert.strictEqual(getBottleRouteMethod(memberAccess('bottle', 'post'), importInfo, new Set()), 'post')
+
+    const fileAst = {
+      type: 'CompileUnit',
+      body: [
+        ...importFromBottle(['Bottle']),
+        importFrom('.login', 'login', 'login_view'),
+        importFrom('.', 'views'),
+        importModule('pkg.views', 'v'),
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'route'),
+            arguments: [
+              { type: 'Literal', value: '/alias' },
+              { type: 'VariableDeclaration', id: identifier('callback'), init: identifier('login_view') },
+            ],
+          },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'route'),
+            arguments: [
+              { type: 'Literal', value: '/module' },
+              { type: 'VariableDeclaration', id: identifier('callback'), init: memberAccess('views', 'index') },
+            ],
+          },
+        },
+        {
+          type: 'ExpressionStatement',
+          expression: {
+            type: 'CallExpression',
+            callee: memberAccess('app', 'route'),
+            arguments: [
+              { type: 'Literal', value: '/pkg' },
+              { type: 'VariableDeclaration', id: identifier('callback'), init: memberAccess('v', 'detail') },
+            ],
+          },
+        },
+      ],
+    }
+    const routes = findBottleRouteFunctions(fileAst)
+    const alias = resolveBottleCallbackImport(fileAst, routes.find((r) => r.name === 'login_view')!, 'app.py')
+    assert.deepStrictEqual(alias, { candidates: ['login.py', 'login/__init__.py'], functionName: 'login' })
+    const moduleRoute = routes.find((r) => r.moduleName === 'views')!
+    assert.deepStrictEqual(resolveBottleCallbackImport(fileAst, moduleRoute, 'app.py'), {
+      candidates: ['views.py', 'views/__init__.py'],
+      functionName: 'index',
+    })
+    const pkgRoute = routes.find((r) => r.name === 'detail')!
+    assert.deepStrictEqual(resolveBottleCallbackImport(fileAst, pkgRoute, 'app.py'), {
+      candidates: ['pkg/views.py', 'pkg/views/__init__.py'],
+      functionName: 'detail',
+    })
+  })
+
+  it('provides Bottle request source accessor paths', () => {
+    const paths = getBottleSourcePaths()
+    for (const expected of ['request.forms.get', 'request.headers.get', 'request.environ.get']) {
+      assert.ok(paths.includes(expected), `missing source path: ${expected}`)
+    }
   })
 })
