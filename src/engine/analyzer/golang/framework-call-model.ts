@@ -1,7 +1,7 @@
 import type { CallExpression } from '../../../types/uast'
 import type { Scope, State, Value } from '../../../types/analyzer'
 
-import { canProcessGoContextBuiltinMethod, processGoContextBuiltinCall } from './common/builtins/go-context-builtins'
+import { canProcessGoConcurrencyMethod, processGoConcurrencyCall } from './common/go-concurrency-model'
 import { canProcessGoJsonBuiltinMethod, processGoJsonBuiltinCall } from './common/builtins/go-json-builtins'
 import { canProcessCobraContextMethod, processCobraContextCall } from './cobra/cobra-context-model'
 
@@ -30,7 +30,7 @@ export function processGoFrameworkCall(input: GoFrameworkCallInput): Value | nul
   const methodName = getGoMemberName(callee.property)
   if (!methodName) return null
   if (
-    !canProcessGoContextBuiltinMethod(methodName) &&
+    !canProcessGoConcurrencyMethod(methodName) &&
     !canProcessGoJsonBuiltinMethod(methodName) &&
     !canProcessCobraContextMethod(methodName)
   ) return null
@@ -39,8 +39,8 @@ export function processGoFrameworkCall(input: GoFrameworkCallInput): Value | nul
 }
 
 export function handleGoFrameworkCall(context: GoFrameworkCallContext): Value | null {
-  const contextResult = processGoContextBuiltinCall(context)
-  if (contextResult) return contextResult
+  const concurrencyResult = processGoConcurrencyCall(context)
+  if (concurrencyResult) return concurrencyResult
 
   const jsonResult = processGoJsonBuiltinCall(context)
   if (jsonResult) return jsonResult

@@ -25,9 +25,22 @@ import type {
   UnaryExpression,
   ReturnStatement,
   ConditionalExpression,
+  RangeStatement,
 } from '../../../../types/uast'
 import type { BoundCall, CallArgs, CallInfo } from '../../common/call-args'
 import { processGoFrameworkCall } from '../framework-call-model'
+import {
+  createGoChannelValue,
+  isGoChannelValue,
+  isSameGoContextKey as isSameGoContextKeyPrecise,
+  maybeWrapGoChannelRecvTuple,
+  processGoChannelReceive,
+  processGoChannelSend,
+  processGoContextCall,
+  readGoChannelSlotValue,
+  resolveGoContextValue as resolveGoContextValuePrecise,
+  setGoContextMeta,
+} from './go-concurrency-model'
 import { goExternalReturnModelResolver, type GoExternalReturnModel, type GoTypeAstNode } from './go-external-return-model'
 import { goCallSummaryPolicy } from '../../common/call-summary/language/golang'
 import type { CallSummaryLanguagePolicy } from '../../common/call-summary/language/types'
@@ -59,9 +72,10 @@ const { shallowCopyValue, buildNewValueInstance, lodashCloneWithTag } = require(
 
 const {
   valueUtil: {
-    ValueUtil: { Scoped, PackageValue, PrimitiveValue, UndefinedValue, SymbolValue, UnionValue },
+    ValueUtil: { Scoped, PackageValue, PrimitiveValue, UndefinedValue, SymbolValue, UnionValue, VoidValue },
   },
 } = require('../../common')
+const { filterDataFromScope } = require('../../../../util/common-util')
 const { getLegacyArgValues } = require('../../common/call-args')
 const Config = require('../../../../config')
 const SourceLine = require('../../common/source-line')
@@ -596,6 +610,9 @@ class GoAnalyzer extends Analyzer {
         mapObj.rtype = typeArg
         return mapObj
       }
+      if (typeArg?.type === 'ChanType') {
+        return createGoChannelValue(scope, node, typeArg)
+      }
     }
 
     const fclos = this.processInstruction(scope, node.callee, state)
@@ -962,18 +979,18 @@ class GoAnalyzer extends Analyzer {
     const methodName = this.getGoMemberName(callee.property)
     if (!methodName || !GO_CONTEXT_AND_COBRA_METHODS.has(methodName)) return null
     const receiver = this.processInstruction(scope, callee.object, state)
-    if (methodName === 'WithValue' && this.isGoContextPackage(receiver) && argvalues.length >= 3) {
-      const ctx = new ObjectValue(scope.qid, {
-        sid: `WithValue(${argvalues[0]?.sid ?? 'parent'}, ${argvalues[1]?.sid ?? 'key'}, ${argvalues[2]?.sid ?? 'value'})`,
-        qid: `${scope.qid}.<go_context_with_value_${node.loc?.start?.line ?? 'x'}_${node.loc?.start?.column ?? 'x'}>`,
-        parent: scope,
-        loc: node.loc,
-        ast: node,
+    if (methodName === 'WithValue' || methodName === 'Value') {
+      const ctxRes = processGoContextCall({
+        analyzer: this,
+        scope,
+        node,
+        state,
+        fclos,
+        argvalues,
+        methodName,
+        receiver,
       })
-      this.setGoContextMember(ctx, GO_CONTEXT_PARENT_FIELD, argvalues[0])
-      this.setGoContextMember(ctx, GO_CONTEXT_KEY_FIELD, argvalues[1])
-      this.setGoContextMember(ctx, GO_CONTEXT_VALUE_FIELD, argvalues[2])
-      return ctx
+      if (ctxRes) return ctxRes as SymbolValueType
     }
     if (methodName === 'SetContext' && this.isCobraCommandContextReceiver(receiver) && argvalues[0]) {
       this.setGoContextMember(receiver, GO_COBRA_CONTEXT_FIELD, argvalues[0])
@@ -987,19 +1004,11 @@ class GoAnalyzer extends Analyzer {
       return null
     }
 
-    if (methodName === 'Value') {
-      const storedContext = this.findGoContextValueObject(receiver)
-      if (storedContext) return this.resolveGoContextValue(storedContext, argvalues[0]) as SymbolValueType
-    }
-
     return null
   }
 
   setGoContextMember(target: Value | null | undefined, fieldName: string, value: Value | null | undefined): void {
-    if (!target || !value) return
-    target.members?.set(fieldName, value)
-    if (!target.misc_) target.misc_ = {}
-    target.misc_[fieldName] = value
+    setGoContextMeta(target, fieldName, value)
   }
 
   getGoContextMember(target: Value | null | undefined, fieldName: string): Value | undefined {
@@ -1038,25 +1047,11 @@ class GoAnalyzer extends Analyzer {
   }
 
   resolveGoContextValue(ctx: Value, key: Value | undefined): Value {
-    const storedKey = this.getGoContextMember(ctx, GO_CONTEXT_KEY_FIELD)
-    const storedValue = this.getGoContextMember(ctx, GO_CONTEXT_VALUE_FIELD)
-    if (storedValue && this.isSameGoContextKey(storedKey, key)) {
-      return storedValue
-    }
-    const parent = this.getGoContextMember(ctx, GO_CONTEXT_PARENT_FIELD)
-    if (parent && this.getGoContextMember(parent, GO_CONTEXT_VALUE_FIELD)) return this.resolveGoContextValue(parent, key)
-    return new UndefinedValue()
+    return resolveGoContextValuePrecise(ctx, key)
   }
 
   isSameGoContextKey(left: Value | undefined, right: Value | undefined): boolean {
-    if (!left || !right) return false
-    if (left === right) return true
-    const leftType = this.normalizeGoContextKeyType(left)
-    const rightType = this.normalizeGoContextKeyType(right)
-    if (leftType && rightType) return leftType === rightType
-    const leftId = this.normalizeGoContextKeyId(left)
-    const rightId = this.normalizeGoContextKeyId(right)
-    return leftId !== '' && rightId !== '' && leftId === rightId
+    return isSameGoContextKeyPrecise(left, right)
   }
 
   normalizeGoContextKeyType(value: Value | undefined): string {
@@ -1325,6 +1320,15 @@ class GoAnalyzer extends Analyzer {
         initVal = shallowCopyValue(initVal)
         initVal.value = shallowCopyValue(initVal.value)
       }
+      if (
+        initVal &&
+        initVal.vtype === 'primitive' &&
+        node.varType &&
+        (node.varType as any).type !== 'DynamicType'
+      ) {
+        initVal = shallowCopyValue(initVal)
+        initVal.rtype = node.varType
+      }
       if (initVal?.rtype && initVal.rtype !== 'DynamicType') {
         const cscope = this.processInstruction(scope, initVal.rtype, state)
         if (cscope?.vtype === 'class' && initVal.vtype !== 'primitive') {
@@ -1357,6 +1361,7 @@ class GoAnalyzer extends Analyzer {
     if (id.type === 'TupleExpression') {
       // 解构Tuple赋值，分别分发到Tuple里的每个元素
       const tupleId = id as TupleExpression
+      initVal = maybeWrapGoChannelRecvTuple(scope, initialNode, initVal, tupleId.elements.length)
       if (initVal.vtype === 'union') {
         const substates = MemState.forkStates(state, 1)
         if (initVal.isTuple) {
@@ -1666,12 +1671,18 @@ class GoAnalyzer extends Analyzer {
     )
       return tmpVal
 
-    const isUnionTuple = isGoRuntimeValue(tmpVal) && tmpVal.vtype === 'union' && tmpVal.type !== 'TupleExpression'
-    const tmpTainted = isGoRuntimeValue(tmpVal) && tmpVal.taint?.isTaintedRec
-    if (operator === '=' && !isUnionTuple && !tmpTainted) return tmpVal
+    const resolvedTmpVal = maybeWrapGoChannelRecvTuple(
+      scope,
+      node.right,
+      tmpVal as Value,
+      left.elements.length
+    )
+    const isUnionTuple = isGoRuntimeValue(resolvedTmpVal) && resolvedTmpVal.vtype === 'union' && resolvedTmpVal.type !== 'TupleExpression'
+    const tmpTainted = isGoRuntimeValue(resolvedTmpVal) && resolvedTmpVal.taint?.isTaintedRec
+    if (operator === '=' && !isUnionTuple && !tmpTainted) return resolvedTmpVal
     if (operator === '=' && !isUnionTuple && tmpTainted) return super.processAssignmentExpression(scope, node, state)
 
-    const perPos = this.extractAssignmentValues(tmpVal, left.elements.length, state)
+    const perPos = this.extractAssignmentValues(resolvedTmpVal, left.elements.length, state)
     const externalReturnModel = node.right?.type === 'CallExpression' ? this.getGoExternalReturnTypeModelForCallNode(node.right) : null
     for (let k = 0; k < left.elements.length; k++) {
       const x = left.elements[k]
@@ -2735,7 +2746,7 @@ class GoAnalyzer extends Analyzer {
     }
 
     if (node.operator === 'push') {
-      this.processOperator(newLeft, node.left, newRight, node.operator, state)
+      processGoChannelSend(newLeft, newRight, node)
     }
 
     const hasTag = (newLeft && newLeft.taint?.isTaintedRec) || (newRight && newRight.taint?.isTaintedRec)
@@ -2775,13 +2786,124 @@ class GoAnalyzer extends Analyzer {
   processOperator(scope: any, node: any, right: any, operator: any, state: any) {
     switch (operator) {
       case 'push': {
-        this.saveVarInCurrentScope(scope, node, right, state)
-        const hasTag = (scope && scope.taint?.isTaintedRec) || (right && right.taint?.isTaintedRec)
-        if (hasTag) {
-          scope.taint?.mergeFrom([scope, right])
-        }
+        processGoChannelSend(scope, right, node)
       }
     }
+  }
+
+  /**
+   * Go channel 接收表达式 `<-ch`（UAST UnaryExpression operator="pop"）槽位解包。
+   * @param scope
+   * @param node
+   * @param state
+   */
+  override processUnaryExpression(scope: Scope, node: UnaryExpression, state: State): any {
+    if ((node.operator as string) === 'pop') {
+      const channelVal = this.processInstruction(scope, node.argument, state)
+      const received = processGoChannelReceive(scope, node, channelVal)
+      if (received) return received
+    }
+    return super.processUnaryExpression(scope, node, state)
+  }
+
+  /**
+   * Go `for range` 语句处理：
+   * 1. 严格仅求值一次 `node.right`，避免对非 channel range 表达式重复求值。
+   * 2. 当 `rightVal` 为 Go channel 时，从槽位提取发送值并区分 `:=`（局部声明）与 `=`（外层预声明变量）。
+   * 3. 否则复用已求值的 `rightVal` 直接执行标准 range 迭代逻辑。
+   * @param scope 当前作用域
+   * @param node RangeStatement AST 节点
+   * @param state 分析状态
+   */
+  override processRangeStatement(scope: Scope, node: RangeStatement, state: State): any {
+    const { key, value, right, body } = node
+    const loopScope = ScopeClass.createSubScope(
+      `<block_${node.loc?.start?.line}_${node.loc?.start?.column}_${node.loc?.end?.line}_${node.loc?.end?.column}>`,
+      scope
+    )
+    const rightVal = this.processInstruction(loopScope, right, state)
+
+    if (isGoChannelValue(rightVal)) {
+      const elemVal = readGoChannelSlotValue(loopScope, node, rightVal) ?? rightVal
+      if (key) {
+        if (key.type === 'VariableDeclaration') {
+          this.saveVarInCurrentScope(loopScope, key.id, elemVal, state)
+        } else {
+          this.saveVarInScope(loopScope, key, elemVal, state)
+        }
+      }
+      if (value) {
+        if (value.type === 'VariableDeclaration') {
+          this.saveVarInCurrentScope(loopScope, value.id, elemVal, state)
+        } else {
+          this.saveVarInScope(loopScope, value, elemVal, state)
+        }
+      }
+      this.processInstruction(loopScope, body, state)
+      return new VoidValue()
+    }
+
+    const rawObj = typeof rightVal?.getRawValue === 'function' ? rightVal.getRawValue() : {}
+    if (
+      !Array.isArray(rightVal) &&
+      (this.inRange ||
+        rightVal?.vtype === 'primitive' ||
+        Object.keys(rawObj).filter((k) => !k.startsWith('__yasa')).length === 0)
+    ) {
+      if (value) {
+        if (value.type === 'VariableDeclaration') {
+          this.saveVarInCurrentScope(loopScope, value.id, rightVal, state)
+        } else if (value.type === 'TupleExpression') {
+          for (const ele of value.elements) {
+            this.saveVarInCurrentScope(loopScope, (ele as any).name, rightVal, state)
+          }
+        } else {
+          this.saveVarInScope(loopScope, value, rightVal, state)
+        }
+      }
+      if (key) {
+        this.saveVarInScope(loopScope, key, rightVal, state)
+      }
+      this.processInstruction(loopScope, body, state)
+    } else {
+      this.inRange = true
+      if (this.isNullLiteral(rightVal)) {
+        this.inRange = false
+        return undefined as any
+      }
+      const itr = this.getValueIterator(rightVal, filterDataFromScope)
+      let countLimit = 30
+      for (let { value: field, done } = itr.next(); !done; { value: field, done } = itr.next()) {
+        if (countLimit-- === 0) {
+          break
+        }
+        if (!field) continue
+        let { k, v } = field
+        if (key) {
+          if (key.type === 'VariableDeclaration') {
+            this.saveVarInCurrentScope(loopScope, key.id, k, state)
+          } else {
+            if (_.isString(k)) k = new PrimitiveValue(loopScope.qid, k, k, null, key.type, key.loc, key)
+            this.saveVarInCurrentScope(loopScope, key, k, state)
+          }
+        }
+        if (value) {
+          if (value.type === 'VariableDeclaration') {
+            this.saveVarInCurrentScope(loopScope, value.id, v, state)
+          } else if (value.type === 'TupleExpression') {
+            for (let i = 0; i < value.elements.length; i++) {
+              const eleVal = v?.members?.get(String(i)) ?? v
+              this.saveVarInCurrentScope(loopScope, (value.elements[i] as any).name, eleVal, state)
+            }
+          } else {
+            this.saveVarInCurrentScope(loopScope, value, v, state)
+          }
+        }
+        this.processInstruction(loopScope, body, state)
+      }
+      this.inRange = false
+    }
+    return new VoidValue()
   }
 
   /**
