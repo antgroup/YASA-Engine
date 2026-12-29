@@ -57,7 +57,8 @@ CallsiteCandidate = tuple[str, int, str]
 def _normalize_callsite_path(project_path: Path, file_path: str | Path) -> str:
     """将调用点路径统一为阶段 2 使用的 POSIX 路径。"""
     candidate_path = Path(file_path)
-    if candidate_path.is_absolute():
+    # Windows 下 /repo/src 这类路径有根但没有盘符，is_absolute() 会返回 False。
+    if candidate_path.root:
         try:
             candidate_path = candidate_path.relative_to(project_path)
         except ValueError:

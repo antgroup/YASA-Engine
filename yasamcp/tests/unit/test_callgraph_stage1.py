@@ -1,4 +1,4 @@
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from unittest.mock import Mock, patch
 
 import pytest
@@ -87,6 +87,21 @@ def test_locate_with_complete_position_normalizes_path_and_skips_ripgrep(
     message = info.call_args.args[0]
     _assert_log_fields(message, source="user_input")
     assert "candidate_count=1" in message
+
+
+@pytest.mark.parametrize(
+    ("project", "file_path", "expected"),
+    [
+        ("/repo", "/repo/src/app.py", "src/app.py"),
+        ("/repo", "/repo-other/app.py", "/repo-other/app.py"),
+        ("C:/repo", "C:/repo/src/app.py", "src/app.py"),
+        ("C:/repo", "D:/repo/src/app.py", "D:/repo/src/app.py"),
+        ("repo", "repo/src/app.py", "repo/src/app.py"),
+    ],
+)
+def test_normalize_windows_callsite_path(project, file_path, expected):
+    with patch.object(service, "Path", PureWindowsPath):
+        assert service._normalize_callsite_path(PureWindowsPath(project), file_path) == expected
 
 
 def test_locate_helper_allows_exact_location_without_function_call():
