@@ -291,11 +291,13 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
+  let sourceOptionCount = 0
   configureCliHelp(program)
   // 定义命令行选项
   program
     .optionsGroup('常用扫描')
     .option('--sourcePath <dir>', '指定源代码目录（支持文件或目录）', (d: any) => {
+      sourceOptionCount++
       try {
         if (!fs.existsSync(d)) {
           handleException(null, `Error !! no such file or directory: ${d}`, `Error !! no such file or directory: ${d}`)
@@ -398,6 +400,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     .option('--dumpAST', 'dump单文件AST', () => {
       Config.dumpAST = true
     })
+    .option('--dumpFunctionFlow', '导出单个 JS/TS 文件的函数内控制流图与数据流图（需 --report <JSON 文件>）')
     .option('--dumpAllAST', 'dump整个项目AST', () => {
       Config.dumpAllAST = true
     })
@@ -612,6 +615,20 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // commander 回调中遇到致命错误，直接返回
   if (initError) return null
+
+  // 单文件导出不进入报告目录初始化和清理流程。
+  if (program.opts().dumpFunctionFlow) {
+    const otherDump = Object.keys(program.opts()).some(key => key.startsWith('dump') && key !== 'dumpFunctionFlow')
+    const otherLanguage = program.getOptionValueSource('language') === 'cli' && Config.language !== 'javascript'
+    if (otherDump || otherLanguage || sourceOptionCount + program.args.length > 1) {
+      const message = '--dumpFunctionFlow requires one JS/TS input file and cannot be combined with other dump modes'
+      handleException(null, message, message)
+      setExitCode(ErrorCode.config_error)
+    } else {
+      setExitCode(dumpFunctionFlow(sourcePath, reportPath))
+    }
+    return null
+  }
 
   if (Config.incrementalCache) {
     if (Config.incrementalDiff && !fs.existsSync(Config.incrementalDiff)) {
@@ -1025,6 +1042,43 @@ function cleanReportDir(odir: any) {
       )
       setExitCode(ErrorCode.fail_to_generate_report)
     }
+  }
+}
+
+function dumpFunctionFlow(sourcePath: string | undefined, reportPath: string): number {
+  let code = ErrorCode.config_error
+  try {
+    if (!sourcePath || detectFileLanguage(sourcePath) !== 'javascript' || !reportPath) {
+      throw new Error('Expected one JavaScript or TypeScript file and --report <file.json>')
+    }
+    const file = path.resolve(sourcePath)
+    const output = path.resolve(reportPath)
+    const source = fs.statSync(file, { bigint: true })
+    const target = fs.lstatSync(output, { bigint: true, throwIfNoEntry: false })
+    if (!source.isFile()) throw new Error('The input must be a single file')
+    if (target && (!target.isFile() || (target.dev === source.dev && target.ino === source.ino))) {
+      throw new Error('--report must point to a regular file distinct from the input')
+    }
+
+    code = ErrorCode.fail_to_parse
+    const sourceText: string = fs.readFileSync(file, 'utf8')
+    const cache = new Map([[file, sourceText.split('\n')]])
+    const ast = Parser.parseSingleFile(file, { language: 'javascript', sourcefile: file }, cache)
+    if (!ast) throw new Error(`Failed to parse ${file}`)
+
+    code = ErrorCode.engine_failure
+    const { buildFunctionFlows } = require('../engine/analyzer/javascript/flow/function-flow')
+    const functions = buildFunctionFlows(ast, sourceText)
+
+    code = ErrorCode.fail_to_generate_report
+    fs.mkdirSync(path.dirname(output), { recursive: true })
+    fs.writeFileSync(output, JSON.stringify({ file, functions }, null, 2))
+    yasaLog(`Function flow report: ${output}`, 'report')
+    return ErrorCode.normal
+  } catch (error) {
+    const message = `--dumpFunctionFlow: ${error instanceof Error ? error.message : String(error)}`
+    handleException(error, message, message)
+    return code
   }
 }
 
