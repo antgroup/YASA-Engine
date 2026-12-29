@@ -195,6 +195,10 @@ yasamcp func --name handleRequest -p /path/to/project
 yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 ```
 
+When only the repository is ready (REPO stage), Go projects support live definition lookup in `.go` files. `func` finds package functions and methods by name, file, or code snippet. A generic receiver such as `(b *Box[T])` produces `store.Box.Read` in package `store`. Use `--fqn Box.Read` to distinguish it from `MailBox.Read`.
+
+`class` looks up package-level types and aliases, including grouped declarations. `--include-methods` lists receiver methods in the same file or methods explicitly declared in an interface. For methods in other files, use `func --fqn`. Live Go lookup does not resolve call graphs or references.
+
 ### `keywords` — Search file contents by keyword
 
 ```bash

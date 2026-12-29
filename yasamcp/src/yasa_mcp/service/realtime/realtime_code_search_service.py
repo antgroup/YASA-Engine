@@ -185,6 +185,16 @@ def _find_candidate_files(
         return ripgrep_search_files(project_path, pattern, language, exclude_tests=False)
 
 
+def _matches_fqn(language: str, query: str, candidate: str) -> bool:
+    if not query:
+        return True
+    if language == "golang":
+        # A short qualifier such as Box.Read must not match MailBox.Read.
+        query = query.strip()
+        return candidate == query or candidate.endswith("." + query)
+    return ParamsValidator.validate(fuzzy_match=True, fqn=(query, candidate))
+
+
 def _class_pattern(name: str, language: str) -> str:
     """Build a ripgrep regex for class definition context."""
     escaped = re.escape(name)
@@ -192,6 +202,9 @@ def _class_pattern(name: str, language: str) -> str:
         return rf"(class|interface|enum)\s+{escaped}\b"
     if language == "javascript":
         return rf"(class|interface)\s+{escaped}\b"
+    if language == "golang":
+        # Inside type (...) there is no keyword before an individual name.
+        return rf"\b{escaped}\b"
     return rf"class\s+{escaped}\b"
 
 
@@ -202,6 +215,9 @@ def _function_pattern(name: str, language: str) -> str | None:
         return rf"def\s+{escaped}\s*\("
     elif language == "java":
         return rf"\b{escaped}\s*\("
+    elif language == "golang":
+        # Generic functions put type parameters before the parameter list.
+        return rf"\b{escaped}\b"
     elif language == "javascript":
         return (
             rf"(function\s+{escaped}\s*\(|"
@@ -371,7 +387,10 @@ def realtime_get_function_by_code(
             if limit and len(results) >= limit:
                 break
 
-            nearest = find_nearest_function(funcs_sorted, start_lines, hit_line)
+            # A package-level Go declaration can immediately follow a function.
+            nearest = find_nearest_function(
+                funcs_sorted, start_lines, hit_line, max_distance=0 if language == "golang" else 3,
+            )
             if nearest is None:
                 continue
 
@@ -445,12 +464,8 @@ def realtime_get_class_by_name(
         classes = client.find_all_classes_by_name(language, file_path, search_name, project_path)
         for cls in classes:
             # Phase 3: FQN validation (if user provided class_fqn)
-            if class_fqn:
-                if not ParamsValidator.validate(
-                    fuzzy_match=True,
-                    fqn=(class_fqn, cls.fqn),
-                ):
-                    continue
+            if not _matches_fqn(language, class_fqn, cls.fqn):
+                continue
             all_classes.append(cls)
     logger.info(
         "[realtime_get_class_by_name] 阶段2(AST匹配): classes=%d, duration=%.1fms",
@@ -543,9 +558,10 @@ def realtime_get_function_by_name(
                     continue
 
             # FQN + signature validation
-            if not ParamsValidator.validate(
+            if not _matches_fqn(language, function_fqn, func.fqn):
+                continue
+            if function_signature and not ParamsValidator.validate(
                 fuzzy_match=True,
-                fqn=(function_fqn, func.fqn),
                 signature=(function_signature, func.signature),
             ):
                 continue

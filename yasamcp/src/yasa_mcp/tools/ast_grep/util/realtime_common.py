@@ -35,6 +35,7 @@ LANGUAGE_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "java": (".java",),
     "python": (".py",),
     "javascript": (".js", ".ts"),
+    "golang": (".go",),
 }
 
 # Language → ripgrep type filter mapping
@@ -42,6 +43,7 @@ LANGUAGE_RG_TYPES: dict[str, str] = {
     "python": "py",
     "java": "java",
     "javascript": "js",
+    "golang": "go",
 }
 
 

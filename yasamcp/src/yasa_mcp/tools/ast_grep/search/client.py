@@ -9,6 +9,7 @@ from pathlib import Path
 from yasa_mcp.tools.ast_grep.ast.ast_grep_module import ClassInfo, FuncInfo
 from yasa_mcp.tools.ast_grep.search.rule_engine import RuleEngine
 from yasa_mcp.tools.ast_grep.search.base import SearchBase
+from yasa_mcp.tools.ast_grep.search.go_search import GoSearch
 from yasa_mcp.tools.ast_grep.search.java_search import JavaSearch
 from yasa_mcp.tools.ast_grep.search.javascript_search import JavaScriptSearch
 from yasa_mcp.tools.ast_grep.search.python_search import PythonSearch
@@ -41,6 +42,7 @@ class AstSearchClient:
         self._init_language("python", base_rules_dir / "python", PythonSearch)
         self._init_language("java", base_rules_dir / "java", JavaSearch)
         self._init_language("javascript", base_rules_dir / "javascript", JavaScriptSearch)
+        self._init_language("golang", base_rules_dir / "golang", GoSearch)
 
     def _init_language(self, language: str, rules_path: Path, search_cls: type) -> None:
         """Initialize a language search instance."""
