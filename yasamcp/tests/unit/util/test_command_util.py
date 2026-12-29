@@ -1,6 +1,26 @@
+import os
+import stat
 from unittest.mock import patch
 
+import pytest
+
 from yasa_mcp.util import command_util
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires POSIX file permissions")
+def test_running_private_tool_keeps_owner_only_permissions(tmp_path):
+    binary = tmp_path / "tool"
+    binary.write_text('#!/bin/sh\necho "$1"\n', encoding="utf-8")
+    binary.chmod(0o700)
+    if not os.access(binary, os.X_OK):
+        pytest.skip("temporary directory does not allow execution")
+
+    assert command_util.check_binary_available(binary)
+    assert stat.S_IMODE(binary.stat().st_mode) == 0o700
+
+    result = command_util.run_binary(binary, ["status"], timeout=10)
+    assert result.stdout.strip() == "status"
+    assert stat.S_IMODE(binary.stat().st_mode) == 0o700
 
 
 def test_version_check_accepts_read_only_executable(tmp_path):
