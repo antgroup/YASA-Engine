@@ -780,6 +780,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // prepare the output and report directories
   cleanReportDir(Config.reportDir)
 
+  const ApolloServerAnalyzer = require('../engine/analyzer/javascript/apollo/apollo-server-analyzer')
   const JavaScriptAnalyzer = require('../engine/analyzer/javascript/common/js-analyzer')
   const EggAnalyzer = require('../engine/analyzer/javascript/egg/egg-analyzer')
 
@@ -793,6 +794,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   const PhpAnalyzer = require('../engine/analyzer/php/common/php-analyzer')
 
   const analyzerEnum = {
+    ApolloServerAnalyzer,
     EggAnalyzer,
     JavaScriptAnalyzer,
     JavaAnalyzer,
@@ -802,6 +804,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     PhpAnalyzer,
   }
   const analyzerLanguage = {
+    ApolloServerAnalyzer: 'javascript',
     EggAnalyzer: 'javascript',
     JavaScriptAnalyzer: 'javascript',
     JavaAnalyzer: 'java',
@@ -816,11 +819,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     Analyzer = (analyzerEnum as any)[Config.analyzer]
     Config.language = (analyzerLanguage as any)[Config.analyzer]
     if (!Analyzer || Analyzer === '') {
-      handleException(
-        null,
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
-      )
+      const message = `analyzer set failed,now YASA supported ${Object.keys(analyzerEnum).join('|')}`
+      handleException(null, message, message)
       return
     }
   } else {
