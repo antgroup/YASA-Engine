@@ -189,6 +189,10 @@ yasamcp class HttpUtil Order -p /path/to/project --include-methods -j
 
 按入参互斥路由：`--name/--fqn` 按名查；`--file-path` 按文件查；`--code` 按代码片段定位。优先级 `name/fqn > file_path > code`。
 
+从报错堆栈定位函数时，可运行 `yasamcp func --file-path src/orders.py --line 20 -p /path/to/project`。返回索引或解析结果中覆盖第 20 行的函数，包含首尾行。行数较少的函数排在前面，配合 `--max-results 1` 可选取范围最小的函数。函数之间的空行不匹配相邻函数。
+
+请指定一个文件路径，行号从 1 开始。MCP 工具 `get_function` 使用 `file_path` 和 `line` 参数。
+
 ```bash
 yasamcp func --name handleRequest -p /path/to/project
 yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full

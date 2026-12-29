@@ -120,6 +120,7 @@ class YasaToolService:
             return await code_search_service.get_function_by_file(
                 context,
                 file_path=file_path,
+                line=args.get("line"),
                 use_regex=args.get("use_regex", False),
                 detail_level=args.get("detail_level", "summary"),
                 offset=args.get("offset", 0),

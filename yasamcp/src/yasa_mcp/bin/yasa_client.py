@@ -261,6 +261,7 @@ def query_class(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tu
 @click.option("--name", multiple=True, help="函数短名、函数名关键字或正则；可传入多个候选，走按名查询路由")
 @click.option("--fqn", multiple=True, help="函数全限定名；可传入多个候选，补充 name 查找范围，走按名查询路由")
 @click.option("--file-path", multiple=True, help="项目相对路径；可传入多个文件，走按文件查询路由，传 . 表示全部文件")
+@click.option("--line", type=click.IntRange(min=1), help="只返回包含该行的函数，从 1 开始，需指定单个文件路径")
 @click.option("--code", default="", help="代码片段；传入走按代码片段定位函数路由")
 @click.option("--use-regex", is_flag=True, default=False, help="是否将 name/file_path/code 按正则表达式匹配")
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary 摘要 / full 完整函数体；也可用 true(=full) / false(=summary)")
@@ -269,8 +270,10 @@ def query_class(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tu
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str, ...], file_path: tuple[str, ...], code: str, use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
+def func(ctx: click.Context, project: str, line: int | None, name: tuple[str, ...], fqn: tuple[str, ...], file_path: tuple[str, ...], code: str, use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
     """查询函数定义，按入参类型互斥路由：传 --name 按函数名查（可配合 --fqn 收敛），传 --file-path 按文件查并返回这些文件中的全部函数，传 --code 按代码片段定位函数。"""
+    if line is not None and (len(file_path) != 1 or file_path[0] in ("", ".") or name or fqn or code or use_regex):
+        raise click.UsageError("--line requires one literal --file-path without other selectors.")
     args = {
         "project_path": project,
         "name": parse_multi_args(name),
@@ -282,6 +285,8 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
         "offset": offset,
         "max_results": max_results,
     }
+    if line is not None:
+        args["line"] = line
     run_tool(ctx, "get_function", args, json_output=json_output)
 
 

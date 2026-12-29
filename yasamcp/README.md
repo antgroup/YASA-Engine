@@ -190,6 +190,10 @@ yasamcp class HttpUtil Order -p /path/to/project --include-methods -j
 
 The arguments select one lookup mode: `--name/--fqn` searches by name, `--file-path` searches by file, and `--code` locates a function by a code snippet. Precedence is `name/fqn > file_path > code`.
 
+For a stack trace, run `yasamcp func --file-path src/orders.py --line 20 -p /path/to/project`. This returns functions whose indexed or parsed source range contains line 20, including either endpoint. Shorter ranges come first, so `--max-results 1` selects the narrowest match. A line between functions produces no match.
+
+Use one literal file path and a positive line number. The MCP equivalent is `get_function` with `file_path` and `line`.
+
 ```bash
 yasamcp func --name handleRequest -p /path/to/project
 yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
