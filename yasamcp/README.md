@@ -225,6 +225,10 @@ yasamcp callees "mapper.insert(" --file-path src/svc/X.java --line 88 -p /path/t
 
 ### `callgraph` — Retrieve a call graph
 
+Use `--to` to show only paths to a specific callee. For example, `yasamcp callgraph checkout --to tax --depth 4 -p /path/to/project` keeps the steps from `checkout` to `tax`. Each branch stops at its first match. Use a fully qualified name for an exact target when several functions share a short name.
+
+This filters the expanded tree. Depth, fan-out and exclusion settings still apply, so an empty result only means no path was found in that tree. The MCP tool `get_call_graph` accepts the same filter as `target`.
+
 ```bash
 yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j

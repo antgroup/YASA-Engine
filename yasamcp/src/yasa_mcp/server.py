@@ -231,6 +231,7 @@ async def get_call_graph(
     max_callees_per_node: Annotated[int, Field(description="每个节点最多返回的被调用函数数量，0 或负数不限制，默认 3")] = 3,
     exclude_undefined_function_call: Annotated[bool, Field(description="是否排除外部未定义函数调用，默认 true")] = True,
     max_output_tokens: Annotated[int, Field(description="输出 token 截断上限，0 不截断")] = 0,
+    target: Annotated[str, Field(description="仅保留通向目标被调用函数的路径。精确匹配短名或全限定名，默认不过滤。仍受展开深度和每个节点的数量限制。")] = "",
 ) -> YasaMcpResults[GetCallGraphOutput]:
     """
     获取函数的调用图
@@ -252,6 +253,7 @@ async def get_call_graph(
     return await callgraph_service.get_call_graph(
         context=context,
         name=name,
+        target=target,
         function_fqn=function_fqn,
         function_signature=function_signature,
         file_path=file_path,

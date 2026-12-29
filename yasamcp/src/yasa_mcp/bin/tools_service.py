@@ -205,6 +205,7 @@ class YasaToolService:
         return await callgraph_service.get_call_graph(
             context=context,
             name=args.get("name", ""),
+            target=args.get("target", ""),
             function_fqn=args.get("function_fqn", ""),
             function_signature=args.get("function_signature", ""),
             file_path=args.get("file_path", ""),

@@ -373,6 +373,7 @@ def callees(ctx: click.Context, project: str, function_call: str, file_path: str
 
 @cli.command()
 @click.argument("name")
+@click.option("--to", "target", default="", help="仅保留通向目标函数的路径，按短名或全限定名精确匹配")
 @click.option("--fqn", default="", help="函数全限定名，非空时优先精确匹配")
 @click.option("--file-path", default="", help="文件路径，使用相对路径")
 @click.option("--line", type=int, default=0, help="行号")
@@ -384,9 +385,11 @@ def callees(ctx: click.Context, project: str, function_call: str, file_path: str
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def callgraph(ctx: click.Context, project: str, name: str, fqn: str, file_path: str, line: int, depth: int, use_regex: bool, detail_level: str, max_callees_per_node: int, exclude_undefined_function_call: bool, json_output: bool) -> None:
+def callgraph(ctx: click.Context, project: str, name: str, target: str, fqn: str, file_path: str, line: int, depth: int, use_regex: bool, detail_level: str, max_callees_per_node: int, exclude_undefined_function_call: bool, json_output: bool) -> None:
     """获取函数的调用图，返回指定函数的调用关系链路，可控制展开深度和每个节点的被调用函数数量。"""
     args = {"project_path": project, "name": name, "function_fqn": fqn, "file_path": file_path, "line": line, "depth": depth, "use_regex": use_regex, "detail_level": detail_level, "max_callees_per_node": max_callees_per_node, "exclude_undefined_function_call": exclude_undefined_function_call}
+    if target:
+        args["target"] = target
     run_tool(ctx, "get_call_graph", args, json_output=json_output)
 
 

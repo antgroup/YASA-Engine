@@ -246,6 +246,34 @@ def _find_callgraph_root_node(
     return (root_nodes[0] if root_nodes else None, len(root_nodes))
 
 
+def _paths_to_target(
+    graphs: list[models.GetCallGraphOutput], target: str,
+) -> list[models.GetCallGraphOutput]:
+    """Keep branches ending at the first matching callee on each path."""
+    if not target:
+        return graphs
+
+    def keep(callees: list[models.Callee]) -> list[models.Callee]:
+        retained = []
+        for callee in callees:
+            fqn = callee.function_fqn
+            short_name = fqn.rsplit("::", 1)[-1].rsplit(".", 1)[-1]
+            if target == fqn or target == short_name:
+                retained.append(callee.model_copy(update={"callees": []}))
+            elif not callee.has_cycle and callee.callees:
+                children = keep(callee.callees)
+                if children:
+                    retained.append(callee.model_copy(update={"callees": children}))
+        return retained
+
+    results = []
+    for graph in graphs:
+        paths = keep(graph.callees)
+        if paths:
+            results.append(graph.model_copy(update={"callees": paths}))
+    return results
+
+
 @async_wrap(pool="slow")
 @timed(logger, "callgraph_service", "get_call_graph")
 @with_truncation
@@ -264,8 +292,10 @@ def get_call_graph(
     max_callees_per_node: int = 3,
     exclude_undefined_function_call: bool = True,
     max_output_tokens: int = 0,
+    target: str = "",
 ) -> YasaMcpResults[models.GetCallGraphOutput]:
     """
+    :param target: 展开后仅保留通向匹配被调用函数的路径，空字符串保留完整调用树。
     :param name: 函数名（必填），短名或 FQN
     :param function_fqn: 函数 FQN（选填），非空时优先精确匹配
     :param use_regex: True 时对 name 使用正则匹配
@@ -283,7 +313,7 @@ def get_call_graph(
 
     if not context.is_cache_ready(CacheStatusMask.ALL):
         lang_str = context.get_project_main_language()
-        return realtime_get_call_graph(
+        graphs = realtime_get_call_graph(
             project_path=context.project_path,
             language=lang_str,
             name=name,
@@ -297,6 +327,7 @@ def get_call_graph(
             max_callees_per_node=max_callees_per_node,
             exclude_undefined_function_call=exclude_undefined_function_call,
         )
+        return _paths_to_target(graphs, target)
 
     accessor = get_callgraph_repository(context)
     if accessor is None:
@@ -368,7 +399,7 @@ def get_call_graph(
         logger=logger,
     )
 
-    return results
+    return _paths_to_target(results, target)
 
 
 @async_wrap(pool="slow")
