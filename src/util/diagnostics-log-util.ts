@@ -10,6 +10,13 @@ const { YASA_VERSION } = require('./constant')
 let logFileDescriptor: number | null = null
 let currentReportDir: string | null = null // 记录当前使用的 reportDir
 
+// Only report instances created from the registry, never names supplied by configuration.
+const analyzerNames = new WeakMap<object, string>()
+
+function registerAnalyzerName(analyzer: object, name: string): void {
+  analyzerNames.set(analyzer, name)
+}
+
 /**
  * 获取报告目录路径（从 Config.reportDir 动态获取）
  * @returns {string} 报告目录的完整路径
@@ -404,6 +411,7 @@ function generateScanSummary(
     scanEndTime: endTime ? new Date(endTime).toISOString() : null,
     findingCount: analysisData?.findingCount || 0,
     language: analysisData?.language || Config.language || 'unknown',
+    analyzerName: analyzerNames.get(analyzer),
     fileCount: analysisData?.fileCount || 0,
     lineCount: analysisData?.lineCount || 0,
     totalTimeMs: totalTime,
@@ -606,6 +614,7 @@ function logScanSummary(
 
 // eslint-disable-next-line import/no-commonjs
 module.exports = {
+  registerAnalyzerName,
   logDiagnostics,
   logScanSummary,
   logScanInit,

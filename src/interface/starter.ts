@@ -19,7 +19,7 @@ const FrameworkUtil = require('../util/framework-util')
 const { handleException } = require('../engine/analyzer/common/exception-handler')
 const OutputStrategyAutoRegister = require('../engine/analyzer/common/output-strategy-auto-register')
 const { yasaWarning } = require('../util/format-util')
-const { logScanSummary, logScanInit } = require('../util/diagnostics-log-util')
+const { logScanSummary, logScanInit, registerAnalyzerName } = require('../util/diagnostics-log-util')
 const { performanceTracker } = require('../util/performance-tracker')
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { YASA_VERSION } = require('../util/constant')
@@ -858,7 +858,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   yasaLog(`Analysis language: ${Config.language}`, 'init')
   yasaLog(`Analysis analyzer: ${Config.analyzer}`, 'init')
   logScanInit(performanceTracker)
-  return new Analyzer(Config)
+  const analyzer = new Analyzer(Config)
+  // Options are shared across scans, and constructor names can differ from CLI names.
+  const name = Object.entries(analyzerEnum).find(([, ctor]) => ctor === Analyzer)?.[0]
+  if (name) registerAnalyzerName(analyzer, name)
+  return analyzer
 }
 
 /**
