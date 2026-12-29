@@ -1555,6 +1555,99 @@ class PhpAnalyzer extends Analyzer {
     return res
   }
 
+  private updateSource(node: any): string | undefined {
+    const { start, end, sourcefile } = node.loc ?? {}
+    if (!start || !end) return
+    const lines = this.sourceCodeCache.get(sourcefile)?.slice(start.line - 1, end.line)
+    if (!lines?.length) return
+    lines[lines.length - 1] = lines[lines.length - 1].slice(0, end.column - 1)
+    return lines.join('\n').slice(start.column - 1)
+  }
+
+  private localInteger(value: any): number | undefined {
+    if (!value || value.taint?.isTaintedRec) return
+    const origin = value.ast?.node
+    if (value.type === 'Literal' && Number.isSafeInteger(value.value)) {
+      if (origin?.type === 'UnaryExpression' && ['++', '--'].includes(origin.operator)) return value.value
+      // PHP 的浮点字面量也可能被解析为 JS 整数，旧解析器还会误读前导零。
+      const text = origin && this.updateSource(origin)
+      if (origin?.type === 'Literal' && text && /^(?:0|[1-9]\d*)$/.test(text) && Number(text) === value.value) {
+        return value.value
+      }
+    }
+    if (value.type === 'UnaryExpression' && (value.operator === '-' || value.operator === '+') &&
+        origin?.argument?.type === 'Literal') {
+      const n = this.localInteger(value.argument)
+      if (n !== undefined) return value.operator === '-' ? -n : n
+    }
+  }
+
+  private directUpdate(def: any, node: any, value: any): boolean {
+    // 公共求值器也会访问短路右侧、可跳过的循环等路径，只在函数体直接执行的语句中推断。
+    const parent = node.parent
+    const statement = parent?.type === 'AssignmentExpression' && parent.operator === '=' ? parent.parent : parent
+    if (statement?.parent !== def.body) return false
+    if (statement.type !== 'ExpressionStatement' && statement.type !== 'ReturnStatement' &&
+        !(statement.type === 'IfStatement' && statement.test === node)) return false
+
+    // 引用、动态变量和 unset 的后续写入可能绕过普通赋值，避免留下过期常量。
+    const source = this.updateSource(def.body)
+    if (!source || /(?<!&)&\s*\$|\$\s*[${]|\bunset\b/i.test(source)) return false
+
+    // 排除其他作用域传入的值，以及分支、间接写入后可能过期的值。
+    const origin = AstUtil.getAncestor(value.ast?.node, (n: any) => n.parent === def.body)
+    if (origin?.type !== 'ExpressionStatement') return false
+    const body = def.body.body
+    const start = body.indexOf(origin)
+    const end = body.indexOf(statement)
+    if (start < 0 || start >= end) return false
+    for (let i = start; i < end; i++) {
+      const assignment = body[i].expression
+      if (i === start && assignment === value.ast.node && assignment.type === 'UnaryExpression') continue
+      if (assignment?.type !== 'AssignmentExpression' || assignment.operator !== '=' ||
+          assignment.left?.type !== 'Identifier' || assignment._meta?.byref) return false
+      const text = this.updateSource(assignment)?.replace(/\s/g, '')
+      if (!text?.startsWith(`$${assignment.left.name}=`)) return false
+      if (i === start ? assignment.right !== value.ast.node :
+          !['Identifier', 'Literal'].includes(assignment.right?.type)) return false
+    }
+    return true
+  }
+
+  override processUnaryExpression(scope: any, node: any, state: any): any {
+    const expr = super.processUnaryExpression(scope, node, state)
+    const { operator, argument, isSuffix } = node
+    if ((operator !== '++' && operator !== '--') || argument?.type !== 'Identifier') return expr
+
+    // 动态变量 $$x 的操作数也可能是 Identifier，须核对完整的更新表达式。
+    const name = argument.name
+    const variable = `$${name}`
+    const text = this.updateSource(node)?.replace(/\s/g, '')
+    if (text !== (isSuffix ? variable + operator : operator + variable)) return expr
+
+    const fn = this.findFunctionScope(scope)
+    const def = fn?.ast.fdef
+    if (def?.type !== 'FunctionDefinition' || fn._refAliases?.has(name) ||
+        this._byRefBindings.some(b => b.paramName === name)) return expr
+    const owner = this.getDefScope(scope, argument) as any
+    if (this.findFunctionScope(owner) !== fn || owner._globalVars?.has(name) || owner._staticVars?.has(name)) return expr
+
+    const old = expr.argument
+    const previous = this.localInteger(old)
+    if (previous === undefined) return expr
+    const next = previous + (operator === '++' ? 1 : -1)
+    if (!Number.isSafeInteger(next)) return expr
+    if (!this.directUpdate(def, node, old)) {
+      // 不确定的后续更新不能让先前推断出的常量继续决定分支。
+      this.saveVarInScope(scope, argument, expr, state, old)
+      return expr
+    }
+    const updated = new PrimitiveValue(scope.qid, String(next), next, 'number', 'Literal', node.loc, node)
+    this.saveVarInScope(scope, argument, updated, state, old)
+    if (!isSuffix) return updated
+    return new PrimitiveValue(scope.qid, String(previous), previous, 'number', 'Literal', node.loc, node)
+  }
+
   /**
    * 赋值：global/static 同步 + $GLOBALS 写入 + self:: 静态属性 + TupleExpression 解构 + __set 魔术方法
    */
