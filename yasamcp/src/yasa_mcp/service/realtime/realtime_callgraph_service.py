@@ -1412,6 +1412,8 @@ def _count_formal_params(func_info: FuncInfo) -> int:
     Returns:
         形参数量（>= 0），或 -1 表示无法从签名中解析。
     """
+    if func_info.arity is not None:
+        return func_info.arity.count
     sig = func_info.signature or ""
     if not sig:
         sig = func_info.content or ""
@@ -1443,6 +1445,8 @@ def _has_varargs(func_info: FuncInfo) -> bool:
 
     示例：public void process(String... args) → True
     """
+    if func_info.arity is not None:
+        return func_info.arity.has_varargs
     sig = func_info.signature or func_info.content or ""
     paren_start = sig.find("(")
     paren_end = sig.find(")", paren_start) if paren_start >= 0 else -1

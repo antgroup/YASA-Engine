@@ -6,6 +6,7 @@ from pathlib import Path
 from yasa_mcp.tools.ast_grep.ast.ast_grep_module import (
     ClassInfo,
     FuncInfo,
+    FunctionArity,
     Location,
     MethodSummary,
 )
@@ -61,6 +62,7 @@ class JavaSearch(SearchBase):
                 FuncInfo(
                     name=name,
                     fqn=fqn,
+                    arity=self._extract_arity(match),
                     signature=sig,
                     location=loc,
                     content=content,
@@ -161,6 +163,25 @@ class JavaSearch(SearchBase):
             parts[-1] += "()"
 
         return " ".join(parts)
+
+    def _extract_arity(self, node) -> FunctionArity | None:
+        params = find_child_by_kind(node, "formal_parameters")
+        if params is None:
+            return None
+
+        # Only direct parameters consume arguments. In particular, a Java
+        # receiver parameter (Type this) describes the receiver, not a slot.
+        count = 0
+        has_varargs = False
+        for child in params.children():
+            kind = child.kind()
+            if kind == "ERROR":
+                return None
+            if kind in ("formal_parameter", "spread_parameter"):
+                count += 1
+                if kind == "spread_parameter":
+                    has_varargs = True
+        return FunctionArity(count, has_varargs)
 
     def _extract_method_name(self, node) -> str:
         """Extract method name from method_declaration or constructor_declaration."""
