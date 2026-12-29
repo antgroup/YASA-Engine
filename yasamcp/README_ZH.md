@@ -169,7 +169,10 @@ yasamcp init /path/to/project --no-progress      # CI 场景关进度条
 
 ```bash
 yasamcp status -p /path/to/project
+yasamcp status --check -p /path/to/project && yasamcp search HttpUtil -p /path/to/project
 ```
+
+脚本可用 `--check` 根据 JSON 中的 `valid` 判断是否继续执行。标准输出仍为相同的 JSON，缓存有效时退出码为 0，项目不存在或缓存缺失、不完整、已过期时为 1。省略 `--check` 时保持原有行为，项目存在但缓存无效时仍返回 0。
 
 ### `search` —— 统一符号搜索
 

@@ -184,31 +184,33 @@ def init(ctx: click.Context, project_path: str, bin: str, save_cg_dump: bool, no
 
 
 @cli.command()
+@click.option("--check", is_flag=True, help="保留 JSON 输出，缓存有效时退出码为 0，无效时为 1，方便脚本判断")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def status(ctx: click.Context, project: str) -> None:
+def status(ctx: click.Context, project: str, check: bool) -> None:
     """判断指定项目分析缓存的状态。
 
     返回 JSON：合法状态 state=分析已完成、valid=true；
     非法状态 state 为 分析数据不完整/分析已过期/无分析结果 之一，valid=false 并附 advice。
     """
     import json as _json
-    from yasa_mcp.core.project_cache_manager import ProjectCacheManager
+    from yasa_mcp.core.project_cache_manager import CacheState, CacheValidationResult, ProjectCacheManager
 
     resolved = Path(project).resolve()
-    if not resolved.exists():
-        click.echo(_json.dumps({"state": "无分析结果", "valid": False,
-                                "detail": "项目路径不存在",
-                                "advice": "请通过 yasamcp init 生成分析结果"},
-                               ensure_ascii=False))
-        raise click.Abort()
-    pcm = ProjectCacheManager(resolved)
-    result = pcm.validate_cache()
+    project_exists = resolved.exists()
+    if project_exists:
+        result = ProjectCacheManager(resolved).validate_cache()
+    else:
+        result = CacheValidationResult(CacheState.NONE, "项目路径不存在")
     out: dict = {"state": result.state.value, "valid": result.is_valid}
     if not result.is_valid:
         out["detail"] = result.detail
         out["advice"] = result.advice
     click.echo(_json.dumps(out, ensure_ascii=False))
+    if check and not result.is_valid:
+        ctx.exit(1)
+    if not project_exists:
+        raise click.Abort()
 
 
 # ---------------------------------------------------------------------------
