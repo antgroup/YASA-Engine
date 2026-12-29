@@ -14,7 +14,6 @@ block_cipher = None
 
 # 收集 fastmcp 及其依赖的 package metadata，避免运行时 importlib.metadata.version 失败
 from PyInstaller.utils.hooks import copy_metadata
-import glob as _glob
 _metadata = copy_metadata('fastmcp')
 for _p in ('anyio', 'pydantic', 'pydantic_core', 'starlette', 'sse-starlette', 'httpx', 'click'):
     try:
@@ -22,11 +21,11 @@ for _p in ('anyio', 'pydantic', 'pydantic_core', 'starlette', 'sse-starlette', '
     except Exception:
         pass
 
-# 收集 repository 下的 SQL mapper 文件，保证打包后在 __file__ 相对路径下可加载
-_sql_dir = os.path.join(SRC_DIR, 'yasa_mcp', 'repository', 'mapper', 'codegraph')
-for _f in _glob.glob(os.path.join(_sql_dir, '*.sql')):
-    _rel = os.path.relpath(_f, os.path.join(SRC_DIR, 'yasa_mcp'))
-    _metadata.append((os.path.normpath(_f), os.path.join('yasa_mcp', os.path.dirname(_rel))))
+# 规则和 SQL 均相对 __file__ 加载。各语言可能有同名规则，保留其目录结构。
+_package = Path(SRC_DIR) / 'yasa_mcp'
+for _pattern in ('tools/ast_grep/rules/*/*.yml', 'repository/mapper/codegraph/*.sql'):
+    for _file in _package.glob(_pattern):
+        _metadata.append((str(_file), str(_file.parent.relative_to(SRC_DIR))))
 
 a = Analysis(
     [os.path.join(SRC_DIR, 'yasa_mcp', 'bin', 'yasa_client.py')],
