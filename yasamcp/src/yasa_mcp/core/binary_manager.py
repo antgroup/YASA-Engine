@@ -63,7 +63,7 @@ class BinaryManager:
         """【轻】查询/普通进程启动回调：读持久化 binary_path 并建 runtime 单例。
 
         不调 validate、不调 resolve 优先级、不写持久化。
-        供 ``cli`` group 回调与 ``server`` 默认（无 -b）入口使用。
+        供 CLI 查询的 ``run_tool`` 与 ``server`` 默认（无 -b）入口使用。
         """
         resolved = cls.read_persisted_path()
         global_config.binary_path = resolved
