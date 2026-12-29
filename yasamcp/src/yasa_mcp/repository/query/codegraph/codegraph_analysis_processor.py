@@ -33,7 +33,7 @@ class CodeGraphAnalysisProcessor:
         offset: int,
     ) -> list[RecordT]:
         # 分页仅应用于当前 attempt；命中后停止，避免把不同精度结果拼成不可解释的页。
-        for query in queries:
+        for index, query in enumerate(queries):
             start = time.perf_counter()
             rows = execute(query, limit, offset)
             log_util.info(
@@ -42,4 +42,7 @@ class CodeGraphAnalysisProcessor:
             )
             if rows:
                 return rows
+            # 翻过最后一页不代表当前条件未命中。降级前只需确认是否存在首条记录。
+            if offset > 0 and index + 1 < len(queries) and execute(query, 1, 0):
+                return []
         return []

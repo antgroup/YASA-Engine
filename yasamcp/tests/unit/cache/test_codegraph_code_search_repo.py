@@ -104,6 +104,33 @@ def test_function_query_maps_long_dot_fqn(repository: CodeGraphAnalysisRepositor
     assert rows[0]["function_signature"] == "void main(String[] args)"
 
 
+def test_function_offset_does_not_fall_back_past_last_match(repository: CodeGraphAnalysisRepository) -> None:
+    processor = FunctionAnalysisProcessor(repository, function_fqn="User.helper")
+    assert [r["function_fqn"] for r in processor.search(limit=1)] == ["pkg::User::helper"]
+    assert processor.search(limit=1, offset=1) == []
+
+
+def test_function_offset_still_applies_to_fallback_on_miss(repository: CodeGraphAnalysisRepository) -> None:
+    expected = FunctionAnalysisProcessor(repository, name="helper").search()
+    assert len(expected) == 2
+    processor = FunctionAnalysisProcessor(repository, function_fqn="Missing.helper")
+    assert processor.search(limit=1, offset=1) == expected[1:]
+
+
+def test_class_offset_does_not_fall_back_past_last_match(
+    repository: CodeGraphAnalysisRepository, codegraph_db: Path
+) -> None:
+    with sqlite3.connect(codegraph_db) as db:
+        db.execute("""
+            INSERT INTO nodes VALUES (
+                'other-user', 'struct', 'User', 'other::User', NULL, NULL, 'other/user.rs', 1, 0, 9, 0
+            )
+        """)
+    processor = ClassAnalysisProcessor(repository, name="User", class_fqn="pkg.User")
+    assert [r["class_fqn"] for r in processor.search(limit=1)] == ["pkg::User"]
+    assert processor.search(limit=1, offset=1) == []
+
+
 def test_regex_fqn_is_adapted_to_stored_separator(repository: CodeGraphAnalysisRepository) -> None:
     rows = FunctionAnalysisProcessor(
         repository,
