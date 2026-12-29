@@ -166,6 +166,13 @@
             "1"
           ],
           "attribute": "PhpSqlInjection",
+          "fsig": "mysqli_real_query"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "PhpSqlInjection",
           "fsig": "mysqli_multi_query"
         },
         {

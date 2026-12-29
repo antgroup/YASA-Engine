@@ -389,6 +389,16 @@
         },
         {
           "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "marshal.loads"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.check_output"
+        },
+        {
+          "args": ["0"],
           "attribute": "PythonSSRF",
           "fsig": "requests.get"
         },

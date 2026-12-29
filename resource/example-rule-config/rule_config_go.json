@@ -1014,6 +1014,14 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "os",
+          "fsig": "ReadFile"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "GoPathTraversal",
