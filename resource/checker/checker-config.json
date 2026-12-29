@@ -131,6 +131,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
   },
   {
+    "checkerId": "js_scheduled_job_entrypoints",
+    "checkerPath": "checker/entrypoint/js-scheduled-job-checker.ts",
+    "description": "Collect Node.js scheduled callbacks from node-cron, node-schedule and cron"
+  },
+  {
     "checkerId": "taint_flow_nodejs_cli_input",
     "checkerPath": "checker/taint/js/nodejs-cli-taint-checker.ts",
     "description": "Node.js CLI/script checker，标记命令行参数 source",
