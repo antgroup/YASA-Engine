@@ -98,6 +98,15 @@
     "description": "Express 污点追踪"
   },
   {
+    "checkerPackId": "taint-flow-hapi",
+    "checkerIds": [
+      "taint_flow_hapi_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "@hapi/hapi 污点追踪"
+  },
+  {
     "checkerPackId": "taint-flow-nodejs-cli",
     "checkerIds": [
       "taint_flow_nodejs_cli_input",
