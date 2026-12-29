@@ -8,6 +8,7 @@
       "cobra.Command-builtIn",
       "go-restful-entryPoints-collect-checker",
       "beego-entrypoint-collect-checker",
+      "echo-entrypoint-collect-checker",
       "gorilla-mux-entrypoint-collect-checker",
       "gRpc-entryPoint-collect-checker",
       "go-main-entryPoints-collection",
@@ -26,6 +27,7 @@
       "cobra.Command-builtIn",
       "go-restful-entryPoints-collect-checker",
       "beego-entrypoint-collect-checker",
+      "echo-entrypoint-collect-checker",
       "gorilla-mux-entrypoint-collect-checker",
       "gRpc-entryPoint-collect-checker",
       "go-main-entryPoints-collection",
@@ -35,7 +37,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",

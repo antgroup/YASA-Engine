@@ -201,6 +201,12 @@
     "description": "beego entrypoint采集以及框架source添加"
   },
   {
+    "checkerId": "echo-entrypoint-collect-checker",
+    "checkerPath": "checker/taint/go/echo-entrypoint-collect-checker.ts",
+    "description": "Echo entrypoint采集以及框架source添加",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
+  },
+  {
     "checkerId": "get_file_ast",
     "checkerPath": "checker/sdk/get-file-ast-checker.ts",
     "description": "获取文件AST"

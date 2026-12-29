@@ -465,7 +465,584 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "QueryParam",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "QueryParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "QueryString",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Param",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "ParamNames",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "ParamValues",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "FormValue",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "FormParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "FormFile",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "MultipartForm",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Cookie",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "RealIP",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Scheme",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Request",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "echo.Context",
+          "fsig": "Header",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "QueryParam",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "QueryParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "QueryString",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Param",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "ParamNames",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "ParamValues",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "FormValue",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "FormParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "FormFile",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "MultipartForm",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Cookie",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "RealIP",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Scheme",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Request",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*echo.Context",
+          "fsig": "Header",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "QueryParam",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "QueryParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "QueryString",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Param",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "ParamNames",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "ParamValues",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "FormValue",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "FormParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "FormFile",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "MultipartForm",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Cookie",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "RealIP",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Scheme",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Request",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Header",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "QueryParam",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "QueryParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "QueryString",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Param",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "ParamNames",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "ParamValues",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "FormValue",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "FormParams",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "FormFile",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "MultipartForm",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Cookie",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "RealIP",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Scheme",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Request",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
+        },
+        {
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Header",
+          "scopeFile": "all",
+          "scopeFunc": "all",
+          "values": [
+            "0"
+          ]
         }
+
       ],
       "FuncCallArgTaintSource": [
         {
@@ -845,7 +1422,188 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "echo.Context",
+          "fsig": "Bind",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "echo.Context",
+          "fsig": "BindBody",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "echo.Context",
+          "fsig": "BindHeaders",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "echo.Context",
+          "fsig": "BindPath",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "echo.Context",
+          "fsig": "BindQuery",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*echo.Context",
+          "fsig": "Bind",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*echo.Context",
+          "fsig": "BindBody",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*echo.Context",
+          "fsig": "BindHeaders",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*echo.Context",
+          "fsig": "BindPath",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*echo.Context",
+          "fsig": "BindQuery",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Bind",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "BindBody",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "BindHeaders",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "BindPath",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "BindQuery",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Bind",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "BindBody",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "BindHeaders",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "BindPath",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "BindQuery",
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
+
       ],
       "TaintSource": [
         {
@@ -2795,6 +3553,294 @@
           "attribute": "GoCommandExec",
           "calleeType": "",
           "fsig": "exec.LookPath"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "echo.Context",
+          "fsig": "Render"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "echo.Context",
+          "fsig": "HTML"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "echo.Context",
+          "fsig": "JSON"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "File"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "Attachment"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "Inline"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "FileFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "AttachmentFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "echo.Context",
+          "fsig": "InlineFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "*echo.Context",
+          "fsig": "Render"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "*echo.Context",
+          "fsig": "HTML"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "*echo.Context",
+          "fsig": "JSON"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "File"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "Attachment"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "Inline"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "FileFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "AttachmentFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*echo.Context",
+          "fsig": "InlineFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Render"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "HTML"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "JSON"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "File"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Attachment"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "Inline"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "FileFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "AttachmentFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "github.com/labstack/echo/v4.Context",
+          "fsig": "InlineFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoTemplateInjection",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Render"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "HTML"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoXSS",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "JSON"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "File"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Attachment"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "Inline"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "FileFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "AttachmentFS"
+        },
+        {
+          "args": [
+            "*"
+          ],
+          "attribute": "GoPathTraversal",
+          "calleeType": "*github.com/labstack/echo/v4.Context",
+          "fsig": "InlineFS"
         }
       ]
     }
