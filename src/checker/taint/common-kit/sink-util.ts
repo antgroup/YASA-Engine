@@ -210,19 +210,24 @@ function matchSinkAtFuncCallWithCalleeType(
         if (matchEmptyCalleeTypeInstanceMethod(callExpr, fclos, tspec)) {
           res.push(tspec)
           matchedSinkCount++
-        } else if ((!tspec.calleeType || tspec.calleeType === '') && tspec.fsig === AstUtilSinkUtil.prettyPrint(callExpr)) {
+        } else if (
+          (!tspec.calleeType || tspec.calleeType === '') &&
+          tspec.fsig === AstUtilSinkUtil.prettyPrint(callExpr)
+        ) {
           res.push(tspec)
           matchedSinkCount++ // 统计实际匹配的 sink（与 matchSinkAtFuncCall 对齐）
         } else if (
           callExpr.type === 'MemberAccess' &&
           (AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === tspec.calleeType ||
             AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${tspec.calleeType}`) ||
-            (calleeTypeBase && (AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
+            (calleeTypeBase &&
+              (AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
             tspec.calleeType === '*') &&
-          (tspec.fsig === '*' || `${AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.vagueType).replace(/"/g, '')}.${AstUtilSinkUtil.prettyPrint(
-            fclos.property
-          )}` === tspec.fsig)
+          (tspec.fsig === '*' ||
+            `${AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.vagueType).replace(/"/g, '')}.${AstUtilSinkUtil.prettyPrint(
+              fclos.property
+            )}` === tspec.fsig)
         ) {
           res.push(tspec)
           matchedSinkCount++
@@ -230,8 +235,9 @@ function matchSinkAtFuncCallWithCalleeType(
           (callExpr.type === 'MemberAccess' || callExpr.type === 'Identifier') &&
           (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === tspec.calleeType ||
             AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${tspec.calleeType}`) ||
-            (calleeTypeBase && (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
+            (calleeTypeBase &&
+              (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
             tspec.calleeType === '*') &&
           (tspec.fsig === '*' ||
             AstUtilSinkUtil.prettyPrint(fclos.rtype?.vagueType).replace(/"/g, '') === tspec.fsig ||
@@ -246,10 +252,11 @@ function matchSinkAtFuncCallWithCalleeType(
             AstUtilSinkUtil.prettyPrint(fclos.object?.rtype).endsWith(`.${tspec.calleeType}`) ||
             AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === tspec.calleeType ||
             AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${tspec.calleeType}`) ||
-            (calleeTypeBase && (AstUtilSinkUtil.prettyPrint(fclos.object?.rtype) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.object?.rtype).endsWith(`.${calleeTypeBase}`) ||
-              AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
+            (calleeTypeBase &&
+              (AstUtilSinkUtil.prettyPrint(fclos.object?.rtype) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.object?.rtype).endsWith(`.${calleeTypeBase}`) ||
+                AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.object?.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
             tspec.calleeType === '*') &&
           (tspec.fsig === '*' || AstUtilSinkUtil.prettyPrint(fclos.property) === tspec.fsig)
         ) {
@@ -261,10 +268,11 @@ function matchSinkAtFuncCallWithCalleeType(
             AstUtilSinkUtil.prettyPrint(fclos.rtype).endsWith(`.${tspec.calleeType}`) ||
             AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === tspec.calleeType ||
             AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${tspec.calleeType}`) ||
-            (calleeTypeBase && (AstUtilSinkUtil.prettyPrint(fclos.rtype) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.rtype).endsWith(`.${calleeTypeBase}`) ||
-              AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
+            (calleeTypeBase &&
+              (AstUtilSinkUtil.prettyPrint(fclos.rtype) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.rtype).endsWith(`.${calleeTypeBase}`) ||
+                AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`))) ||
             tspec.calleeType === '*') &&
           (tspec.fsig === '*' || AstUtilSinkUtil.prettyPrint(fclos.ast?.node) === tspec.fsig)
         ) {
@@ -274,9 +282,12 @@ function matchSinkAtFuncCallWithCalleeType(
           callExpr.type === 'MemberAccess' &&
           (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === tspec.calleeType ||
             AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${tspec.calleeType}`) ||
-            (calleeTypeBase && (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
-              AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`)))) &&
-          (tspec.fsig === '*' || (AstUtilSinkUtil.prettyPrint(fclos.property) || AstUtilSinkUtil.prettyPrint(callExpr.property)) === tspec.fsig)
+            (calleeTypeBase &&
+              (AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType) === calleeTypeBase ||
+                AstUtilSinkUtil.prettyPrint(fclos.rtype?.definiteType).endsWith(`.${calleeTypeBase}`)))) &&
+          (tspec.fsig === '*' ||
+            (AstUtilSinkUtil.prettyPrint(fclos.property) || AstUtilSinkUtil.prettyPrint(callExpr.property)) ===
+              tspec.fsig)
         ) {
           // receiver 丢失但 fclos.rtype.definiteType 保留了类型（如 Go 的 metaDb.Select 形态）
           // fclos.property 缺失时，从 callExpr AST 节点的 property 提取方法名作为 fallback
@@ -358,7 +369,8 @@ function matchCalleeTypeViaQid(
   if (fsig === '*') {
     // fsig 通配：只要 qid 包含 calleeType 层级即可
     if (cleanQid.endsWith(`.${calleeType}.`) || cleanQid.includes(`.${calleeType}.`)) return true
-    if (calleeTypeBase && (cleanQid.endsWith(`.${calleeTypeBase}.`) || cleanQid.includes(`.${calleeTypeBase}.`))) return true
+    if (calleeTypeBase && (cleanQid.endsWith(`.${calleeTypeBase}.`) || cleanQid.includes(`.${calleeTypeBase}.`)))
+      return true
     return false
   }
   if (cleanQid.endsWith(`.${calleeType}.${fsig}`)) return true
@@ -366,10 +378,14 @@ function matchCalleeTypeViaQid(
   return false
 }
 
-
 function matchEmptyCalleeTypeInstanceMethod(
   callExpr: { type?: string; property?: unknown },
-  fclos: { object?: { rtype?: { definiteType?: unknown } }; property?: unknown; rtype?: { definiteType?: unknown }; qid?: unknown },
+  fclos: {
+    object?: { rtype?: { definiteType?: unknown } }
+    property?: unknown
+    rtype?: { definiteType?: unknown }
+    qid?: unknown
+  },
   rule: SinkRule
 ): boolean {
   if (rule.calleeType !== '' || !rule.fsig || !rule.fsig.includes('.')) return false
@@ -428,13 +444,38 @@ function matchRegex(pattern: string, testStr: string): boolean {
  * @param sink
  * @param typeResolver
  */
-function checkInvocationMatchSink(invocation: Invocation, sink: SinkRule, typeResolver: TypeRelatedInfoResolver): boolean {
+function checkInvocationMatchSink(
+  invocation: Invocation,
+  sink: SinkRule,
+  typeResolver: TypeRelatedInfoResolver
+): boolean {
   if (!invocation || !sink) {
     return false
   }
 
   if (!sink.fsig || sink.fsig === '') {
     return false
+  }
+  if (invocation.callSite?.type === 'NewExpression') {
+    const constructorName = invocation.calleeType?.split('.').pop()
+    const signatureMatches =
+      sink.fsig === '_CTOR_' ||
+      sink.fsig === constructorName ||
+      sink.fsig === invocation.fsig ||
+      sink.fsig === invocation.callSiteLiteral
+    if (!signatureMatches) return false
+    if (!sink.calleeType) return true
+    if (!invocation.calleeType) return false
+
+    return (
+      invocation.calleeType === sink.calleeType ||
+      invocation.calleeType.endsWith(`.${sink.calleeType}`) ||
+      // Missing external classpaths may leave only a short constructor type.
+      // Restrict the reverse suffix fallback to unresolved constructor calls.
+      (!invocation.toScope &&
+        !invocation.calleeType.includes('.') &&
+        sink.calleeType.endsWith(`.${invocation.calleeType}`))
+    )
   }
   if (!sink.calleeType || sink.calleeType === '') {
     if (invocation.callSiteLiteral === sink.fsig || invocation.fsig === sink.fsig) {
@@ -462,7 +503,10 @@ function checkInvocationMatchSink(invocation: Invocation, sink: SinkRule, typeRe
         }
       }
     }
-    if (invocation.callSiteLiteral === `${sink.calleeType}.${sink.fsig}` || invocation.callSiteLiteral?.endsWith(`.${sink.calleeType}.${sink.fsig}`)) {
+    if (
+      invocation.callSiteLiteral === `${sink.calleeType}.${sink.fsig}` ||
+      invocation.callSiteLiteral?.endsWith(`.${sink.calleeType}.${sink.fsig}`)
+    ) {
       return true
     }
   }
