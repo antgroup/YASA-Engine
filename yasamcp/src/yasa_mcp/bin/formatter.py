@@ -19,6 +19,7 @@ import click
 from pydantic import BaseModel
 
 from yasa_mcp.service.models import (
+    Callee,
     GetCallGraphOutput,
     GetClassDefOutput,
     GetFileContentByKeywordOutput,
@@ -321,18 +322,18 @@ class CallGraphRenderer(BaseRenderer):
         return out
 
     @staticmethod
-    def render_tree(callee: Any, out: list[str], indent: int) -> None:
+    def render_tree(callee: Callee, out: list[str], indent: int) -> None:
         prefix = "  " * indent
         # 节点名:→ 标记 + fqn
         out.append(f"{prefix}{Color.detail('→ ')}{Color.name(callee.function_fqn)}")
-        # 完整位置 开始行:列-结束行:列
-        loc = getattr(callee, "location", None)
-        if loc:
-            sl = int(getattr(loc, "start_line", 0) or 0)
-            sc = int(getattr(loc, "start_column", 0) or 0)
-            el = int(getattr(loc, "end_line", 0) or 0)
-            ec = int(getattr(loc, "end_column", 0) or 0)
-            out.append(f"{prefix}  {Color.location(f'{loc.file_path}:{sl}:{sc}-{el}:{ec}')}")
+        # 外部函数可能只有调用点，定义位置为占位值。
+        site = callee.call_site
+        if site.file_path and site.line > 0:
+            out.append(Color.detail(f"{prefix}  called at {site.file_path}:{site.line}"))
+        loc = callee.location
+        if loc.start_line > 0:
+            span = f"{loc.start_line}:{loc.start_column}-{loc.end_line}:{loc.end_column}"
+            out.append(Color.location(f"{prefix}  defined at {loc.file_path}:{span}"))
         # 签名
         if getattr(callee, "function_signature", ""):
             out.append(f"{prefix}  {Color.detail(callee.function_signature)}")
