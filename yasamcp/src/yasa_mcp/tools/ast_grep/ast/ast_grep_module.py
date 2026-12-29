@@ -17,6 +17,13 @@ class Location:
         return f"{self.file_path}:{self.start_line}:{self.start_column}:{self.end_line}:{self.end_column}"
 
 
+@dataclass(frozen=True)
+class FunctionArity:
+    """Formal parameter count (including the variadic slot) and call shape."""
+    count: int
+    has_varargs: bool
+
+
 @dataclass
 class FuncInfo:
     """Function definition information."""
@@ -27,6 +34,7 @@ class FuncInfo:
     content: str = ""
     annotations: list[str] = field(default_factory=list)
     parameter_annotations: list[dict[str, str]] = field(default_factory=list)
+    arity: FunctionArity | None = None
 
 
 @dataclass

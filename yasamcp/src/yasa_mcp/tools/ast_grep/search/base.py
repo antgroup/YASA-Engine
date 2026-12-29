@@ -8,6 +8,7 @@ from ast_grep_py import SgRoot
 from yasa_mcp.tools.ast_grep.ast.ast_grep_module import (
     ClassInfo,
     FuncInfo,
+    FunctionArity,
     Location,
     MethodSummary,
 )
@@ -125,12 +126,17 @@ class SearchBase(ABC):
                 FuncInfo(
                     name=func_name,
                     fqn=fqn,
+                    arity=self._extract_arity(match),
                     signature=sig,
                     location=loc,
                     content=content,
                 )
             )
         return results
+
+    def _extract_arity(self, node) -> FunctionArity | None:
+        """Languages without structured arity information use the signature fallback."""
+        return None
 
     def find_class_by_name(
         self, file_path: Path, class_name: str, project_path: Path | None = None
