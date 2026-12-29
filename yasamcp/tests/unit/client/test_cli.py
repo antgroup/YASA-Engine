@@ -23,7 +23,7 @@ def runner():
 
 # 所有对外暴露的子命令
 SUBCOMMANDS = [
-    "init", "search", "class", "func",
+    "init", "imports", "search", "class", "func",
     "keywords", "callees", "callers", "callgraph", "api", "server",
 ]
 
@@ -81,6 +81,11 @@ class TestCLIHelp:
 
 class TestSubcommandHelp:
     """每个子命令都有 --help，有描述，且每个参数 help 非空"""
+
+    @pytest.fixture(autouse=True)
+    def skip_runtime_setup(self, monkeypatch):
+        # Help and option metadata do not require a local analyzer installation.
+        monkeypatch.setattr("yasa_mcp.bin.yasa_client._setup_global_config", lambda: None)
 
     @pytest.mark.parametrize("subcmd", SUBCOMMANDS)
     def test_subcommand_has_help(self, runner, subcmd):

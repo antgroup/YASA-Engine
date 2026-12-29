@@ -130,7 +130,7 @@ CLI 与 MCP 进程的运行日志按天写入 `~/.yasamcp/logs/YYYY-MM-DD.log`�
 | `callers` | `get_reference_by_function` | 查函数被调用的位置 |
 | `callees` | `get_function_by_call` | 根据调用点反查被调用函数 |
 | `callgraph` | `get_call_graph` | 获取函数调用图 |
-| —— | `get_import_by_file` | 查询指定文件的 import 语句（仅 MCP） |
+| `imports` | `get_import_by_file` | 查询指定文件的 import 语句 |
 | `server` | —— | 启动 MCP 常驻进程（供 CC/Codex spawn） |
 
 MCP 共 **9 个只读查询工具**，完整参数与输入输出示范见下方 [CLI 工具](#cli-工具) 与 [MCP 工具](#mcp-工具) 章节。
@@ -169,6 +169,15 @@ yasamcp init /path/to/project --no-progress      # CI 场景关进度条
 
 ```bash
 yasamcp status -p /path/to/project
+```
+
+### `imports` —— 查询文件的导入语句
+
+命令行默认精确匹配项目相对路径。`--fuzzy` 按路径后缀匹配，可能命中多个文件。结果列出 CodeGraph 记录的模块名和行号，不解析依赖目标文件。
+
+```bash
+yasamcp imports src/orders.py -p /path/to/project
+yasamcp imports orders.py --fuzzy --max-results 10 -j -p /path/to/project
 ```
 
 ### `search` —— 统一符号搜索
@@ -259,7 +268,7 @@ yasamcp 以 MCP 常驻进程（默认 stdio）对外提供 **9 个只读查询�
 | `get_function_by_call` | 根据调用点反查被调用函数 | —— |
 | `get_reference_by_function` | 查函数被调用的位置 | —— |
 | `get_call_graph` | 获取函数调用图 | —— |
-| `get_import_by_file` | 查询指定文件 import 语句 | —— |
+| `get_import_by_file` | 查询指定文件 import 语句 | `imports` |
 
 > ⚠️ **`init` 不在 MCP 工具中**。MCP 进程只用于只读查询，不写缓存、不跑增量；初始化必须先用 CLI `yasamcp init`。
 

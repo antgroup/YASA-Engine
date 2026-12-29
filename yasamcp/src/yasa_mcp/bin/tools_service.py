@@ -3,7 +3,7 @@
 server.py 把每个 MCP tool 包装成 FastMCP 注册函数;但 CLI 一次性查询
 并不需要 MCP 协议,只是要拿到相同的结果。``YasaToolService`` 以与
 server.py 完全一致的参数语义直接调用 service 层,使 search/class/func/
-keywords/api/callers/callees/callgraph 子命令**完全不 import fastmcp/mcp
+keywords/imports/api/callers/callees/callgraph 子命令**完全不 import fastmcp/mcp
 SDK**,只有 `server` 子命令才需要延迟导入 ``yasa_mcp.server``。
 
 项目上下文统一通过 :func:`yasa_mcp.core.context_manager.get_project_context`
@@ -27,6 +27,7 @@ from yasa_mcp.service.models import (
     GetFunctionDefByFunctionCallOutput,
     GetFunctionDefOutput,
     GetFunctionReferenceOutput,
+    ImportResult,
     QuerySymbolResult,
     RouterDef,
     YasaMcpResults,
@@ -63,10 +64,23 @@ class YasaToolService:
         project_path = kwargs.pop("project_path", None)
         # 多值参数归一化:把 JSON 字符串数组还原成 list,兼容 Codex 等客户端
         for field in MULTI_VALUE_FIELDS:
+            if field == "file_path" and tool_name == "get_import_by_file":
+                continue  # 此工具只接收单个路径，方括号也是合法的文件名字符。
             if field in kwargs and kwargs[field] is not None:
                 kwargs[field] = normalize_multivalue(kwargs[field])
         context = get_project_context(project_path)
         return await getattr(self, method_name)(context, kwargs)
+
+    async def get_import_by_file(
+        self, context: Any, args: dict[str, Any]
+    ) -> YasaMcpResults[ImportResult]:
+        context.set_default_task()
+        return await code_search_service.get_import_by_file(
+            context=context,
+            file_path=args["file_path"],
+            fuzzy_match=args.get("fuzzy_match", False),
+            max_results=args.get("max_results", 0),
+        )
 
     # ── search_symbol ────────────────────────────────────────────────────
     async def search_symbol(
@@ -219,6 +233,7 @@ class YasaToolService:
 
 
 _TOOL_METHODS: dict[str, str] = {
+    "get_import_by_file": "get_import_by_file",
     "search_symbol": "search_symbol",
     "get_class_by_name": "get_class_by_name",
     "get_function": "get_function",

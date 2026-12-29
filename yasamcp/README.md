@@ -132,7 +132,7 @@ The CLI and MCP processes write daily logs to `~/.yasamcp/logs/YYYY-MM-DD.log`. 
 | `callers` | `get_reference_by_function` | Find locations where a function is called |
 | `callees` | `get_function_by_call` | Resolve the function invoked at a call site |
 | `callgraph` | `get_call_graph` | Retrieve a function call graph |
-| — | `get_import_by_file` | Retrieve import statements from a file (MCP only) |
+| `imports` | `get_import_by_file` | Retrieve import statements from a file |
 | `server` | — | Start a persistent MCP process for CC/Codex to spawn |
 
 MCP provides **nine read-only query tools**. See [CLI Tools](#cli-tools) and [MCP Tools](#mcp-tools) below for parameter details and input/output examples.
@@ -170,6 +170,15 @@ yasamcp init /path/to/project --no-progress      # Disable the progress bar in C
 
 ```bash
 yasamcp status -p /path/to/project
+```
+
+### `imports` — List imports recorded by CodeGraph
+
+The CLI matches the project-relative file path exactly by default. Use `--fuzzy` for a path suffix, which may match several files. Results show module names and source lines. The index does not resolve dependency targets.
+
+```bash
+yasamcp imports src/orders.py -p /path/to/project
+yasamcp imports orders.py --fuzzy --max-results 10 -j -p /path/to/project
 ```
 
 ### `search` — Unified symbol search
@@ -261,7 +270,7 @@ Common conventions:
 | `get_function_by_call` | Resolve the function invoked at a call site | — |
 | `get_reference_by_function` | Find locations where a function is called | — |
 | `get_call_graph` | Retrieve a function call graph | — |
-| `get_import_by_file` | Retrieve import statements from a file | — |
+| `get_import_by_file` | Retrieve import statements from a file | `imports` |
 
 > ⚠️ **`init` is not an MCP tool**. The MCP process only performs read-only queries; it does not write caches or run incremental analysis. Initialize the project first with CLI `yasamcp init`.
 
