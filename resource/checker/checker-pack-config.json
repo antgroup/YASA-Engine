@@ -69,6 +69,15 @@
     "description": "java污点追踪-蚂蚁内部使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-java-servlet",
+    "checkerIds": [
+      "taint_flow_java_servlet_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Java Servlet/Filter (javax.servlet / jakarta.servlet) 污点追踪规则包"
+  },
+  {
     "checkerPackId": "taint-flow-javascript-default",
     "checkerIds": [
       "taint_flow_js_input",
