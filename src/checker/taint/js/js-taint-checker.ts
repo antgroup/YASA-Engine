@@ -257,7 +257,17 @@ class JsTaintChecker extends TaintChecker {
       return
     }
 
-    let rule = matchSinkAtFuncCall(node, fclos, rules, callInfo)
+    // JS UAST lowers receiver?.method to a conditional whose synthetic null
+    // spans the entire callee. A source-level ternary has its own null location.
+    const { callee } = node
+    const optionalMember =
+      callee?.type === 'ConditionalExpression' &&
+      callee.alternative?.type === 'MemberAccess' &&
+      callee.consequent?.type === 'Literal' &&
+      callee.consequent.value === null &&
+      callee.loc &&
+      _.isEqual(callee.consequent.loc, callee.loc)
+    let rule = matchSinkAtFuncCall(optionalMember ? callee.alternative : node, fclos, rules, callInfo)
     rule = rule.length > 0 ? rule[0] : null
 
     if (rule) {
@@ -276,7 +286,7 @@ class JsTaintChecker extends TaintChecker {
         for (const ndResultWithMatchedSanitizerTags of ndResultWithMatchedSanitizerTagsArray) {
           const { nd } = ndResultWithMatchedSanitizerTags
           const { matchedSanitizerTags } = ndResultWithMatchedSanitizerTags
-          let ruleName = rule.fsig
+          let ruleName = rule.fsig || rule.fregex
           if (typeof rule.attribute !== 'undefined') {
             const attrStr = Array.isArray(rule.attribute) ? rule.attribute.join(',') : rule.attribute
             ruleName += `\nSINK Attribute: ${attrStr}`

@@ -1,0 +1,46 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_js_input"
+    ],
+    "outputAtTaint": {
+      "traceStrategy": "full"
+    },
+    "sources": {
+      "TaintSource": [
+        {
+          "path": "process.argv",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": [
+            "1"
+          ],
+          "argNum": 2,
+          "attribute": "OpenTelemetrySpanAttribute",
+          "fregex": "(?:^<global>\\.moduleManager\\.@opentelemetry/api(?:\\.default)?|\\.module\\.exports\\.require\\(@opentelemetry/api\\))\\.trace\\.getActiveSpan\\(\\)(?:<copied_[^<>]+_endtag>)*\\.setAttribute$"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "argNum": 1,
+          "attribute": "NodejsDiagnosticMessage",
+          "fregex": "(?:^<global>\\.moduleManager\\.(?:node:)?diagnostics_channel(?:\\.default)?|\\.module\\.exports\\.require\\((?:node:)?diagnostics_channel\\))\\.channel\\([^()]*\\)(?:<copied_[^<>]+_endtag>)*\\.publish$"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPerformanceMarkName",
+          "fregex": "(?:^<global>\\.moduleManager\\.(?:node:)?perf_hooks(?:\\.default)?|\\.module\\.exports\\.require\\((?:node:)?perf_hooks\\))\\.performance\\.mark$"
+        }
+      ]
+    }
+  }
+]
