@@ -782,6 +782,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   const JavaScriptAnalyzer = require('../engine/analyzer/javascript/common/js-analyzer')
   const EggAnalyzer = require('../engine/analyzer/javascript/egg/egg-analyzer')
+  const GrammyAnalyzer = require('../engine/analyzer/javascript/grammy/grammy-analyzer')
 
   const JavaAnalyzer = require('../engine/analyzer/java/common/java-analyzer')
   const SpringAnalyzer = require('../engine/analyzer/java/spring/spring-analyzer')
@@ -794,6 +795,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   const analyzerEnum = {
     EggAnalyzer,
+    GrammyAnalyzer,
     JavaScriptAnalyzer,
     JavaAnalyzer,
     GoAnalyzer,
@@ -803,6 +805,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   }
   const analyzerLanguage = {
     EggAnalyzer: 'javascript',
+    GrammyAnalyzer: 'javascript',
     JavaScriptAnalyzer: 'javascript',
     JavaAnalyzer: 'java',
     SpringAnalyzer: 'java',
@@ -818,8 +821,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     if (!Analyzer || Analyzer === '') {
       handleException(
         null,
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
+        'analyzer set failed,now YASA supported EggAnalyzer|GrammyAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
+        'analyzer set failed,now YASA supported EggAnalyzer|GrammyAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
       )
       return
     }

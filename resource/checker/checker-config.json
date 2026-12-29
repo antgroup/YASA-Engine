@@ -113,6 +113,11 @@
     "demoRuleConfigPath": ""
   },
   {
+    "checkerId": "grammy_messages",
+    "checkerPath": "checker/grammy/grammy-messages-checker.ts",
+    "description": "Map grammY message inputs to reply text with GrammyAnalyzer"
+  },
+  {
     "checkerId": "taint_flow_egg_input",
     "checkerPath": "checker/taint/js/egg-taint-checker.ts",
     "description": "JavaScript Egg框架污点分析checker",
