@@ -167,6 +167,10 @@ yasamcp init /path/to/project --no-progress      # CI 场景关进度条
 
 ### `status` —— 查缓存状态
 
+重复指定 `-p` 可以一次检查多个项目。JSON 中的 `valid` 表示全部缓存是否可用，`projects` 数组按输入顺序列出每个项目的绝对路径和检查结果。单项目沿用原来的 JSON 格式。
+
+在脚本中运行 `yasamcp status -p ./backend -p ./worker --check`，任一缓存缺失、不完整或过期时，命令输出报告后以状态码 1 退出。项目路径不存在时，即使不加 `--check` 也会返回失败。
+
 ```bash
 yasamcp status -p /path/to/project
 ```
