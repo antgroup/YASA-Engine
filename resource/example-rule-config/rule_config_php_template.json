@@ -1,0 +1,128 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_php_template_input"
+    ],
+    "sources": {
+      "TaintSource": [
+        {
+          "className": "",
+          "path": "_GET",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "",
+          "path": "_POST",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "",
+          "path": "_REQUEST",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "",
+          "path": "_COOKIE",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "",
+          "path": "_SERVER",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "",
+          "path": "_FILES",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ],
+      "FuncCallReturnValueTaintSource": [
+        {
+          "fsig": "getRequest",
+          "calleeType": "*",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "getPost",
+          "calleeType": "*",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "getQuery",
+          "calleeType": "*",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "input",
+          "calleeType": "*",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "param",
+          "calleeType": "*",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpTemplateInjection",
+          "fsig": "createTemplate",
+          "calleeType": "*"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpTemplateInjection",
+          "fsig": "compileString",
+          "calleeType": "*"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpTemplateInjection",
+          "fsig": "Blade.render"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpTemplateInjection",
+          "fsig": "Blade.compileString"
+        }
+      ]
+    }
+  }
+]
