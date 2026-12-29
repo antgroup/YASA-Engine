@@ -16,6 +16,7 @@ import bisect
 import logging
 import re
 import time
+from fnmatch import fnmatchcase
 from pathlib import Path
 
 from yasa_mcp.core.cache_status import CacheStatusMask
@@ -779,6 +780,8 @@ def get_file_by_keyword(
     offset: int = 0,
     max_results: int = 10,
     max_output_tokens: int = 0,
+    include_globs: list[str] | None = None,
+    exclude_globs: list[str] | None = None,
 ) -> YasaMcpResults[models.GetFileContentByKeywordOutput]:
     # ── REPO 缓存校验 ──
     if context is None or not context.is_cache_ready(CacheStatusMask.REPO):
@@ -841,7 +844,16 @@ def get_file_by_keyword(
     # 同一文件内命中行由 ripgrep 单次扫描天然按行号递增，无需再排。
     # 这里只对文件维度按 file_path 字典序稳定排序，使 offset/limit 截断后的
     # 结果集逐次运行稳定、可回归。
-    file_list = sorted(file_to_matches.items(), key=lambda kv: kv[0])
+    def matches_path(path: str, patterns: list[str]) -> bool:
+        name = path.rsplit("/", 1)[-1]
+        return any(fnmatchcase(path if "/" in pattern else name, pattern) for pattern in patterns)
+
+    # 在去重后的项目相对路径上过滤，先于分页和源码读取，保留 rg 默认的忽略规则。
+    file_list = sorted(
+        (path, hits) for path, hits in file_to_matches.items()
+        if (not include_globs or matches_path(path, include_globs))
+        and not (exclude_globs and matches_path(path, exclude_globs))
+    )
 
     # 应用 offset
     if offset > 0:

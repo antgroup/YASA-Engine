@@ -202,6 +202,14 @@ yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex
 ```
 
+Repeat `--include` to keep files matching any pattern. `--exclude` takes precedence. For example, to search Python and TypeScript sources under `src` while omitting tests, run
+
+```bash
+yasamcp keywords TODO FIXME -p /path/to/project --include 'src/*.py' --include 'src/*.ts' --exclude 'src/tests/*' --exclude 'test_*.py'
+```
+
+Quote patterns so the shell passes them unchanged. Patterns without `/` match the file name at any depth. Patterns with `/` match the project-relative path. Matching uses case-sensitive Python `fnmatchcase` rules, so `*` also matches directory separators. Filters narrow the files returned by ripgrep before pagination and snippet loading. The MCP tool `get_file_by_keyword` accepts the same patterns as `include_globs` and `exclude_globs` string arrays.
+
 ### `api` — Find implementations by API name
 
 ```bash

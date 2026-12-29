@@ -88,6 +88,8 @@ async def get_file_by_keyword(
     offset: Annotated[int, Field(description="分页偏移量，默认 0")] = 0,
     max_results: Annotated[int, Field(description="最多返回的文件数量，0 不限制")] = 10,
     max_output_tokens: Annotated[int, Field(description="输出 token 截断上限，0 不截断")] = 0,
+    include_globs: Annotated[list[str] | None, Field(description="只返回匹配任一模式的文件，例如 ['*.py', 'src/*.ts']。无 / 时匹配文件名，有 / 时匹配项目相对路径。区分大小写，* 可跨目录。")] = None,
+    exclude_globs: Annotated[list[str] | None, Field(description="排除匹配任一模式的文件，例如 ['tests/*', 'test_*.py']。排除优先，分页前生效。")] = None,
 ) -> YasaMcpResults[GetFileContentByKeywordOutput]:
     """
     根据关键字搜索文件内容
@@ -109,6 +111,8 @@ async def get_file_by_keyword(
         detail_level=detail_level,
         offset=offset,
         max_results=max_results,
+        include_globs=include_globs,
+        exclude_globs=exclude_globs,
         max_output_tokens=max_output_tokens,
     )
 

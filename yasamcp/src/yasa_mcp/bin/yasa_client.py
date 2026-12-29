@@ -294,6 +294,8 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
 
 @cli.command()
 @click.argument("keyword", nargs=-1, required=True)
+@click.option("--include", "include_globs", multiple=True, help="只返回匹配的文件名或项目相对路径，可重复指定，例如 'src/*.py'")
+@click.option("--exclude", "exclude_globs", multiple=True, help="排除匹配的文件名或项目相对路径，可重复指定，排除优先")
 @click.option("--use-regex", is_flag=True, default=False, help="是否使用正则匹配")
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary 匹配片段上下文 / full 完整文件内容；也可用 true(=full) / false(=summary)")
 @click.option("--offset", type=int, default=0, help="分页偏移量")
@@ -301,9 +303,18 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def keywords(ctx: click.Context, project: str, keyword: tuple[str, ...], use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
+def keywords(
+    ctx: click.Context, project: str, keyword: tuple[str, ...], use_regex: bool,
+    detail_level: str, offset: int, max_results: int, json_output: bool,
+    include_globs: tuple[str, ...], exclude_globs: tuple[str, ...],
+) -> None:
     """根据关键字搜索文件内容，返回所有命中任一关键字的文件。"""
-    args = {"project_path": project, "keyword": parse_multi_args(keyword), "use_regex": use_regex, "detail_level": detail_level, "offset": offset, "max_results": max_results}
+    args = {
+        "project_path": project, "keyword": parse_multi_args(keyword),
+        "use_regex": use_regex, "detail_level": detail_level,
+        "offset": offset, "max_results": max_results,
+        "include_globs": list(include_globs), "exclude_globs": list(exclude_globs),
+    }
     run_tool(ctx, "get_file_by_keyword", args, json_output=json_output)
 
 
