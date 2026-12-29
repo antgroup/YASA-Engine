@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import glob from 'fast-glob'
 
 import * as u from '@ant-yasa/uast-spec'
+import kotlinLanguage from './language'
 import javaCFG from './java-cfg'
 import linkSources from './source-linker'
 import { compileSources, jvmUnit } from './jvm-bridge'
@@ -253,7 +254,7 @@ function lower(file: string, unit: any) {
   const version = unit.frontend ? '2.2' : '1.9'
   const result = u.compileUnit(
     declarations,
-    unit.javaSource ? 'java' : 'kotlin',
+    unit.javaSource ? 'java' : kotlinLanguage(),
     unit.javaSource ? '17' : version,
     file,
     '1'
@@ -268,6 +269,7 @@ function lower(file: string, unit: any) {
  * @returns {object} Compilation units indexed by path
  */
 export function parseProject(root: string): Record<string, any> {
+  kotlinLanguage()
   const files = fs.statSync(root).isFile()
     ? [path.resolve(root)]
     : glob

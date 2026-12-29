@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 import * as u from '@ant-yasa/uast-spec'
+import kotlinLanguage from './language'
 import { planModules } from './project-modules'
 
 const Config = require('../../../config')
@@ -194,7 +195,7 @@ export function jvmUnit(file: string, input: any) {
     return at(node, 1)
   })
   const java = file.endsWith('.java')
-  const unit = u.compileUnit(classes, java ? 'java' : 'kotlin', java ? '17' : '2.2', file, '1')
+  const unit = u.compileUnit(classes, java ? 'java' : kotlinLanguage(), java ? '17' : '2.2', file, '1')
   unit._meta.kotlinFrontend = 'k2-jvm'
   unit._meta.kotlinDiagnostics = input.diagnostics
   return at(unit, 1)

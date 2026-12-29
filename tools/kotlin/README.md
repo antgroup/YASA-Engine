@@ -1,5 +1,7 @@
 # Kotlin/JVM prototype
 
+The baseline lockfile can build non-Kotlin frontends without the companion change. Kotlin parsing checks the installed LANGUAGE_KEYS before starting the compiler. For Kotlin analysis, follow the paired installation below.
+
 Use isolated checkouts of YASA-Engine and YASA-UAST (0cf8089 with the corresponding Kotlin change). Tested on Linux x64, JDK 17, Node 22.22.2, npm, bash, tar, curl and sha256sum. Build the UAST package from its checked-in generated sources. The repository's full generator also rewrites unrelated metadata, so review its diff before committing any regenerated files.
 
 From the engine root, with the UAST checkout at ../spec and an empty node_modules path, run the following in bash. Dependency resolution uses a temporary manifest so the engine lockfile and installed package contents stay untouched. The Linux esbuild package compensates for an optional dependency missing from this baseline's lockfile.
