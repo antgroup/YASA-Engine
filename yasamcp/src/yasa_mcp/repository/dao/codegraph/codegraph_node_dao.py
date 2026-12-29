@@ -75,6 +75,8 @@ class CodeGraphNodeRow:
 
     def to_class_dict(self) -> ClassRecord:
         return {
+            "id": self.id,
+            "kind": self.kind,
             "class_fqn": self.qualified_name,
             "short_name": self.name,
             "file_path": self.file_path,
