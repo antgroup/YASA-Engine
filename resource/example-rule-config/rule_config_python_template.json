@@ -1,0 +1,170 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_python_template_input"
+    ],
+    "sources": {
+      "TaintSource": [
+        {
+          "path": "args",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "form",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "values",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "json",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "data",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "headers",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "cookies",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "files",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "query_params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "path_params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "GET",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "POST",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "body",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "argv",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "environ",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "flask.request",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "request",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ],
+      "FuncCallReturnValueTaintSource": [
+        {
+          "fsig": "get_json",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "json",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "get_argument",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "getenv",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "input",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "flask.render_template_string"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "render_template_string"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "jinja2.Template"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "mako.template.Template"
+        }
+      ]
+    }
+  }
+]
