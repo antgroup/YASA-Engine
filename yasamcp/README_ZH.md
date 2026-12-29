@@ -229,6 +229,15 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+用 `--dot` 将调用图导出为 Graphviz DOT 文件。只有将文件渲染为 SVG 时才需要安装 Graphviz。
+
+```bash
+yasamcp callgraph handle -p /path/to/project --depth 3 --dot > calls.dot
+dot -Tsvg calls.dot -o calls.svg
+```
+
+深色节点表示查询入口。节点标注函数及其定义位置，连线标注调用位置，虚线表示服务返回的循环调用。导出沿用文本输出的深度、每个节点的调用数量及过滤设置。`--dot` 和 `--json` 不能同时使用。
+
 ### `server` —— 启动 MCP 进程
 
 > 默认安装后无需 `-b`（引擎经 `~/.yasamcp/config.json` 自动定位）；完整客户端集成配置见 [CC / Codex 集成](#cc--codex-集成)。
