@@ -125,6 +125,23 @@ class PythonDefaultTaintChecker extends PythonTaintAbstractChecker {
       // 去重
       valFuncs = _.uniqBy(valFuncs, (value: any) => value.ast.fdef)
 
+      if (typeof funCallEntryPoint.funcLocStart === 'number') {
+        valFuncs = valFuncs.filter((value: any) => {
+          const loc = value?.ast?.node?.loc
+          if (loc?.start?.line !== funCallEntryPoint.funcLocStart) {
+            return false
+          }
+          if (typeof funCallEntryPoint.funcLocEnd === 'number' && typeof loc?.end?.line === 'number') {
+            return loc.end.line === funCallEntryPoint.funcLocEnd
+          }
+          return true
+        })
+        if (_.isEmpty(valFuncs)) {
+          unmatchedEntryPointCount++
+          continue
+        }
+      }
+
       for (const valFunc of valFuncs) {
         const entryPoint = new EntryPoint(Constant.ENGIN_START_FUNCALL)
         entryPoint.filePath = funCallEntryPoint.filePath
