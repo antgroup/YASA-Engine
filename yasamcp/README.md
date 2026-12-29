@@ -197,6 +197,10 @@ yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 
 ### `keywords` — Search file contents by keyword
 
+By default each summary includes five lines on either side of the match. Use `-C 0` to show only matching lines, or `-B 2 -A 4` for two lines before and four after. A side-specific option overrides `-C` on that side. For example, `yasamcp keywords TODO -p /path/to/project -C 0 -A 2` includes each match and the next two lines.
+
+The MCP tool `get_file_by_keyword` accepts nonnegative `before_context` and `after_context` counts. Full-file output ignores these settings.
+
 ```bash
 yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex

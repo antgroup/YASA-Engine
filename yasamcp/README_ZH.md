@@ -196,6 +196,10 @@ yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 
 ### `keywords` —— 按关键字搜文件内容
 
+摘要默认保留匹配行前后各 5 行。用 `-C 0` 只显示匹配行，或用 `-B 2 -A 4` 分别保留前 2 行、后 4 行。单侧设置优先于 `-C`。例如 `yasamcp keywords TODO -p /path/to/project -C 0 -A 2` 返回每个匹配行及其后两行。
+
+MCP 工具 `get_file_by_keyword` 使用非负整数参数 `before_context` 和 `after_context`。完整文件模式忽略这些设置。
+
 ```bash
 yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex

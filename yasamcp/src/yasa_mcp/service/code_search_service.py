@@ -779,6 +779,8 @@ def get_file_by_keyword(
     offset: int = 0,
     max_results: int = 10,
     max_output_tokens: int = 0,
+    before_context: int = 5,
+    after_context: int = 5,
 ) -> YasaMcpResults[models.GetFileContentByKeywordOutput]:
     # ── REPO 缓存校验 ──
     if context is None or not context.is_cache_ready(CacheStatusMask.REPO):
@@ -862,7 +864,7 @@ def get_file_by_keyword(
                 )
             )
         else:
-            # summary 模式：返回匹配行及前后各5行上下文片段
+            # summary 模式：返回匹配行及指定范围内的上下文
             abs_path = context.project_path / rel_path
             try:
                 all_lines = abs_path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -872,8 +874,8 @@ def get_file_by_keyword(
             snippets = []
             for m in file_matches:
                 hit_line = m.line
-                ctx_start = max(0, hit_line - 1 - 5)
-                ctx_end = min(len(all_lines), hit_line + 5)
+                ctx_start = max(0, hit_line - 1 - before_context)
+                ctx_end = min(len(all_lines), hit_line + after_context)
                 snippet_lines = all_lines[ctx_start:ctx_end]
                 snippet_content = "\n".join(snippet_lines)
                 snippets.append(
