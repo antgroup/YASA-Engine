@@ -230,6 +230,15 @@ yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
 ```
 
+Use `--dot` to export a Graphviz graph. Rendering the SVG requires Graphviz. Exporting the DOT file works without it.
+
+```bash
+yasamcp callgraph handle -p /path/to/project --depth 3 --dot > calls.dot
+dot -Tsvg calls.dot -o calls.svg
+```
+
+Dark nodes mark the query roots. Node labels show function definitions and edge labels show call sites. Dashed edges mark cycles reported by the service. The graph respects the same depth, per-node and exclusion limits as the text output. Choose either `--dot` or `--json`.
+
 ### `server` — Start the MCP process
 
 > With the default installation, `-b` is unnecessary: engines are located automatically through `~/.yasamcp/config.json`. See [CC / Codex Integration](#cc--codex-integration) for complete client configuration examples.

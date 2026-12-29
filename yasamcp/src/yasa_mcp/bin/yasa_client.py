@@ -60,7 +60,7 @@ async def _call_tool(tool_name: str, arguments: dict[str, Any]) -> Any:
     return await tools_service.dispatch(tool_name, arguments)
 
 
-def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json_output: bool = False) -> None:
+def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json_output: bool = False, *, dot_output: bool = False) -> None:
     """执行一个工具并打印结果。
 
     分 3 阶段计时（写入 ~/.yasamcp/logs 当日日志）：
@@ -75,7 +75,11 @@ def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json
     t0 = time.perf_counter()
     result = asyncio.run(_call_tool(tool_name, arguments))
     t1 = time.perf_counter()
-    print_result(result, json_output=json_output)
+    if dot_output:
+        from yasa_mcp.bin.callgraph_dot import render_callgraph_dot
+        click.echo(render_callgraph_dot(result))
+    else:
+        print_result(result, json_output=json_output)
     t2 = time.perf_counter()
 
     logger.info(
@@ -381,13 +385,16 @@ def callees(ctx: click.Context, project: str, function_call: str, file_path: str
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary / full / true(=full) / false(=summary)")
 @click.option("--maxcallees", "max_callees_per_node", type=int, default=3, help="每个节点最多返回的被调用函数数量，0 或负数不限制")
 @click.option("--exclude/--no-exclude", "exclude_undefined_function_call", default=True, help="是否排除无定义的函数调用（外部函数、二三方包等），默认排除")
+@click.option("--dot", "dot_output", is_flag=True, help="以 Graphviz DOT 格式输出调用图，不能与 --json 同用")
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def callgraph(ctx: click.Context, project: str, name: str, fqn: str, file_path: str, line: int, depth: int, use_regex: bool, detail_level: str, max_callees_per_node: int, exclude_undefined_function_call: bool, json_output: bool) -> None:
+def callgraph(ctx: click.Context, project: str, name: str, fqn: str, file_path: str, line: int, depth: int, use_regex: bool, detail_level: str, max_callees_per_node: int, exclude_undefined_function_call: bool, json_output: bool, dot_output: bool) -> None:
     """获取函数的调用图，返回指定函数的调用关系链路，可控制展开深度和每个节点的被调用函数数量。"""
+    if dot_output and json_output:
+        raise click.UsageError("--dot and --json cannot be used together.")
     args = {"project_path": project, "name": name, "function_fqn": fqn, "file_path": file_path, "line": line, "depth": depth, "use_regex": use_regex, "detail_level": detail_level, "max_callees_per_node": max_callees_per_node, "exclude_undefined_function_call": exclude_undefined_function_call}
-    run_tool(ctx, "get_call_graph", args, json_output=json_output)
+    run_tool(ctx, "get_call_graph", args, json_output=json_output, dot_output=dot_output)
 
 
 
