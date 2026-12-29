@@ -13,6 +13,8 @@ from yasa_mcp.repository.callgraph_query import CallgraphSqlAccessor
     [
         ("read_file", True, ["external"]),
         ("io . read_file", True, ["external"]),
+        ("_file", True, ["external", "writer"]),
+        ("missing_file", True, []),
         ("read_file", False, []),
         ("io.read_file", False, ["external"]),
     ],
@@ -24,6 +26,7 @@ def test_find_external_functions(tmp_path, query, fuzzy, expected):
         conn.execute("""
             INSERT INTO cg_nodes (language, node_id, full_name, is_external) VALUES
                 ('python', 'external', 'io.read_file', true),
+                ('python', 'writer', 'io.write_file', true),
                 ('python', 'internal', 'local.read_file', false),
                 ('python', 'similar', 'io.readXfile', true),
                 ('python', 'longer', 'io.read_files', true),
@@ -34,4 +37,4 @@ def test_find_external_functions(tmp_path, query, fuzzy, expected):
         accessor = CallgraphSqlAccessor(db, tmp_path)
         matches = accessor.find_external_functions(Language.PYTHON, query, fuzzy)
 
-    assert [match.node_id for match in matches] == expected
+    assert sorted(match.node_id for match in matches) == expected
