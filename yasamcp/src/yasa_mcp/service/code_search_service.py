@@ -663,18 +663,14 @@ def search_symbol(
     # 所有召回节点存入 recalled_rows；kind 筛选推迟到最终组装前，避免冗余存储。
     recalled_rows: set[CodeGraphNodeRow] = set()
     # —— FTS 召回 ——
-    # 对每个搜索词构建 FTS5 前缀表达式，repository 负责参数化执行和 LIMIT/OFFSET。
-    # 召回不限制 kind，语义筛选在 service 层完成。
-    # 与 codegraph 一致：FTS 先取 max(limit*5, 100) 条候选，再在 service 层做后置筛选和多信号重排。
-    fts_limit = max(max_results * 5, 100) if max_results > 0 else 0
-    query_offset = max(offset, 0)
+    # FTS 顺序与最终排名不同。每个词都从头召回，保留原有候选预算并覆盖请求页。
+    page_offset = max(offset, 0)
+    fts_limit = page_offset + max(max_results * 5, 100) if max_results > 0 else 0
     for value in searches:
         match_query = CodeGraphParamUtil.build_search_symbol_match(value)
         if not match_query:
             continue
-        for raw_row in repo.search_symbol_nodes(
-            match_query, limit=fts_limit, offset=query_offset
-        ):
+        for raw_row in repo.search_symbol_nodes(match_query, limit=fts_limit, offset=0):
             row = raw_row if isinstance(raw_row, CodeGraphNodeRow) else CodeGraphNodeRow.from_mapping(raw_row)
             recalled_rows.add(row)
 
@@ -732,6 +728,15 @@ def search_symbol(
             row.qualified_name,
         ),
     )
+    # 多个搜索词可能以不同分数召回同一节点。跳过前几页的节点及其所有重复命中。
+    if page_offset:
+        skipped_ids: set[str] = set()
+        for row in candidates:
+            skipped_ids.add(row.id)
+            if len(skipped_ids) == page_offset:
+                break
+        candidates = [row for row in candidates if row.id not in skipped_ids]
+
     # 截取到最终 max_results（接口展开的结果不计入 limit）
     if max_results > 0:
         candidates = candidates[:max_results]
