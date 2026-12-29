@@ -1,3 +1,6 @@
+import { isFlaskReceiver, trackBinding, childBindings, invalidateNegativeBindings } from './flask-route-provenance'
+import type { FlaskBindings } from './flask-route-provenance'
+
 const { extractRelativePath } = require('../../../../../util/file-util')
 const { entryPointAndSourceAtSameTime } = require('../../../../../config')
 const { findSourceOfFuncParam } = require('../../common/entrypoint-collector/python-entrypoint-source')
@@ -24,8 +27,11 @@ const FLASK_LIFECYCLE_HOOK_NAMES = new Set(['before_request', 'before_first_requ
 
 /**
  * 检查装饰器函数是否为 Flask 路由装饰器（@app.route / @app.get 等）
+ * @param decoratorObj Decorator expression
+ * @param ctx Current collection context
+ * @returns {boolean} Whether to collect as a Flask route
  */
-function isFlaskRouteDecorator(decoratorObj: any): boolean {
+function isFlaskRouteDecorator(decoratorObj: any, ctx: FlaskCollectCtx): boolean {
   if (decoratorObj.type !== 'CallExpression' || !decoratorObj.callee) {
     return false
   }
@@ -33,6 +39,7 @@ function isFlaskRouteDecorator(decoratorObj: any): boolean {
   if (callee.type !== 'MemberAccess' || !callee.property?.name) {
     return false
   }
+  if (!isFlaskReceiver(callee.object, ctx.bindings)) return false
   const methodName = callee.property.name
   if (!['route', 'get', 'post', 'put', 'delete', 'patch'].includes(methodName)) {
     return false
@@ -47,12 +54,15 @@ function isFlaskRouteDecorator(decoratorObj: any): boolean {
 /**
  * 检查装饰器是否为 Flask 应用级生命周期钩子（@app.before_request 等）
  * 形态：MemberAccess（无调用参数），property.name in FLASK_LIFECYCLE_HOOK_NAMES
+ * @param decoratorObj Decorator expression
+ * @param ctx Current collection context
+ * @returns {boolean} Whether to collect as a Flask lifecycle hook
  */
-function isFlaskLifecycleHookDecorator(decoratorObj: any): boolean {
+function isFlaskLifecycleHookDecorator(decoratorObj: any, ctx: FlaskCollectCtx): boolean {
   if (!decoratorObj || decoratorObj.type !== 'MemberAccess') return false
   const propName: string | undefined = decoratorObj.property?.name
   if (!propName) return false
-  return FLASK_LIFECYCLE_HOOK_NAMES.has(propName)
+  return FLASK_LIFECYCLE_HOOK_NAMES.has(propName) && isFlaskReceiver(decoratorObj.object, ctx.bindings)
 }
 
 /**
@@ -124,6 +134,7 @@ interface FlaskCollectCtx {
   filename: string
   shortFileName: string
   inheritanceMap: Map<string, Set<string>>
+  bindings: FlaskBindings
   flaskEntryPointArray: (typeof EntryPoint)[]
   flaskEntryPointSourceArray: any[]
   flaskLifespanGlobalAssignments: FlaskLifespanAssignment[]
@@ -166,7 +177,7 @@ function tryRegisterLifecycleHook(node: any, ctx: FlaskCollectCtx): void {
   if (!node._meta?.decorators) return
   let hooked = false
   for (const decoratorObj of node._meta.decorators) {
-    if (isFlaskLifecycleHookDecorator(decoratorObj)) {
+    if (isFlaskLifecycleHookDecorator(decoratorObj, ctx)) {
       hooked = true
       break
     }
@@ -195,7 +206,7 @@ function tryRegisterRouteFunction(node: any, ctx: FlaskCollectCtx): void {
   if (!node.parameters || !node._meta?.decorators || !node.id?.name) return
   const funcName: string = node.id.name
   for (const decoratorObj of node._meta.decorators) {
-    if (!isFlaskRouteDecorator(decoratorObj)) continue
+    if (!isFlaskRouteDecorator(decoratorObj, ctx)) continue
     const entryPoint = new EntryPoint(Constant.ENGIN_START_FUNCALL)
     entryPoint.filePath = ctx.shortFileName
     entryPoint.functionName = funcName
@@ -221,11 +232,7 @@ function tryRegisterRouteFunction(node: any, ctx: FlaskCollectCtx): void {
 function registerClassViewMethods(classNode: any, ctx: FlaskCollectCtx): void {
   const classBody = Array.isArray(classNode.body) ? classNode.body : []
   for (const member of classBody) {
-    if (
-      member.type !== 'FunctionDefinition' ||
-      !member.id?.name ||
-      !member.parameters
-    ) {
+    if (member.type !== 'FunctionDefinition' || !member.id?.name || !member.parameters) {
       continue
     }
     const methodName: string = member.id.name
@@ -266,33 +273,40 @@ function collectFlaskFromNode(node: any, ctx: FlaskCollectCtx, depth: number): v
   if (node.type === 'FunctionDefinition') {
     tryRegisterRouteFunction(node, ctx)
     tryRegisterLifecycleHook(node, ctx)
-    if (Array.isArray(node.body)) {
-      collectFlaskFromNode(node.body, ctx, depth + 1)
-    } else if (node.body && typeof node.body === 'object') {
-      // 部分 AST 实现将 function body 包成 BlockStatement 对象而非数组，递归进入
-      collectFlaskFromNode(node.body, ctx, depth + 1)
-    }
+    const childCtx = { ...ctx, bindings: childBindings(ctx.bindings, node.parameters, true) }
+    collectFlaskFromNode(node.body, childCtx, depth + 1)
+    trackBinding(node, ctx.bindings)
     return
   }
 
   if (node.type === 'ClassDefinition') {
+    const childCtx = { ...ctx, bindings: childBindings(ctx.bindings) }
     if (isClassBasedView(node, ctx.inheritanceMap)) {
       registerClassViewMethods(node, ctx)
     }
     // 继续递归类 body，覆盖类内嵌套 def 内再嵌套路由的少见模式
-    if (Array.isArray(node.body)) {
-      collectFlaskFromNode(node.body, ctx, depth + 1)
-    } else if (node.body && typeof node.body === 'object') {
-      collectFlaskFromNode(node.body, ctx, depth + 1)
-    }
+    collectFlaskFromNode(node.body, childCtx, depth + 1)
+    trackBinding(node, ctx.bindings)
     return
   }
 
-  if (Array.isArray(node.body)) {
-    collectFlaskFromNode(node.body, ctx, depth + 1)
-  } else if (node.body && typeof node.body === 'object') {
-    collectFlaskFromNode(node.body, ctx, depth + 1)
+  if (node.type === 'Sequence' && Array.isArray(node.expressions)) {
+    collectFlaskFromNode(node.expressions, ctx, depth + 1)
+    return
   }
+  // Do not infer negative provenance across statements with unresolved control flow.
+  const uncertainFlow = [
+    'IfStatement',
+    'RangeStatement',
+    'WhileStatement',
+    'TryStatement',
+    'WithStatement',
+    'MatchStatement',
+  ].includes(node.type)
+  if (uncertainFlow) invalidateNegativeBindings(ctx.bindings)
+  trackBinding(node, ctx.bindings)
+  collectFlaskFromNode(node.body, ctx, depth + 1)
+  if (uncertainFlow) invalidateNegativeBindings(ctx.bindings)
 }
 
 /**
@@ -317,6 +331,7 @@ function findFlaskEntryPointAndSource(filenameAstObj: FilenameAstMap, dir: strin
       filename,
       shortFileName,
       inheritanceMap,
+      bindings: new Map(),
       flaskEntryPointArray,
       flaskEntryPointSourceArray,
       flaskLifespanGlobalAssignments,
