@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import Callable
 
 from yasa_mcp import __binary_version__
 from yasa_mcp.config import global_config

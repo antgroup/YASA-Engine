@@ -6,6 +6,7 @@ Facade 可以安全复用，而不会把项目级状态泄漏到下一次构建�
 
 from __future__ import annotations
 
+import logging
 from collections import OrderedDict
 from concurrent.futures import Future, ThreadPoolExecutor, as_completed, wait
 import time
@@ -21,6 +22,8 @@ from yasa_mcp.core.context_builder import (
     YasaContextBuilder,
 )
 from yasa_mcp.core.enums import Tool
+
+logger = logging.getLogger(__name__)
 
 
 class ContextBuildError(RuntimeError):
