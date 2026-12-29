@@ -74,7 +74,7 @@ class GraphClass {
    */
   private relativePathsInNodeId(nodeId: string): string {
     let result = nodeId.replace(/(?:^|[^\w./~])(\/[\w./~-]+)/g, (match, p1: string) => {
-      const rel = this.toRelativeSourceFile(p1)
+      const rel = GraphClass.toRelativeSourceFile(p1)
       // 字符串起始的绝对路径直接替换为相对路径；非起始位置保留前导字符再拼 rel
       return match === p1 ? rel : match.charAt(0) + rel
     })
@@ -89,7 +89,7 @@ class GraphClass {
    * 将调用点源码绝对路径转成相对路径，基准取 Config.maindir（CLI 注入的项目根，
    * starter 解析 --sourcePath 时写入）或 Config.sourcePath，取不到时回退绝对路径
    */
-  private toRelativeSourceFile(sourcefile: string): string {
+  private static toRelativeSourceFile(sourcefile: string): string {
     const base: string = (Config && (Config.maindir || Config.sourcePath)) || ''
     if (!base) return sourcefile
     try {
@@ -101,6 +101,16 @@ class GraphClass {
     }
   }
 
+  /** 函数定义位置是节点 ID 的一部分，保留项目内路径以区分不同目录的同名文件。 */
+  static formatDefinitionLocation(loc: CallSiteLoc): string {
+    let file = loc.sourcefile
+    if (file && path.isAbsolute(file)) {
+      const relative = GraphClass.toRelativeSourceFile(file)
+      file = path.isAbsolute(relative) ? path.basename(file) : relative
+    }
+    return ` \\n[${file?.split(path.sep).join('/')} : ${loc.start?.line}_${loc.end?.line}]`
+  }
+
   /**
    * 从 opts 推导调用点定位 key，用于区分同一 caller→callee 的不同调用行
    * 优先级：callSite.loc 三元组（人类可读）> callSiteNodehash（AST 节点唯一）> candidateId > 空
@@ -110,7 +120,7 @@ class GraphClass {
     if (!opts) return ''
     const loc = opts.callSite?.loc
     if (loc && loc.sourcefile && loc.start && typeof loc.start.line === 'number') {
-      const file = this.toRelativeSourceFile(loc.sourcefile)
+      const file = GraphClass.toRelativeSourceFile(loc.sourcefile)
       return `loc:${file}:${loc.start.line}:${loc.start.column ?? 0}`
     }
     if (opts.callSiteNodehash) return `nh:${opts.callSiteNodehash}`
@@ -161,7 +171,7 @@ class GraphClass {
    */
   dumpGraph(astManager?: any, symbolTable?: any): { nodes: Record<string, any>; edges: Record<string, any> } {
     const newEdges = [...this.edges.entries()]
-      .filter(([key, value]) => !key.includes('entry_point'))
+      .filter(([, edge]) => edge.sourceNodeId !== '<__entry_point__>' && edge.targetNodeId !== '<__entry_point__>')
       .reduce(
         (acc, [key, value]) => {
           const { opts, ...otherField } = value
@@ -177,7 +187,7 @@ class GraphClass {
         {} as Record<string, any>
       )
     const newNodes = [...this.nodes.entries()]
-      .filter(([key, value]) => !key.includes('entry_point'))
+      .filter(([key]) => key !== '<__entry_point__>')
       .reduce(
         (acc, [key, value]) => {
           const { opts, ...otherField } = value

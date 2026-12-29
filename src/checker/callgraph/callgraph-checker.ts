@@ -270,16 +270,7 @@ class CallgraphChecker extends CheckerCallgraph {
    * @param ast
    */
   printLoc(ast: any): string {
-    let sourcefile: string
-    sourcefile = ast?.loc?.sourcefile
-    if (sourcefile) {
-      const splits = sourcefile.split('/')
-      sourcefile = splits[splits.length - 1]
-    }
-    const startLine = ast && ast?.loc?.start?.line
-    const endLine = ast && ast?.loc?.end?.line
-
-    return ` \\n[${sourcefile} : ${startLine}_${endLine}]`
+    return this.kit.Graph.formatDefinitionLocation(ast.loc)
   }
 
   /**

@@ -17,23 +17,6 @@ const { performanceTracker } = require('../../util/performance-tracker')
 
 /**
  *
- * @param ast
- */
-function printLoc(ast: any): string {
-  let sourcefile: string
-  sourcefile = ast?.loc?.sourcefile
-  if (sourcefile) {
-    const splits = sourcefile.split('/')
-    sourcefile = splits[splits.length - 1]
-  }
-  const startLine = ast && ast?.loc?.start.line
-  const endLine = ast && ast?.loc?.end.line
-
-  return ` \\n[${sourcefile} : ${startLine}_${endLine}]`
-}
-
-/**
- *
  * @param fclos fclos
  * @param fdef function definition
  * @param callSiteNode call site node
@@ -93,7 +76,7 @@ function prettyPrint(
   }
   // attach loc
   if (fdef && fdef?.loc) {
-    ret += printLoc(fdef)
+    ret += Graph.formatDefinitionLocation(fdef.loc)
   }
   return ret
 }
