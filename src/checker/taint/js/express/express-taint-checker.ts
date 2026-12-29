@@ -27,13 +27,18 @@ const TAINT_TAG_NAME = 'EXPRESS_INPUT'
 class ExpressTaintChecker extends TaintChecker {
   entryPoints: any[]
 
+  protected taintTagName: string
+
   /**
-   *
-   * @param resultManager
+   * Initialize Express taint checker (also reusable by JS framework subclasses).
+   * @param resultManager Result manager instance
+   * @param checkerId Checker identifier
+   * @param taintTagName Taint tag name used when matching sinks and building findings
    */
-  constructor(resultManager: any) {
-    super(resultManager, 'taint_flow_express_input')
+  constructor(resultManager: any, checkerId = 'taint_flow_express_input', taintTagName = TAINT_TAG_NAME) {
+    super(resultManager, checkerId)
     this.entryPoints = []
+    this.taintTagName = taintTagName
   }
 
   /**
@@ -260,7 +265,7 @@ class ExpressTaintChecker extends TaintChecker {
         fclos,
         args,
         null,
-        TAINT_TAG_NAME,
+        this.taintTagName,
         true,
         sanitizers
       )
@@ -279,7 +284,7 @@ class ExpressTaintChecker extends TaintChecker {
             node,
             nd,
             fclos,
-            TAINT_TAG_NAME,
+            this.taintTagName,
             ruleName,
             matchedSanitizerTags,
             state?.callstack,
@@ -375,7 +380,7 @@ class ExpressTaintChecker extends TaintChecker {
           fclos,
           args,
           scope,
-          TAINT_TAG_NAME,
+          this.taintTagName,
           true,
           sanitizers
         )
@@ -394,7 +399,7 @@ class ExpressTaintChecker extends TaintChecker {
               node,
               nd,
               fclos,
-              TAINT_TAG_NAME,
+              this.taintTagName,
               ruleName,
               matchedSanitizerTags,
               state?.callstack,
