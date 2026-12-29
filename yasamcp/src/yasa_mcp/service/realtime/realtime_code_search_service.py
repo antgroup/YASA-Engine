@@ -30,6 +30,7 @@ from yasa_mcp.tools.ast_grep.util.realtime_common import (
 )
 from yasa_mcp.util import extract_annotation_util, file_util
 from yasa_mcp.util.params_validator_util import ParamsValidator
+from yasa_mcp.util.selector_util import normalize_selector
 from yasa_mcp.util.timer_util import timed
 
 logger = logging.getLogger(__name__)
@@ -480,12 +481,40 @@ def realtime_get_class_by_name(
     return results
 
 
+def _function_candidates(
+    project_path: Path, language: str, names: tuple[str, ...], fqns: tuple[str, ...],
+    use_regex: bool,
+) -> list[Path]:
+    """Find a superset of matching files in one pass, without collecting hit lines."""
+    extensions = LANGUAGE_EXTENSIONS.get(language)
+    tool = get_ripgrep_tool()
+    if not extensions or tool is None:
+        return []
+
+    if use_regex:
+        # Only literal runs separated by wildcards are guaranteed to occur.
+        # For alternatives, optional groups or FQNs (which include the file
+        # path), use syntax shared by all definitions in the language.
+        literals = [
+            _extract_literal_core(name) if re.fullmatch(r"\^?(?:\w|\.[*+]?)+\$?", name) else ""
+            for name in names
+        ]
+        if fqns or not all(literals):
+            patterns = {"python": r"\bdef\b", "java": r"\(", "javascript": r"\(|=>"}
+            return tool.search_regex_files(project_path, patterns.get(language, "."), extensions)
+    else:
+        literals = [*names, *(fqn.rsplit(".", 1)[-1] for fqn in fqns)]
+
+    pattern = "|".join(re.escape(value) for value in dict.fromkeys(literals))
+    return tool.search_regex_files(project_path, pattern, extensions)
+
+
 @timed(logger, "realtime_analysis", "realtime_get_function_by_name")
 def realtime_get_function_by_name(
     project_path: Path,
     language: str,
-    name: str,
-    function_fqn: str = "",
+    name: str | list[str],
+    function_fqn: str | list[str] = "",
     function_signature: str = "",
     use_regex: bool = False,
     offset: int = 0,
@@ -496,26 +525,34 @@ def realtime_get_function_by_name(
     Args:
         project_path: Project root path
         language: "python" or "java"
-        name: Function short name to search (required)
-        function_fqn: Optional FQN filter for precise matching
+        name: One or more short names
+        function_fqn: Qualified names. List selectors are alternatives.
         function_signature: Optional signature filter
         use_regex: Whether name is a regex pattern (default: False)
         offset: Pagination offset
         max_results: Maximum results to return (0 or negative = unlimited)
     """
-    # If name is empty but function_fqn is provided, extract short name from FQN
-    search_name = name
-    if not search_name and function_fqn:
-        search_name = function_fqn.rsplit(".", 1)[-1]
-
-    if not search_name:
+    multi = not isinstance(name, str) or not isinstance(function_fqn, str)
+    names = normalize_selector(name)
+    fqns = normalize_selector(function_fqn)
+    if not names and not fqns:
         return []
 
-    client = get_ast_client()
+    if use_regex:
+        name_patterns = [re.compile(value) for value in names]
+        fqn_patterns = [re.compile(value) for value in fqns]
+    else:
+        fqns = tuple(value.replace("::", ".") for value in fqns)
 
-    # Phase 1: ripgrep candidate file discovery
+    client = get_ast_client()
     stage_start = time.perf_counter()
-    candidate_files = _find_candidate_files(project_path, search_name, language, use_regex=use_regex, context_pattern_fn=_function_pattern)
+    if multi or use_regex:
+        candidate_files = _function_candidates(project_path, language, names, fqns, use_regex)
+    else:
+        short_name = names[0] if names else fqns[0].rsplit(".", 1)[-1]
+        candidate_files = _find_candidate_files(
+            project_path, short_name, language, context_pattern_fn=_function_pattern,
+        )
     if not candidate_files:
         return []
     logger.info(
@@ -525,38 +562,41 @@ def realtime_get_function_by_name(
 
     # Phase 2: extract candidate functions from files
     stage_start = time.perf_counter()
-    # - regex mode: extract ALL functions, filter by regex on short name
-    # - exact mode: use AST pattern matching to find by literal name
-    name_re = re.compile(search_name) if use_regex else None
+    # Match a definition once, even if several selectors match it. Distinct
+    # overloads can share an FQN, so deduplicating by name would lose results.
     all_funcs: list[FuncInfo] = []
     for file_path in candidate_files:
-        if use_regex:
+        if multi or use_regex:
             funcs = client.extract_function_defs(language, file_path, project_path)
         else:
-            funcs = client.find_functions_by_name(language, file_path, search_name, project_path)
+            funcs = client.find_functions_by_name(language, file_path, short_name, project_path)
 
         for func in funcs:
-            # Name regex filter (only for regex mode; exact mode already filtered by AST)
-            if name_re:
-                short_name = func.name or (func.fqn.rsplit(".", 1)[-1] if func.fqn else "")
-                if not name_re.search(short_name):
+            if use_regex:
+                name_hit = any(p.search(func.name) for p in name_patterns)
+                fqn_hit = any(p.search(func.fqn) for p in fqn_patterns)
+                if multi:
+                    if not (name_hit or fqn_hit):
+                        continue
+                elif (names and not name_hit) or (fqns and not fqn_hit):
                     continue
-
-            # FQN + signature validation
-            if not ParamsValidator.validate(
-                fuzzy_match=True,
-                fqn=(function_fqn, func.fqn),
-                signature=(function_signature, func.signature),
-            ):
+            elif multi:
+                if func.name not in names and not any(
+                    func.fqn == owner or func.fqn.endswith("." + owner) for owner in fqns
+                ):
+                    continue
+            elif fqns and not ParamsValidator.validate(fuzzy_match=True, fqn=(fqns[0], func.fqn)):
                 continue
 
+            if function_signature and not ParamsValidator.validate(
+                fuzzy_match=True, signature=(function_signature, func.signature),
+            ):
+                continue
             all_funcs.append(func)
     logger.info(
         "[realtime_get_function_by_name] 阶段2(AST提取): functions=%d, duration=%.1fms",
         len(all_funcs), (time.perf_counter() - stage_start) * 1000,
     )
-
-    all_funcs.sort(key=lambda fn: (str(fn.location.file_path), fn.location.start_line, fn.fqn))
 
     all_funcs.sort(key=lambda fn: (str(fn.location.file_path), fn.location.start_line, fn.fqn))
 

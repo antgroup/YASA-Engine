@@ -40,6 +40,21 @@ class RipgrepTool(ToolProtocol):
         else:
             raise exceptions.InvalidToolError(f"Ripgrep CLI configuration failed: {result.stderr}")
 
+    def search_regex_files(
+        self, project_path: Path, pattern: str, extensions: tuple[str, ...], timeout: int = 30,
+    ) -> list[Path]:
+        """List matching source files once without materializing each matching line."""
+        args = ["--files-with-matches", "--null"]
+        for ext in extensions:
+            args.extend(["--type-add", f"yasasource:*{ext}"])
+        args.extend(["--type", "yasasource", "-e", pattern, "--", str(project_path)])
+        result = command_util.run_binary(self.ripgrep_layout.rg_bin, args, timeout)
+        if result.returncode == 1:
+            return []
+        if result.returncode != 0:
+            raise exceptions.InvalidToolError(f"Ripgrep search failed: {result.stderr}")
+        return [Path(path) for path in result.stdout.split("\0") if path]
+
     @timed(logger, "Ripgrep", "search_regex_with_line")
     def search_regex_with_line(
         self, project_path: Path, pattern: str, timeout: int = 30
