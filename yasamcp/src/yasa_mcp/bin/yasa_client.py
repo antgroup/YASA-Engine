@@ -295,15 +295,22 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
 @cli.command()
 @click.argument("keyword", nargs=-1, required=True)
 @click.option("--use-regex", is_flag=True, default=False, help="是否使用正则匹配")
+@click.option("-C", "--context", "context_lines", type=click.IntRange(min=0), default=5, help="摘要中匹配行前后的行数，默认各 5 行")
+@click.option("-B", "--before-context", type=click.IntRange(min=0), help="单独指定匹配行之前的行数，优先于 -C")
+@click.option("-A", "--after-context", type=click.IntRange(min=0), help="单独指定匹配行之后的行数，优先于 -C")
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary 匹配片段上下文 / full 完整文件内容；也可用 true(=full) / false(=summary)")
 @click.option("--offset", type=int, default=0, help="分页偏移量")
 @click.option("--max-results", type=int, default=10, help="最多返回的文件数量，0 表示不限制")
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def keywords(ctx: click.Context, project: str, keyword: tuple[str, ...], use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
+def keywords(ctx: click.Context, project: str, keyword: tuple[str, ...],
+             context_lines: int, before_context: int | None, after_context: int | None,
+             use_regex: bool, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
     """根据关键字搜索文件内容，返回所有命中任一关键字的文件。"""
     args = {"project_path": project, "keyword": parse_multi_args(keyword), "use_regex": use_regex, "detail_level": detail_level, "offset": offset, "max_results": max_results}
+    args["before_context"] = context_lines if before_context is None else before_context
+    args["after_context"] = context_lines if after_context is None else after_context
     run_tool(ctx, "get_file_by_keyword", args, json_output=json_output)
 
 

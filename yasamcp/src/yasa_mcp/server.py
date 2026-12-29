@@ -88,6 +88,8 @@ async def get_file_by_keyword(
     offset: Annotated[int, Field(description="分页偏移量，默认 0")] = 0,
     max_results: Annotated[int, Field(description="最多返回的文件数量，0 不限制")] = 10,
     max_output_tokens: Annotated[int, Field(description="输出 token 截断上限，0 不截断")] = 0,
+    before_context: Annotated[int, Field(ge=0, description="摘要中匹配行之前的上下文行数，默认 5")] = 5,
+    after_context: Annotated[int, Field(ge=0, description="摘要中匹配行之后的上下文行数，默认 5")] = 5,
 ) -> YasaMcpResults[GetFileContentByKeywordOutput]:
     """
     根据关键字搜索文件内容
@@ -105,6 +107,8 @@ async def get_file_by_keyword(
     return await code_search_service.get_file_by_keyword(
         context,
         keyword=keyword,
+        before_context=before_context,
+        after_context=after_context,
         use_regex=use_regex,
         detail_level=detail_level,
         offset=offset,

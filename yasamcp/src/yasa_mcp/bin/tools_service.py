@@ -146,6 +146,8 @@ class YasaToolService:
         return await code_search_service.get_file_by_keyword(
             context,
             keyword=args.get("keyword", ""),
+            before_context=args.get("before_context", 5),
+            after_context=args.get("after_context", 5),
             use_regex=args.get("use_regex", False),
             detail_level=args.get("detail_level", "summary"),
             offset=args.get("offset", 0),
