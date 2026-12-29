@@ -885,28 +885,28 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsTemplateInjection",
           "fsig": "ejs.render"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsTemplateInjection",
           "fsig": "handlebars.compile"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsTemplateInjection",
           "fsig": "pug.renderFile"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsTemplateInjection",
           "fsig": "nunjucks.renderString"
