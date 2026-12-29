@@ -48,7 +48,7 @@ bash script/install.sh
 
 脚本依次做：检测 OS+架构 → 从 OSS 下载 4 个 native 引擎到 `~/.yasamcp/tools/<平台>/` → 从 [GitHub Releases](https://github.com/antgroup/YASA-Engine/releases) 解析最新 release tag 并下载 `yasamcp-<plat>.tar.gz` 到 `~/.yasamcp/yasamcp-cli/` → 写 `config.json` → 把 `~/.yasamcp/yasamcp-cli` 加入 `PATH`、导出 `YASA_MCP_BIN_DIR=~/.yasamcp/tools` → 末尾自检 `yasamcp --version`。
 
-**自动跳过已安装部件**：若 `tools/<平台>` 下 4 个引擎目录齐全，跳过引擎下载；若 `yasamcp-cli/yasamcp` 已存在且可执行，跳过 CLI 下载。重复运行只会补装缺失部分，不会覆盖已装好的。
+**自动跳过已安装部件**：若 `tools/<平台>` 下 4 个引擎的二进制文件齐全，跳过引擎下载；若 `yasamcp-cli/yasamcp` 已存在且可执行，跳过 CLI 下载。若缺少引擎文件，脚本会先校验新工具包，确认文件齐全后再替换平台目录。
 
 ### 可配置安装
 
