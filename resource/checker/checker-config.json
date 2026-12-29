@@ -35,6 +35,11 @@
     "description": "CallGraph采集checker"
   },
   {
+    "checkerId": "js_unsafe_finally",
+    "checkerPath": "checker/quality/js-unsafe-finally-checker.ts",
+    "description": "Detect control transfers that can override pending completions in JavaScript and TypeScript finally blocks"
+  },
+  {
     "checkerId": "sanitizer",
     "checkerPath": "checker/sanitizer/sanitizer-checker.ts",
     "description": "Sanitizer checker",
