@@ -201,6 +201,15 @@
     "description": "PHP污点追踪-对外默认使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-php-template",
+    "checkerIds": [
+      "taint_flow_php_template_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "PHP Twig/Blade 动态模板注入检查规则包"
+  },
+  {
     "checkerPackId": "callchain-php",
     "checkerIds": [
       "callchain_php"

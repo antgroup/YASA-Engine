@@ -185,6 +185,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
   },
   {
+    "checkerId": "taint_flow_php_template_input",
+    "checkerPath": "checker/taint/php/php-template-taint-checker.ts",
+    "description": "PHP Twig/Blade 动态模板注入 checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_php_template.json"
+  },
+  {
     "checkerId": "taint_flow_test",
     "checkerPath": "checker/taint/test-taint-checker.ts",
     "description": "taint_flow_test，回归测试使用，不推荐外部使用",
