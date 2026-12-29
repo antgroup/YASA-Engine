@@ -777,9 +777,6 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     }
   }
 
-  // prepare the output and report directories
-  cleanReportDir(Config.reportDir)
-
   const JavaScriptAnalyzer = require('../engine/analyzer/javascript/common/js-analyzer')
   const EggAnalyzer = require('../engine/analyzer/javascript/egg/egg-analyzer')
 
@@ -814,15 +811,16 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   let Analyzer: any
   if (Config.analyzer && Config.analyzer !== '') {
     Analyzer = (analyzerEnum as any)[Config.analyzer]
-    Config.language = (analyzerLanguage as any)[Config.analyzer]
-    if (!Analyzer || Analyzer === '') {
+    if (!Object.prototype.hasOwnProperty.call(analyzerEnum, Config.analyzer) || !Analyzer) {
       handleException(
         null,
         'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
         'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
       )
+      setExitCode(ErrorCode.config_error)
       return
     }
+    Config.language = (analyzerLanguage as any)[Config.analyzer]
   } else {
     if (!Config.language || Config.language === '') {
       handleException(null, 'language or analyzer must be set', 'language or analyzer must be set')
@@ -855,6 +853,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     Config.analyzer = f
     Analyzer = (analyzerEnum as any)[Config.analyzer]
   }
+  // Keep previous findings intact if analyzer selection fails.
+  cleanReportDir(Config.reportDir)
   yasaLog(`Analysis language: ${Config.language}`, 'init')
   yasaLog(`Analysis analyzer: ${Config.analyzer}`, 'init')
   logScanInit(performanceTracker)
