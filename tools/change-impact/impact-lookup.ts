@@ -15,6 +15,7 @@
 import Database from 'better-sqlite3'
 import * as path from 'path'
 import * as fs from 'fs'
+import { isatty } from 'tty'
 import { Command } from 'commander'
 
 // === 公开类型契约 ===
@@ -1486,11 +1487,14 @@ export class ChangeImpactLookup {
 // === CLI 入口（仅在直接执行时跑） ===
 
 /**
- * 解析 --changes 参数：可以是 inline JSON 字符串，也可以是 `@/path/to/file.json`。
+ * 解析 --changes 参数：内联 JSON、`@file` 或标准输入（`-`）。
  */
 function parseChangesArg(raw: string): Change[] {
   let text: string
-  if (raw.startsWith('@')) {
+  if (raw === '-') {
+    if (isatty(0)) throw new Error('Pipe a JSON array to --changes - or use --changes @file')
+    text = fs.readFileSync(0, 'utf8')
+  } else if (raw.startsWith('@')) {
     text = fs.readFileSync(raw.slice(1), 'utf8')
   } else {
     text = raw
@@ -1519,7 +1523,7 @@ function runCli(argv: string[]): void {
     .name('impact-lookup')
     .description('变更影响分析（基于离线数据流 DB 的 evidence 并集）')
     .requiredOption('--db <path>', '离线 dataflow.db 路径')
-    .requiredOption('--changes <json>', 'JSON 数组或 @file 路径')
+    .requiredOption('--changes <json>', 'JSON 数组、@file 路径或 -（从标准输入读取）')
     .action((opts: { db: string; changes: string }) => {
       const changes = parseChangesArg(opts.changes)
       const lookup = new ChangeImpactLookup(opts.db)

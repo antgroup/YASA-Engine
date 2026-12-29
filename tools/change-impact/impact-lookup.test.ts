@@ -8,6 +8,7 @@
  */
 
 import * as assert from 'assert'
+import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -292,6 +293,56 @@ describe('ManualChangeImpactCases', () => {
       JSON.stringify(result, null, 2),
     )
   }
+
+  describe('--changes -', function () {
+    this.timeout(15000)
+
+    function pipe(input: string) {
+      const result = spawnSync(
+        process.execPath,
+        ['--require', require.resolve('tsx/cjs'), require.resolve('./impact-lookup'), '--db', dbPath, '--changes', '-'],
+        { input, encoding: 'utf8', timeout: 10000 },
+      )
+      if (result.error) throw result.error
+      return result
+    }
+
+    it('reads a multiline UTF-8 array larger than a command line', () => {
+      const file = 'src/routes/入口.ts'
+      const db = new Database(dbPath)
+      try {
+        db.prepare('UPDATE entrypoints SET file = ? WHERE ep_id = ?').run(file, 'EP_A')
+      } finally {
+        db.close()
+      }
+      const changes = [{ file, startLine: 15, endLine: 15 }]
+      const result = pipe(' '.repeat(70000) + JSON.stringify(changes, null, 2) + '\n')
+      assert.strictEqual(result.status, 0, result.stderr)
+      const actual: LookupResult = JSON.parse(result.stdout)
+      assert.deepStrictEqual(epIds(actual), ['EP_A'])
+      assert.deepStrictEqual(actual, runLookup(dbPath, changes))
+    })
+
+    it('accepts an empty array', () => {
+      const result = pipe('[]')
+      assert.strictEqual(result.status, 0, result.stderr)
+      assert.deepStrictEqual(JSON.parse(result.stdout), runLookup(dbPath, []))
+    })
+
+    it('validates piped items before running the lookup', () => {
+      const result = pipe('[{"file":"src/routes/a.ts","startLine":15}]')
+      assert.strictEqual(result.status, 1)
+      assert.strictEqual(result.stdout, '')
+      assert.match(result.stderr, /^Error: change item must have /m)
+    })
+
+    it('rejects trailing data after a complete array', () => {
+      const result = pipe('[]\n[]')
+      assert.strictEqual(result.status, 1)
+      assert.strictEqual(result.stdout, '')
+      assert.match(result.stderr, /^SyntaxError:/m)
+    })
+  })
 
   it('entrypoint body change → only EP_A', () => {
     assertCase(
