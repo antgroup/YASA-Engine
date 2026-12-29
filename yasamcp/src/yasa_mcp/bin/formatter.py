@@ -25,6 +25,7 @@ from yasa_mcp.service.models import (
     GetFunctionDefByFunctionCallOutput,
     GetFunctionDefOutput,
     GetFunctionReferenceOutput,
+    ImportResult,
     QuerySymbolResult,
     RouterDef,
     YasaMcpResults,
@@ -238,6 +239,12 @@ class FunctionDefRenderer(BaseRenderer):
         return out
 
 
+class ImportRenderer(BaseRenderer):
+    def render(self, item: ImportResult) -> list[str]:
+        line = Color.location(f"  line {item.line}") if item.line > 0 else ""
+        return [f"{Color.kind('import')}{Color.name(item.module)}{line}"]
+
+
 class KeywordRenderer(BaseRenderer):
     """``GetFileContentByKeywordOutput`` 渲染器。"""
 
@@ -356,6 +363,7 @@ class TextFormatStrategy:
     """
 
     RENDERERS: dict[type, BaseRenderer] = {
+        ImportResult: ImportRenderer(),
         QuerySymbolResult: SearchSymbolRenderer(),
         GetClassDefOutput: ClassDefRenderer(),
         GetFunctionDefOutput: FunctionDefRenderer(),

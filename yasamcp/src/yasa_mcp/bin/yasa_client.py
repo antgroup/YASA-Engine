@@ -116,7 +116,7 @@ from yasa_mcp.bin.param_utils import parse_multi_args, normalize_detail
 class OrderedCommandGroup(click.Group):
     """自定义命令顺序，避免 Click 默认字母序。"""
     COMMAND_ORDER = [
-        "init", "status", "search", "class", "func", "keywords",
+        "init", "status", "imports", "search", "class", "func", "keywords",
         "api", "callers", "callees", "callgraph", "server",
     ]
 
@@ -214,6 +214,26 @@ def status(ctx: click.Context, project: str) -> None:
 # ---------------------------------------------------------------------------
 # search
 # ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.argument("file_path", type=click.STRING)
+@click.option("--fuzzy", is_flag=True, help="启用路径后缀匹配，默认使用项目相对路径精确查询")
+@click.option("--max-results", type=click.IntRange(min=0), default=0, help="最多返回的导入条数，0 表示不限制")
+@click.option("-j", "--json", "json_output", is_flag=True, help="以 JSON 格式输出结果")
+@click.option("-p", "--project", required=True, type=click.Path(dir_okay=True, resolve_path=True),
+              envvar="YASA_MCP_PROJECT", help="分析好的仓库路径，也可设置环境变量 YASA_MCP_PROJECT")
+@click.pass_context
+def imports(ctx: click.Context, project: str, file_path: str, fuzzy: bool,
+            max_results: int, json_output: bool) -> None:
+    """查询 CodeGraph 记录的文件导入模块和源码行号。"""
+    args = {
+        "project_path": project,
+        "file_path": file_path,
+        "fuzzy_match": fuzzy,
+        "max_results": max_results,
+    }
+    run_tool(ctx, "get_import_by_file", args, json_output=json_output)
 
 
 @cli.command()
