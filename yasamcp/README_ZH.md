@@ -31,13 +31,13 @@ yasamcp 由一个 **CLI 二进制** + **4 个 native 引擎**（`yasa` / `codegr
 ### 一键安装（无需 clone）
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash
 ```
 
 也支持传参数（`--home`、`--skip-path`、`--tools`、`--yasamcp` 等同样可用）：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | sh -s -- --home /opt/yasamcp
+curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash -s -- --home /opt/yasamcp
 ```
 
 ### 已 clone 本仓库
@@ -73,7 +73,14 @@ bash script/install.sh --skip-path                      # 不改 shell rc
 HTTPS_PROXY=http://127.0.0.1:7890 bash script/install.sh   # 换成你本地代理地址
 ```
 
-> `curl | sh` 方式同样支持代理：`HTTPS_PROXY=http://127.0.0.1:7890 curl -fsSL <url> | sh`。
+通过管道安装时，让下载安装脚本和工具包的命令都使用代理。
+
+```bash
+(
+  export HTTPS_PROXY=http://127.0.0.1:7890
+  curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash
+)
+```
 
 ### 脚本下载失败？手动下载再装（兜底）
 
