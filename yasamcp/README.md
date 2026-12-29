@@ -122,6 +122,7 @@ The CLI and MCP processes write daily logs to `~/.yasamcp/logs/YYYY-MM-DD.log`. 
 
 | CLI subcommand | MCP tool | Purpose |
 |----------------|----------|---------|
+| `doctor` | — | Check native tools |
 | `init` | — | Initialize the project's analysis cache (CLI only) |
 | `status` | — | Check cache status (CLI only) |
 | `search` | `search_symbol` | Unified symbol search |
@@ -155,7 +156,13 @@ yasamcp class HttpUtil -p /path/to/project -j
 
 ## CLI Tools
 
-Common conventions: tools other than `init` require `-p/--project <project>` or the `YASA_MCP_PROJECT` environment variable. Use `-j/--json` for JSON output and `-h` for help. Parameters marked as accepting multiple values can take several values in one call.
+Common conventions: query commands require `-p/--project <project>` or the `YASA_MCP_PROJECT` environment variable. Use `-j/--json` for JSON output and `-h` for help. Parameters marked as accepting multiple values can take several values in one call.
+
+### `doctor` — Check native tools
+
+Run `yasamcp doctor` to inspect the native tool root used by queries, or `yasamcp doctor -b /path/to/tools -j` to check a candidate root without saving it. No project is required.
+
+The check looks for the four primary executables and checks execute access. It exits with code 1 on a layout or file error. It does not launch tools, test their versions, change permissions or write configuration.
 
 ### `init` — Initialize the cache
 

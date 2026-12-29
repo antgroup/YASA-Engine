@@ -120,6 +120,7 @@ CLI 与 MCP 进程的运行日志按天写入 `~/.yasamcp/logs/YYYY-MM-DD.log`�
 
 | CLI 子命令 | MCP 工具 | 作用 |
 |------------|----------|------|
+| `doctor` | —— | 检查原生工具 |
 | `init` | —— | 初始化项目分析缓存（仅 CLI） |
 | `status` | —— | 查询缓存状态（仅 CLI） |
 | `search` | `search_symbol` | 统一符号搜索 |
@@ -154,7 +155,13 @@ yasamcp class HttpUtil -p /path/to/project -j
 
 ## CLI 工具
 
-通用约定：非 `init` 工具需 `-p/--project <项目>`（或环境变量 `YASA_MCP_PROJECT`），`-j/--json` JSON 输出，`-h` 查看帮助。标注「多值」的参数支持一次传多个。
+通用约定：查询命令需 `-p/--project <项目>`（或环境变量 `YASA_MCP_PROJECT`），`-j/--json` JSON 输出，`-h` 查看帮助。标注「多值」的参数支持一次传多个。
+
+### `doctor` —— 检查原生工具
+
+用 `yasamcp doctor` 检查普通查询使用的引擎根目录，或用 `yasamcp doctor -b /path/to/tools -j` 临时检查指定目录并输出 JSON。无需指定项目。
+
+命令检查四个主要工具文件及执行权限。目录布局或文件检查失败时退出码为 1。检查不会启动工具、验证版本、更改权限或写入配置。
 
 ### `init` —— 初始化缓存
 
