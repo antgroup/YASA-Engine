@@ -210,6 +210,10 @@ yasamcp api UserService.query -p /path/to/project -j
 
 ### `callers` —— 查函数被调用位置
 
+用 `--by-file` 按调用点所在文件汇总当前页的引用，按引用数从多到少排列。每个文件列出引用数、去重的行号和已知调用方名称。同一行可以有多条引用。
+
+先对引用分页，再按文件汇总。运行 `yasamcp callers handleRequest --by-file --max-results 0 -p /path/to/project` 可汇总所有返回的引用。加 `-j` 输出 JSON 时，`total_count` 为本页的文件数。
+
 ```bash
 yasamcp callers handleRequest -p /path/to/project
 yasamcp callers handleRequest --file-path src/web/Foo.java --line 42 -p /path/to/project

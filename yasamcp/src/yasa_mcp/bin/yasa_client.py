@@ -336,14 +336,17 @@ def api(ctx: click.Context, project: str, api_name: tuple[str, ...], use_regex: 
 @click.option("--file-path", default="", help="调用点所在文件路径，使用相对路径")
 @click.option("--line", type=int, default=0, help="调用点行号")
 @click.option("--use-regex", is_flag=True, default=False, help="是否使用正则匹配")
+@click.option("--by-file", is_flag=True, help="按文件汇总当前页的引用、行号及调用方，配合 --max-results 0 汇总全部引用")
 @click.option("--offset", type=int, default=0, help="分页偏移量")
 @click.option("--max-results", type=int, default=10, help="最大返回结果数，0 表示不限制")
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def callers(ctx: click.Context, project: str, name: str, fqn: str, file_path: str, line: int, use_regex: bool, offset: int, max_results: int, json_output: bool) -> None:
+def callers(ctx: click.Context, project: str, name: str, by_file: bool, fqn: str, file_path: str, line: int, use_regex: bool, offset: int, max_results: int, json_output: bool) -> None:
     """获取函数被调用的位置，即查找谁在什么文件、什么行调用了指定函数。"""
     args = {"project_path": project, "name": name, "function_fqn": fqn, "file_path": file_path, "line": line, "use_regex": use_regex, "offset": offset, "max_results": max_results}
+    if by_file:
+        args["by_file"] = True
     run_tool(ctx, "get_reference_by_function", args, json_output=json_output)
 
 
