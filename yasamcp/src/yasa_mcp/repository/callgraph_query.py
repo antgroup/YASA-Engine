@@ -584,6 +584,9 @@ class CallgraphSqlAccessor:
         target_node_ids: list[str],
         limit: int = 0,
         offset: int = 0,
+        *,
+        file_path: str = "",
+        line: int = 0,
     ) -> list[dict]:
         if not target_node_ids:
             return []
@@ -598,10 +601,18 @@ class CallgraphSqlAccessor:
               ON e.call_site_id = cs.call_site_id AND e.language = cs.language
             WHERE e.language = ? AND e.target_node_id IN ({placeholders})
               AND e.call_site_id IS NOT NULL
+        """
+        params: list[Any] = [language.value, *ids]
+        if file_path:
+            sql += " AND cs.call_site_sourcefile = ?"
+            params.append(file_path)
+        if line > 0:
+            sql += " AND cs.call_site_start_line = ?"
+            params.append(line)
+        sql += """
             ORDER BY cs.call_site_sourcefile, cs.call_site_start_line, cs.call_site_start_col,
                      e.source_node_id, e.target_node_id
         """
-        params: list[Any] = [language.value, *ids]
         if limit > 0:
             sql += " LIMIT ?"
             params.append(limit)

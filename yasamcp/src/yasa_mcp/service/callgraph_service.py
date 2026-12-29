@@ -463,6 +463,8 @@ def get_reference_by_function(
             target_node_ids,
             limit=limit,
             offset=offset,
+            file_path=_normalize_callsite_path(project_path, file_path) if file_path else "",
+            line=line,
         )
         stage2_ms = (time.perf_counter() - stage2_start) * 1000
         log_util.info(
