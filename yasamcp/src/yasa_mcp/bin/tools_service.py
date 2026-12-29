@@ -150,6 +150,8 @@ class YasaToolService:
             detail_level=args.get("detail_level", "summary"),
             offset=args.get("offset", 0),
             max_results=args.get("max_results", 10),
+            include_globs=args.get("include_globs"),
+            exclude_globs=args.get("exclude_globs"),
             max_output_tokens=args.get("max_output_tokens", 0),
         )
 

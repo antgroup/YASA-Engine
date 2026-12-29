@@ -201,6 +201,14 @@ yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex
 ```
 
+重复使用 `--include` 可保留匹配任一模式的文件。`--exclude` 优先。以下命令搜索 `src` 下的 Python 和 TypeScript 文件，并排除测试目录及以 `test_` 开头的 Python 文件。
+
+```bash
+yasamcp keywords TODO FIXME -p /path/to/project --include 'src/*.py' --include 'src/*.ts' --exclude 'src/tests/*' --exclude 'test_*.py'
+```
+
+请给模式加引号以免终端提前展开。不含 `/` 的模式匹配任意目录下的文件名，含 `/` 的模式匹配项目相对路径。采用 Python `fnmatchcase` 规则，区分大小写，`*` 可跨目录匹配。过滤只缩小 ripgrep 的命中范围，在分页和读取片段前生效。MCP 工具 `get_file_by_keyword` 可通过字符串数组 `include_globs` 和 `exclude_globs` 使用相同的模式。
+
 ### `api` —— 按接口名反查实现
 
 ```bash
