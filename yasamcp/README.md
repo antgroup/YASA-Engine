@@ -33,13 +33,13 @@ yasamcp consists of a **CLI binary** and **four native engines** (`yasa` / `code
 ### One-command installation (no clone required)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash
 ```
 
 You can also pass options, including `--home`, `--skip-path`, `--tools`, and `--yasamcp`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | sh -s -- --home /opt/yasamcp
+curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash -s -- --home /opt/yasamcp
 ```
 
 ### Installing from a cloned repository
@@ -75,7 +75,14 @@ bash script/install.sh --skip-path                    # Leave shell rc files unc
 HTTPS_PROXY=http://127.0.0.1:7890 bash script/install.sh   # Replace with your local proxy address
 ```
 
-> The `curl | sh` method also supports a proxy: `HTTPS_PROXY=http://127.0.0.1:7890 curl -fsSL <url> | sh`.
+For a piped install, set the proxy for both the script download and the downloads that the installer starts.
+
+```bash
+(
+  export HTTPS_PROXY=http://127.0.0.1:7890
+  curl -fsSL https://raw.githubusercontent.com/antgroup/YASA-Engine/main/yasamcp/script/install.sh | bash
+)
+```
 
 ### If downloads fail: install from manually downloaded archives
 
