@@ -25,8 +25,8 @@ class PythonDefaultTaintChecker extends PythonTaintAbstractChecker {
    * constructor
    * @param resultManager
    */
-  constructor(resultManager: any) {
-    super(resultManager, 'taint_flow_python_input')
+  constructor(resultManager: any, checkerId = 'taint_flow_python_input') {
+    super(resultManager, checkerId)
     this.entryPoints = []
   }
 

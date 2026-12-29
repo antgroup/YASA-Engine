@@ -133,6 +133,15 @@
     "description": "python污点追踪-蚂蚁内部使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-python-template",
+    "checkerIds": [
+      "taint_flow_python_template_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python 动态模板注入检查规则包"
+  },
+  {
     "checkerPackId": "taint-flow-python-skill-script",
     "checkerIds": [
       "taint_flow_python_skill_script_input",

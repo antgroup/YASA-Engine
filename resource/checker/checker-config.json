@@ -149,6 +149,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_python.json"
   },
   {
+    "checkerId": "taint_flow_python_template_input",
+    "checkerPath": "checker/taint/python/python-template-taint-checker.ts",
+    "description": "Python Flask/Jinja2/Mako 动态模板注入 checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python_template.json"
+  },
+  {
     "checkerId": "taint_flow_python_django_input",
     "checkerPath": "checker/taint/python/django-taint-checker.ts",
     "description": "python Django框架 entrypoint采集以及框架source添加"
