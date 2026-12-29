@@ -819,11 +819,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     Analyzer = (analyzerEnum as any)[Config.analyzer]
     Config.language = (analyzerLanguage as any)[Config.analyzer]
     if (!Analyzer || Analyzer === '') {
-      handleException(
-        null,
-        'analyzer set failed,now YASA supported EggAnalyzer|GrammyAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|GrammyAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
-      )
+      const message = `analyzer set failed,now YASA supported ${Object.keys(analyzerEnum).join('|')}`
+      handleException(null, message, message)
       return
     }
   } else {
