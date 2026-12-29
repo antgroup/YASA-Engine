@@ -30,6 +30,11 @@
     "description": "antql_hasproperty"
   },
   {
+    "checkerId": "js_duplicate_switch_case",
+    "checkerPath": "checker/quality/js-duplicate-switch-case-checker.ts",
+    "description": "Detect duplicate constant switch cases in JavaScript and TypeScript"
+  },
+  {
     "checkerId": "callgraph",
     "checkerPath": "checker/callgraph/callgraph-checker.ts",
     "description": "CallGraph采集checker"
