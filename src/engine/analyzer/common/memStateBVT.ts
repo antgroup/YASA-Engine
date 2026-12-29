@@ -31,9 +31,11 @@ function writeValueBVT(fields: any, index: any, value: any, br: any, br_index: a
     if (!tree || tree.vtype !== 'BVT') {
       const oldTree = tree
       tree = new BVTValue('', `<BVT_create>`, {})
-      tree.raw_value = oldTree
+      // 若当前分支槽位尚未写入（getChild 返回 null/undefined），则继承父 BVT 保存的分支前原始值
+      const fallbackVal = oldTree != null ? oldTree : parentBvt?.raw_value
+      tree.raw_value = fallbackVal
       // 保留原始值的类型信息
-      if (oldTree?.rtype) tree.rtype = oldTree.rtype
+      if (fallbackVal?.rtype) tree.rtype = fallbackVal.rtype
       parentBvt.setChild(pname, tree)
     }
     if (i < br.length - 1) {
@@ -41,10 +43,6 @@ function writeValueBVT(fields: any, index: any, value: any, br: any, br_index: a
       write(tree.getChild(c), br, i + 1, tree, c)
     } else {
       const c = br[br.length - 1]
-      const oldVal = tree.getChild(c)
-      if (oldVal) {
-        tree.setChild(`${c}_`, oldVal)
-      }
       tree.setChild(c, value)
     }
   }
@@ -52,17 +50,17 @@ function writeValueBVT(fields: any, index: any, value: any, br: any, br_index: a
   if (br && br.length > 0) {
     // initialize the BVT root node
     let old_value = fields[index]
-    if (!old_value) {
-      const oldValue = old_value
+    if (old_value === undefined || old_value === null) {
       old_value = new BVTValue(scope.qid, `<BVT_${index}>`, {})
-      old_value.raw_value = oldValue  // 直接设置 raw_value，不通过 setter
+      old_value.raw_value = undefined // 直接设置 raw_value，标记分支前不存在该变量
     } else if (old_value.vtype !== 'BVT') {
-      old_value = createBVT(scope.qid, br, old_value, value.ast?.node, index)
+      old_value = createBVT(scope.qid, br, old_value, value?.ast?.node, index)
     }
     fields[index] = old_value
     // 标记此 scope 有 BVT 字段，供 mergeLeafValues parent 链跳跃使用
     scope._hasBVTFields = true
-    write(old_value, br, br_index, old_value, index)
+    const startIdx = typeof br_index === 'number' && br_index >= 0 && br_index < br.length ? br_index : 0
+    write(old_value, br, startIdx, old_value, index)
   } else if (scope.pointerReference) {
     // overwrite directly
     Object.assign(fields[index], value)
@@ -72,11 +70,13 @@ function writeValueBVT(fields: any, index: any, value: any, br: any, br_index: a
 }
 
 /**
- *
+ * 为分支写入构造多层 BVT 节点，并将分支前原值保存在 raw_value 中
  * @param qidPrefix
  * @param br
  * @param old_value
  * @param node
+ * @param fieldIndex
+ * @returns {*}
  */
 function createBVT(qidPrefix: string, br: any, old_value: any, node: any, fieldIndex?: string): any {
   if (!br || br.length === 0) {
@@ -84,15 +84,19 @@ function createBVT(qidPrefix: string, br: any, old_value: any, node: any, fieldI
   }
 
   const currentChar = br[0]
-
-  const nestedBVT = createBVT(qidPrefix, br.slice(1), old_value, node)
   let sig = '<NodeLocUnknown>'
   if (node?.loc?.sourcefile && typeof node?.loc?.sourcefile === 'string') {
     sig = `${node.loc?.sourcefile.substring((node.loc?.sourcefile.lastIndexOf('/') || 0) + 1, node.loc?.sourcefile.lastIndexOf('.'))}_${node.loc?.start?.line}_${node.loc?.start?.column}_${node.loc?.end?.line}_${node.loc?.end?.column}`
   }
   // 字段索引加入 sig，避免同一对象不同字段写入因共享 AST 节点位置导致 UUID 碰撞
   const indexPart = fieldIndex ? `_${fieldIndex}` : ''
-  const bvt = new BVTValue(qidPrefix, `<BVT_${sig}${indexPart}_${br}>`, { [currentChar]: nestedBVT })
+  const childrenData: Record<string, any> = {}
+  if (br.length > 1) {
+    childrenData[currentChar] = createBVT(qidPrefix, br.slice(1), old_value, node, fieldIndex)
+  }
+  const bvt = new BVTValue(qidPrefix, `<BVT_${sig}${indexPart}_${br}>`, childrenData)
+  // 将分支前原始值保存在 raw_value 中，供未修改分支回退读取及单分支合并使用
+  bvt.raw_value = old_value
   // 保留原始值的类型信息，供分支读取时传播
   if (old_value?.rtype) bvt.rtype = old_value.rtype
   return bvt
@@ -107,69 +111,60 @@ function createBVT(qidPrefix: string, br: any, old_value: any, node: any, fieldI
  */
 function readValue(value: any, br: any, br_index: any): any {
   /**
+   * 当当前分支未写入该变量时，回退读取 BVT 上保存的分支前原始值（raw_value）
+   * @param tree
+   * @param i
+   * @returns {*}
+   */
+  function resolveFallback(tree: any, i: number): any {
+    const rawVal = tree.raw_value
+    if (rawVal === undefined || rawVal === null) {
+      return undefined
+    }
+    if (rawVal.vtype) {
+      return rawVal
+    }
+    const sv = new SymbolValue('', {
+      sid: `<treeBranch_br${i}>${tree.sid}`,
+      qid: `<treeBranch_br${i}>${tree.qid}`,
+      field: rawVal,
+    })
+    // 分支回退时保留 BVT 上保存的类型信息
+    if (tree.rtype) sv.rtype = tree.rtype
+    return sv
+  }
+
+  /**
    *
    * @param tree
    * @param br
    * @param i
    */
   function read(tree: any, br: any, i: number): any {
-    if (i < br.length - 1) {
-      const c = br[i]
-      const children = tree?.children
-      if (
-        !children ||
-        (children &&
-          typeof children === 'object' &&
-          typeof children.hasOwnProperty === 'function' &&
-          !children.hasOwnProperty(c))
-      ) {
-        if (tree?.vtype !== 'BVT') {
-          return tree
-        }
-        const { value } = tree
-        if (value.vtype) {
-          return value
-        }
-        const sv = new SymbolValue('', {
-          sid: `<treeBranch_br${i}>${tree.sid}`,
-          qid: `<treeBranch_br${i}>${tree.qid}`,
-          field: value,
-        })
-        // 分支回退时保留 BVT 上保存的类型信息
-        if (tree.rtype) sv.rtype = tree.rtype
-        return sv
-      }
-      return read(children[c], br, i + 1)
-    }
-    // else if (!tree || !tree.children)
     if (!tree) return tree
     if (tree.vtype !== 'BVT') return tree
+    if (i >= br.length) {
+      return resolveFallback(tree, i)
+    }
 
-    const this_br = br[i]
-    if (
-      tree?.children &&
-      typeof tree?.children?.hasOwnProperty === 'function' &&
-      tree.children.hasOwnProperty(this_br)
-    ) {
-      return tree.children[this_br]
+    const c = br[i]
+    const child = typeof tree.getChild === 'function' ? tree.getChild(c) : tree.children?.[c]
+    if (child == null) {
+      return resolveFallback(tree, i)
     }
-    const pval = tree.value
-    if (pval.vtype) {
-      return pval
+    if (i < br.length - 1) {
+      return read(child, br, i + 1)
     }
-    const sv2 = new SymbolValue('', {
-      sid: `<treeBranch_br${i}>${tree.sid}`,
-      qid: `<treeBranch_br${i}>${tree.qid}`,
-      field: pval,
-    })
-    // 分支回退时保留 BVT 上保存的类型信息
-    if (tree.rtype) sv2.rtype = tree.rtype
-    return sv2
+    return child
   }
 
   if (!value) return value
   if (value.vtype === 'BVT') {
-    return read(value, br, br_index)
+    if (!br || br.length === 0) {
+      return value
+    }
+    const startIdx = typeof br_index === 'number' && br_index >= 0 ? br_index : 0
+    return read(value, br, startIdx)
   }
   return value
 }
@@ -271,10 +266,21 @@ function mergeLeafValues(scope: any, brs: any, br_index: any, parent: any, visit
 
   visited.add(scope)
   if (scope.vtype === 'BVT') {
+    if (!brs || brs.length === 0) return scope
     const c = brs[br_index]
     if (br_index < brs.length - 1) {
-      const { children } = scope
-      return mergeLeafValues(children[c], brs, br_index + 1, scope, visited)
+      const child = typeof scope.getChild === 'function' ? scope.getChild(c) : scope.children?.[c]
+      if (child != null && !visited.has(child)) {
+        if (child.vtype === 'BVT') {
+          // 嵌套 BVT 节点：继续沿分支路径下钻一层，保持当前外层 BVT 作为 parent
+          mergeLeafValues(child, brs, br_index + 1, scope, visited)
+        } else {
+          // 非 BVT 对象/作用域（如外层分支新建的对象，其内部字段的 BVT 仍从深度 0 开始建立）：
+          // 递归合并内部字段时，br_index 重置为 0、parent 重置为 null，不提前塌缩外层 BVT
+          mergeLeafValues(child, brs, 0, null, visited)
+        }
+      }
+      return scope
     }
     let vs: any
     let numChildren = 0
@@ -283,7 +289,9 @@ function mergeLeafValues(scope: any, brs: any, br_index: any, parent: any, visit
       vs = unionValue(vs, val)
       numChildren++
     }
-    if (numChildren < 2 && scope.value) vs = unionValue(vs, scope.value)
+    if (numChildren < 2 && scope.raw_value !== undefined && scope.raw_value !== null) {
+      vs = unionValue(vs, scope.raw_value)
+    }
     if (parent) {
       parent.setChild(brs[br_index - 1], vs)
       return parent
@@ -452,12 +460,14 @@ function reduceBVTScope(scope: any, visited: Set<any>): any {
  * fold the BVT tree by merging the leaves
  * @param scope
  * @param lstate
- * @param rstate
- * @param brs
+ * @param _brs
  * @returns {*}
  */
-function unionValuesBVT(scope: any, lstate: any, brs: any): any {
-  return mergeLeafValues(scope, lstate.brs, brs.length, null, new Set())
+function unionValuesBVT(scope: any, lstate: any, _brs?: any): any {
+  const targetBrs = lstate?.brs
+  if (!targetBrs || targetBrs.length === 0) return scope
+  // 从 BVT 根节点（br_index = 0）沿 targetBrs 下钻至当前结束的分支层进行合并，避免提前塌缩外层 BVT
+  return mergeLeafValues(scope, targetBrs, 0, null, new Set())
 }
 
 /**

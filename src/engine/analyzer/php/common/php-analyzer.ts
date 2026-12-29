@@ -2185,7 +2185,7 @@ class PhpAnalyzer extends Analyzer {
           this._throwSignal = savedThrow || this._throwSignal
           this._continueSignal = savedContinue
 
-          MemState.unionValues([scope, scope], substates, lstate.brs)
+          MemState.unionValues([scope, scope], substates, state.brs)
           this.postBranchProcessing(node, test, state, lstate)
         }
       }

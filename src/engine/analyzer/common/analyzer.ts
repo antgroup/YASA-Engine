@@ -1740,7 +1740,7 @@ class Analyzer extends BaseAnalyzer {
 
           this.processInstruction(scope, node.consequent, lstate)
 
-          MemState.unionValues([scope, scope], substates, lstate.brs)
+          MemState.unionValues([scope, scope], substates, state.brs)
 
           this.postBranchProcessing(node, test, state, lstate)
         }
