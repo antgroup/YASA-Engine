@@ -93,9 +93,11 @@ def test_locate_with_complete_position_normalizes_path_and_skips_ripgrep(
     ("project", "file_path", "expected"),
     [
         ("/repo", "/repo/src/app.py", "src/app.py"),
+        (r"\repo", r"\repo\src\app.py", "src/app.py"),
         ("/repo", "/repo-other/app.py", "/repo-other/app.py"),
         ("C:/repo", "C:/repo/src/app.py", "src/app.py"),
         ("C:/repo", "D:/repo/src/app.py", "D:/repo/src/app.py"),
+        (r"\\server\share\repo", r"\\server\share\repo\src\app.py", "src/app.py"),
         ("repo", "repo/src/app.py", "repo/src/app.py"),
     ],
 )
