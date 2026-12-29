@@ -378,14 +378,14 @@ class CallgraphSqlAccessor:
         lang = language.value
         # 模糊：fqn 语义为 endswith，且支持用户自带 % 通配符（对齐 duckdb_repo）
         if fuzzy_match and "%" not in function_fqn:
-            pat = f"%{_escape_like_literal(''.join(function_fqn.split()))}"
+            suffix = "".join(function_fqn.split())
             rows = self._q(
                 """
                 SELECT node_id, full_name FROM cg_nodes
                 WHERE language = ? AND is_external = TRUE
-                  AND REPLACE(full_name, ' ', '') LIKE ? ESCAPE '\\'
+                  AND ends_with(REPLACE(full_name, ' ', ''), ?)
                 """,
-                [lang, pat],
+                [lang, suffix],
             )
         elif fuzzy_match:
             rows = self._q(
