@@ -1755,22 +1755,61 @@ class Analyzer extends BaseAnalyzer {
    * @param node
    * @param state
    */
-  processSwitchStatement(scope: ScopeType, node: SwitchStatement, state: State): VoidValueType {
+  processSwitchStatement(
+    scope: ScopeType,
+    node: SwitchStatement,
+    state: State
+  ): VoidValueType {
     // cases: [ SwitchCase ]
     const test = this.processInstruction(scope, node.discriminant, state)
-    if (test && test.type === 'Literal') {
-      const testValue = (test as any as Literal).value
+    const constantValue = (value: any): { value: unknown } | undefined => {
+      if (
+        !value ||
+        (value.type !== 'Literal' && value.vtype !== 'primitive') ||
+        value.taint?.isTaintedRec
+      ) {
+        return undefined
+      }
+      if (!('value' in value) && !('raw_value' in value)) return undefined
+      const raw = 'raw_value' in value ? value.raw_value : value.value
+      // Literal wrappers can also contain AST nodes; only scalar values are definite.
+      if (
+        raw !== null &&
+        (typeof raw === 'object' || typeof raw === 'function')
+      )
+        return undefined
+      return { value: raw }
+    }
+    const testValue = constantValue(test)
+    if (testValue) {
+      let defaultClause
+      let hasUnknownCase = false
       for (const caseClause of node.cases) {
-        if (
-          !caseClause.test || // FIXME
-          (caseClause.test.type === 'Literal' && (caseClause.test as any as Literal).value === testValue)
-        ) {
+        // Java's parser uses Noop for default; JavaScript uses an absent test.
+        if (!caseClause.test || caseClause.test.type === 'Noop') {
+          defaultClause = caseClause
+          continue
+        }
+        const caseValue = constantValue(
+          this.processInstruction(scope, caseClause.test, state)
+        )
+        if (!caseValue) {
+          // An earlier unknown case may win before a later match or default.
+          hasUnknownCase = true
+          break
+        }
+        if (caseValue.value === testValue.value) {
           return this.processInstruction(scope, caseClause.body, state)
         }
       }
-      return new UndefinedValue()
+      if (!hasUnknownCase) {
+        return defaultClause
+          ? this.processInstruction(scope, defaultClause.body, state)
+          : new UndefinedValue()
+      }
     }
 
+    if (node.cases.length === 0) return new UndefinedValue()
     const scopes = []
     const n = node.cases.length
     const substates = MemState.forkStates(state, n)
@@ -4810,7 +4849,8 @@ class Analyzer extends BaseAnalyzer {
       loc: callsiteNode?.loc,
     }
     new_state.callsites = state.callsites ? state.callsites.concat([callsiteFrame]) : [callsiteFrame]
-    new_state.brs = ''
+    // Union constructor alternatives must retain their branch through nested calls.
+    new_state.brs = state.preserveConstructorBranches ? state.brs : ''
     // this.recordFunctionDefinitions(fscope, fdecl.body, new_state);
 
     // 调用点拆分: push 当前调用点到全局 callsite 栈，让进入函数体期间 ensureNode 能拿到完整 callsite_id
@@ -5114,10 +5154,7 @@ class Analyzer extends BaseAnalyzer {
     const call = node
 
     // try obtaining the class/function definition in the current scope
-    let fclos = this.processInstruction(scope, node.callee, state)
-    if (fclos.vtype === 'union') {
-      fclos = fclos.value[0] // FIXME
-    }
+    const callee = this.processInstruction(scope, node.callee, state)
     // const native = libraryAPIResolver.processNewObject(fclos, argvalues);
     // if (native) return native;
 
@@ -5132,25 +5169,89 @@ class Analyzer extends BaseAnalyzer {
       if (same_args) argvalues = call.arguments
     }
 
-    const { fdef } = fclos.ast
-    // if (analysisutil.isInCallStack(fdef, state.callstack)) return;
-
-    const newCallInfo: CallInfo = { callArgs: this.buildCallArgs(node, argvalues, fclos) }
-    const obj = this.buildNewObject(fdef, fclos, state, node, scope, newCallInfo)
-    if (logger.isTraceEnabled()) logger.trace(`new expression: ${this.formatScope(obj)}`)
-
-    if (obj && this.checkerManager?.checkAtNewExprAfter) {
-      this.checkerManager.checkAtNewExprAfter(this, scope, node, state, {
-        callInfo: newCallInfo,
-        fclos,
-        ret: obj,
-        pcond: state.pcond,
-        einfo: state.einfo,
-        callstack: state.callstack,
-      })
+    // Flatten iteratively so empty, repeated or cyclic union entries cannot abort dispatch.
+    const candidates = []
+    const pending = [callee]
+    const visited = new Set()
+    for (const candidate of pending) {
+      if (!candidate || visited.has(candidate)) continue
+      visited.add(candidate)
+      if (candidate.vtype === 'union') {
+        if (Array.isArray(candidate.value)) pending.push(...candidate.value)
+      } else if (
+        candidate.ast &&
+        !['undefine', 'uninitialized', 'unknown', 'void', 'primitive'].includes(
+          candidate.vtype
+        )
+      ) {
+        // An ast binding without fdef is still a valid library/unknown constructor.
+        candidates.push(candidate)
+      }
     }
+    if (candidates.length === 0) return new UndefinedValue()
 
-    return obj
+    const objects = []
+    const scopes = []
+    const substates =
+      candidates.length > 1
+        ? MemState.forkStates(state, candidates.length)
+        : [state]
+    for (let i = 0; i < candidates.length; i++) {
+      const fclos = candidates[i]
+      const branchScope =
+        candidates.length > 1 ? MemState.cloneScope(scope, state) : scope
+      const branchState =
+        candidates.length > 1
+          ? {
+              ...(substates[i] || substates[0]),
+              preserveConstructorBranches: true,
+            }
+          : state
+      substates[i] = branchState
+      scopes.push(branchScope)
+      const newCallInfo: CallInfo = {
+        callArgs: this.buildCallArgs(node, argvalues, fclos),
+      }
+      const obj = this.buildNewObject(
+        fclos.ast.fdef,
+        fclos,
+        branchState,
+        node,
+        branchScope,
+        newCallInfo
+      )
+      if (logger.isTraceEnabled())
+        logger.trace(`new expression: ${this.formatScope(obj)}`)
+
+      if (obj && this.checkerManager?.checkAtNewExprAfter) {
+        this.checkerManager.checkAtNewExprAfter(
+          this,
+          branchScope,
+          node,
+          branchState,
+          {
+            callInfo: newCallInfo,
+            fclos,
+            ret: obj,
+            pcond: branchState.pcond,
+            einfo: branchState.einfo,
+            callstack: branchState.callstack,
+          }
+        )
+      }
+      if (obj) objects.push(obj)
+    }
+    if (candidates.length > 1)
+      MemState.unionValues(scopes, substates, state.brs)
+
+    if (objects.length === 0) return new UndefinedValue()
+    if (objects.length === 1) return objects[0]
+    return new UnionValue(
+      objects,
+      undefined,
+      `${scope.qid}.<union@new:${node.loc?.start?.line}:${node.loc?.start?.column}>`,
+      node
+    )
   }
 
   /**
