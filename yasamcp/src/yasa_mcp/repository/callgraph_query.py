@@ -59,6 +59,7 @@ _FUNCTION_NODE_QUERY_PLAN: tuple[FunctionNodeQueryPlan, ...] = (
     FunctionNodeQueryPlan("file_fqn", ("file_path", "function_fqn")),
     FunctionNodeQueryPlan("name_fqn", ("name", "function_fqn")),
     FunctionNodeQueryPlan("function_fqn", ("function_fqn",)),
+    FunctionNodeQueryPlan("file_name", ("file_path", "name")),
     FunctionNodeQueryPlan("name", ("name",)),
 )
 
@@ -109,7 +110,7 @@ class CallgraphSqlAccessor:
             "function_fqn": bool(ctx.function_fqn),
         }
         # 按计划表顺序过滤可执行 attempt：字段都可用才保留。
-        # 例如四个字段都有时，会得到 file_line -> file_name_fqn -> file_fqn -> name_fqn -> fqn -> name。
+        # 没有行号和全限定名时，先在指定文件中查找，再按短名全局查找。
         return [
             spec
             for spec in _FUNCTION_NODE_QUERY_PLAN

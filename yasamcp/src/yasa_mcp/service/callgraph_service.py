@@ -226,7 +226,7 @@ def _find_callgraph_root_node(
     1. get_call_graph 的 file_path/line 表示目标函数定义位置，因此根节点定位
        必须从 cg_nodes.func_def_* 开始，不能从 cg_call_sites 调用点反推。
     2. query_function_node_ids 在内部按固定顺序降级：
-       file+line -> file+name+fqn -> file+fqn -> name+fqn -> fqn -> name。
+       file+line -> file+name+fqn -> file+fqn -> name+fqn -> fqn -> file+name -> name。
     3. 每一层查询只拼接本层声明的字段；一旦命中结果，就跳过后续更弱的
        降级层级，保证候选集合和 root 选择稳定。
     4. need_definition=True 会提前过滤 external 和 placeholder 节点，确保

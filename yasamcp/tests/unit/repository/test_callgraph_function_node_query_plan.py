@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+from contextlib import closing
 from pathlib import Path
 
+import duckdb
 import pytest
 
 from yasa_mcp.core.enums import Language
+from yasa_mcp.repository.callgraph_db import CallgraphDB, _CREATE_CG_NODES
 from yasa_mcp.repository.callgraph_query import (
     CallgraphSqlAccessor,
     FunctionNodeQueryContext,
@@ -80,12 +83,12 @@ def _expected_params(fields: tuple[str, ...]) -> list[object]:
         "expected_attempts",
     ),
     [
-        (True, True, True, True, ["file_line", "file_name_fqn", "file_fqn", "name_fqn", "function_fqn", "name"]),
-        (True, True, True, False, ["file_line", "name"]),
+        (True, True, True, True, ["file_line", "file_name_fqn", "file_fqn", "name_fqn", "function_fqn", "file_name", "name"]),
+        (True, True, True, False, ["file_line", "file_name", "name"]),
         (True, True, False, True, ["file_line", "file_fqn", "function_fqn"]),
         (True, True, False, False, ["file_line"]),
-        (True, False, True, True, ["file_name_fqn", "file_fqn", "name_fqn", "function_fqn", "name"]),
-        (True, False, True, False, ["name"]),
+        (True, False, True, True, ["file_name_fqn", "file_fqn", "name_fqn", "function_fqn", "file_name", "name"]),
+        (True, False, True, False, ["file_name", "name"]),
         (True, False, False, True, ["file_fqn", "function_fqn"]),
         (True, False, False, False, []),
         (False, True, True, True, ["name_fqn", "function_fqn", "name"]),
@@ -121,6 +124,33 @@ def test_function_node_query_plan_16_cases_build_expected_where(
         where, params = accessor._build_function_node_where(attempt, ctx)  # noqa: SLF001
         assert where == _expected_where(attempt.fields)
         assert params == _expected_params(attempt.fields)
+
+
+def test_function_node_prefers_definition_in_requested_file(tmp_path: Path) -> None:
+    path = str(tmp_path / "calls.db")
+    with duckdb.connect(path) as conn:
+        conn.execute(_CREATE_CG_NODES)
+        conn.execute("""
+            INSERT INTO cg_nodes (
+                language, node_id, full_name, func_name,
+                func_def_sourcefile, func_def_start_line, func_def_end_line
+            ) VALUES
+                ('javascript', 'a', 'a.convert', 'convert', 'a.js', 5, 7),
+                ('javascript', 'b', 'b.convert', 'convert', 'b.js', 5, 7)
+        """)
+    with closing(CallgraphDB(path)) as db:
+        repo = CallgraphSqlAccessor(db, tmp_path)
+
+        def candidates(file_path: str, **kwargs) -> list[str]:
+            rows = repo.query_function_node_ids(
+                Language.JAVASCRIPT, name="convert", file_path=file_path, need_definition=True, **kwargs
+            )
+            return [row["node_id"] for row in rows]
+
+        assert candidates("b.js") == ["b"]
+        assert candidates("b.js", line=9) == ["b"]
+        assert candidates("b.js", function_fqn="a.convert") == ["a"]
+        assert candidates("missing.js") == ["a", "b"]
 
 
 def test_function_node_query_where_appends_definition_filter(accessor: CallgraphSqlAccessor) -> None:
