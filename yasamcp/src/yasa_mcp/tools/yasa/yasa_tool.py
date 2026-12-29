@@ -1,6 +1,7 @@
 import os
 import logging
 import pickle
+import stat
 from enum import Enum
 
 from pathlib import Path
@@ -72,8 +73,11 @@ class YasaTool(ToolProtocol):
             args.append(algorithm.value)
 
         if language in [Language.PYTHON, Language.GO]:
-            args.append("--uastSDKPath")
-            args.append(self.yasa_layout.get_uast_bin(language))
+            # UAST 由引擎启动，不经过 run_binary 的执行权限检查。
+            uast_bin = self.yasa_layout.get_uast_bin(language)
+            if not os.access(uast_bin, os.X_OK):
+                uast_bin.chmod(stat.S_IMODE(uast_bin.stat().st_mode) | stat.S_IXUSR)
+            args.extend(["--uastSDKPath", uast_bin])
 
 
         # yasa 引擎按运行时 CWD 查找 node_modules（解析 JS/TS 依赖），
