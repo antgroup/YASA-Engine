@@ -94,6 +94,8 @@ function detectAnalyzer(language: string, dir: string): string {
     if (analyzer === '') {
       analyzer = 'JavaScriptAnalyzer'
     }
+  } else if (language === 'kotlin') {
+    analyzer = 'KotlinAnalyzer'
   } else if (language === 'golang') {
     analyzer = 'GoAnalyzer'
   } else if (language === 'python') {

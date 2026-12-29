@@ -44,6 +44,9 @@ export interface IConfig {
   prefixPath?: string
 
   // Parsing
+  kotlinClasspath?: string
+  kotlinBuild?: string
+  kotlinFrontend?: string
   language?: string
   analyzer?: string
   uastSDKPath?: string
