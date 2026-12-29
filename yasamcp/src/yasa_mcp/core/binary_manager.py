@@ -148,10 +148,10 @@ class BinaryManager:
 
     @classmethod
     def _missing_from_layout(cls, layout: BinaryLayout) -> list[str]:
-        """对已构造的 layout 遍历，返回缺失 root_path 的工具名列表。"""
+        """逐个检查工具的二进制文件，返回缺失的工具名列表。"""
         missing = []
         for tool, layout_obj in cls._iter_layout_tools(layout):
-            if not layout_obj.root_path.exists():
+            if not layout_obj.binary_path.is_file():
                 missing.append(tool.value)
         return missing
 

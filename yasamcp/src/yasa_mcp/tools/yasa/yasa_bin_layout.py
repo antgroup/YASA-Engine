@@ -9,9 +9,13 @@ from yasa_mcp.util.path_util import validate_path
 class YasaBinaryLayout(BaseModel):
     root_path: Path
 
+    @property
+    def binary_path(self) -> Path:
+        return self.root_path / "yasa"
+
     @cached_property
     def yasa_bin(self) -> Path:
-        return validate_path(self.root_path / "yasa")
+        return validate_path(self.binary_path)
 
     @cached_property
     def uast_bins(self) -> dict[str, Path]:
