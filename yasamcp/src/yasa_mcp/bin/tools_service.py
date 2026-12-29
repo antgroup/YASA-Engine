@@ -18,6 +18,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from yasa_mcp.bin.caller_summary import CallerFileSummary, summarize_callers
 from yasa_mcp.core.context_manager import get_project_context
 from yasa_mcp.service import authscan_service, callgraph_service, code_search_service
 from yasa_mcp.service.models import (
@@ -168,8 +169,8 @@ class YasaToolService:
     # ── get_reference_by_function (callers) ─────────────────────────────
     async def get_reference_by_function(
         self, context: Any, args: dict[str, Any]
-    ) -> YasaMcpResults[GetFunctionReferenceOutput]:
-        return await callgraph_service.get_reference_by_function(
+    ) -> YasaMcpResults[GetFunctionReferenceOutput] | YasaMcpResults[CallerFileSummary]:
+        page = await callgraph_service.get_reference_by_function(
             context=context,
             name=args.get("name", ""),
             function_fqn=args.get("function_fqn", ""),
@@ -181,6 +182,7 @@ class YasaToolService:
             offset=args.get("offset", 0),
             max_output_tokens=args.get("max_output_tokens", 0),
         )
+        return summarize_callers(page) if args.get("by_file") else page
 
     # ── get_function_by_call (callees) ──────────────────────────────────
     async def get_function_by_call(

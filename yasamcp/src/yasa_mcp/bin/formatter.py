@@ -18,6 +18,7 @@ from typing import Any, Protocol
 import click
 from pydantic import BaseModel
 
+from yasa_mcp.bin.caller_summary import CallerFileSummary
 from yasa_mcp.service.models import (
     GetCallGraphOutput,
     GetClassDefOutput,
@@ -266,6 +267,16 @@ class ApiRenderer(BaseRenderer):
         return out
 
 
+class CallerFileRenderer(BaseRenderer):
+    def render(self, item: CallerFileSummary) -> list[str]:
+        lines = [f"{Color.kind('file')}{Color.name(item.file_path)}  references={item.reference_count}"]
+        if item.lines:
+            lines.append(Color.location("  lines: " + ", ".join(map(str, item.lines))))
+        if item.callers:
+            lines.append("  callers: " + ", ".join(item.callers))
+        return lines
+
+
 class ReferenceRenderer(BaseRenderer):
     """``GetFunctionReferenceOutput`` 渲染器。"""
 
@@ -361,6 +372,7 @@ class TextFormatStrategy:
         GetFunctionDefOutput: FunctionDefRenderer(),
         GetFileContentByKeywordOutput: KeywordRenderer(),
         RouterDef: ApiRenderer(),
+        CallerFileSummary: CallerFileRenderer(),
         GetFunctionReferenceOutput: ReferenceRenderer(),
         GetFunctionDefByFunctionCallOutput: CalleeRenderer(),
         GetCallGraphOutput: CallGraphRenderer(),

@@ -211,6 +211,10 @@ yasamcp api UserService.query -p /path/to/project -j
 
 ### `callers` — Find function call sites
 
+Use `--by-file` to group the current page of references by call-site file. Files with more references appear first. Each entry lists the reference count, distinct source lines and known caller names. Multiple references can share one line.
+
+Pagination still applies to references before grouping. Run `yasamcp callers handleRequest --by-file --max-results 0 -p /path/to/project` to summarize all returned references. Add `-j` for JSON, where `total_count` counts the files on this page.
+
 ```bash
 yasamcp callers handleRequest -p /path/to/project
 yasamcp callers handleRequest --file-path src/web/Foo.java --line 42 -p /path/to/project
