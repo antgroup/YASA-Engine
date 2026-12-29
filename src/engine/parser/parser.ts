@@ -606,7 +606,7 @@ class BaseParser {
   }
 
   /**
-   * 注册默认的语言解析器（Java, JavaScript, Python, Go）
+   * 注册默认的语言解析器
    */
   protected registerDefaultParsers(): void {
     // 注册 Java 解析器
@@ -710,6 +710,19 @@ class BaseParser {
         const PhpParser = require('./php/php-ast-builder')
         await PhpParser.ensureInitialized()
         return null
+      },
+      needsSourcefile: true,
+    })
+
+    this.registry.register({
+      language: 'lua',
+      unit: 'file',
+      supportsIncremental: true,
+      parseAsFiles: true,
+      filePatterns: ['**/*.lua'],
+      parseSingleFile: (code, options) => {
+        const LuaParser = require('./lua/lua-ast-builder')
+        return LuaParser.parseSingleFile(code, options)
       },
       needsSourcefile: true,
     })

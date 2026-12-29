@@ -41,6 +41,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_sanitizer_for_java_example.json"
   },
   {
+    "checkerId": "lua_duplicate_table_key",
+    "checkerPath": "checker/quality/lua-duplicate-table-key-checker.ts",
+    "description": "Report repeated static keys in Lua table constructors"
+  },
+  {
     "checkerId": "cobra.Command-builtIn",
     "checkerPath": "checker/taint/go/cobra-command-checker.ts",
     "description": "为第三方库方法cobra.command做建模，添加entryPoints"

@@ -53,6 +53,8 @@
 
 [安装部署](https://www.yuque.com/u22090306/bebf6g/gm7b32tcn9vosgll)
 
+[Lua 5.3 分析示例，包含模块解析、调用图与重复表键检查](src/engine/analyzer/lua/README.md)
+
 ## 加入我们
 遇到问题欢迎提交issue！
 
