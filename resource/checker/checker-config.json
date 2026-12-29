@@ -113,6 +113,12 @@
     "demoRuleConfigPath": ""
   },
   {
+    "checkerId": "taint_flow_java_mybatis_input",
+    "checkerPath": "checker/taint/java/mybatis-sql-injection-checker.ts",
+    "description": "Java MyBatis mapper XML/注解中的 ${} SQL 注入检查器",
+    "demoRuleConfigPath": ""
+  },
+  {
     "checkerId": "taint_flow_egg_input",
     "checkerPath": "checker/taint/js/egg-taint-checker.ts",
     "description": "JavaScript Egg框架污点分析checker",

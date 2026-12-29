@@ -69,6 +69,15 @@
     "description": "java污点追踪-蚂蚁内部使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-java-mybatis",
+    "checkerIds": [
+      "taint_flow_java_mybatis_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Java MyBatis ${} SQL 注入检查规则包"
+  },
+  {
     "checkerPackId": "taint-flow-javascript-default",
     "checkerIds": [
       "taint_flow_js_input",
