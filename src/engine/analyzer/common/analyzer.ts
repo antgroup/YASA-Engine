@@ -3629,34 +3629,19 @@ class Analyzer extends BaseAnalyzer {
       Config.makeAllCG &&
       state.callstack?.length > 0 &&
       fclos?.ast.fdef?.type === 'FunctionDefinition' &&
-      this.ainfo?.callgraph?.nodes
+      this.ainfo?.callgraph?.hasDefinition(fclos.ast.fdef.loc)
     ) {
-      for (const callgraphnode of this.ainfo?.callgraph?.nodes.values()) {
-        // 从 nodehash 还原 funcDef
-        let callgraphFuncDef = callgraphnode.opts?.funcDef
-        if (callgraphnode.opts?.funcDefNodehash && this.astManager) {
-          callgraphFuncDef = this.astManager.get(callgraphnode.opts.funcDefNodehash)
-        }
-        if (
-          callgraphFuncDef?.loc?.start?.line &&
-          callgraphFuncDef?.loc?.end?.line &&
-          callgraphFuncDef?.loc?.sourcefile === fclos.ast.fdef?.loc?.sourcefile &&
-          callgraphFuncDef?.loc?.start?.line === fclos.ast.fdef?.loc?.start?.line &&
-          callgraphFuncDef?.loc?.end?.line === fclos.ast.fdef?.loc?.end?.line
-        ) {
-          this.checkerManager.checkAtFunctionCallBefore(this, scope, node, state, {
-            callInfo,
-            fclos,
-            pcond: state.pcond,
-            entry_fclos: this.entry_fclos,
-            einfo: state.einfo,
-            state,
-            analyzer: this,
-            ainfo: this.ainfo,
-          })
-          return new CallExprValue(scope.qid, fclos, argvalues, node, node?.loc, fclos)
-        }
-      }
+      this.checkerManager.checkAtFunctionCallBefore(this, scope, node, state, {
+        callInfo,
+        fclos,
+        pcond: state.pcond,
+        entry_fclos: this.entry_fclos,
+        einfo: state.einfo,
+        state,
+        analyzer: this,
+        ainfo: this.ainfo,
+      })
+      return new CallExprValue(scope.qid, fclos, argvalues, node, node?.loc, fclos)
     }
 
     // process the function body

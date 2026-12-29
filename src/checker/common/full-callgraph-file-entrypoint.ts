@@ -129,14 +129,24 @@ function makeFullCallGraph(analyzer: any): void {
   const backupCheckerManager = analyzer.checkerManager
   analyzer.checkerManager = newCheckerManager
   analyzer.ainfo.callgraph = analyzer.ainfo.callgraph || new Graph()
+  try {
+    analyzer.ainfo.callgraph.withDefinitionIndex(analyzer.astManager, () => analyzeGraphFunctions(analyzer))
+  } finally {
+    analyzer.checkerManager = backupCheckerManager
+    config.makeAllCG = false
+    performanceTracker.end(`startAnalyze.makeFullCallGraph(BySymbolInterpret)`)
+  }
+}
+
+function analyzeGraphFunctions(analyzer: any): void {
   if (analyzer.ainfo.callgraph && Object.keys(analyzer.topScope.context.funcs).length > 0) {
-    const alreadyCheckList: any[] = [] // 分析过的callnode一定会出现在nodes中
+    const checked = new Set<unknown>()
     for (const node of analyzer.ainfo.callgraph.nodes.values()) {
       // 从 UUID 还原 funcSymbol
       if (node.opts?.funcSymbolUuid) {
         const funcSymbol = analyzer.symbolTable.get(node.opts.funcSymbolUuid)
         if (funcSymbol) {
-          alreadyCheckList.push(funcSymbol)
+          checked.add(funcSymbol)
         }
       }
     }
@@ -144,7 +154,7 @@ function makeFullCallGraph(analyzer: any): void {
     Object.entries(analyzer.topScope.context.funcs).forEach(([key, funcSymbol]) => {
       const funcSymbolAny = funcSymbol as any
       if (
-        !alreadyCheckList.includes(funcSymbolAny) &&
+        !checked.has(funcSymbolAny) &&
         funcSymbolAny.ast.fdef &&
         funcSymbolAny.ast.fdef.type === 'FunctionDefinition'
       ) {
@@ -173,11 +183,11 @@ function makeFullCallGraph(analyzer: any): void {
       }
       const funcSymbolAny2 = funcSymbol as any
       if (
-        !alreadyCheckList.includes(funcSymbolAny2) &&
+        !checked.has(funcSymbolAny2) &&
         funcSymbolAny2.ast.fdef &&
         funcSymbolAny2.ast.fdef.type === 'FunctionDefinition'
       ) {
-        alreadyCheckList.push(funcSymbolAny2)
+        checked.add(funcSymbolAny2)
         analyzer.executeCall(
           funcSymbolAny2.ast.fdef,
           funcSymbolAny2,
@@ -188,9 +198,6 @@ function makeFullCallGraph(analyzer: any): void {
     })
     logger.info('\tmakeAllCG-100%')
   }
-  analyzer.checkerManager = backupCheckerManager
-  config.makeAllCG = false
-  performanceTracker.end(`startAnalyze.makeFullCallGraph(BySymbolInterpret)`)
 }
 
 /**
