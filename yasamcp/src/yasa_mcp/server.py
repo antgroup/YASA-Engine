@@ -126,6 +126,7 @@ async def get_function(
     offset: Annotated[int, Field(description="分页偏移量，默认 0")] = 0,
     max_results: Annotated[int, Field(description="最多返回结果数，0 不限制")] = 10,
     max_output_tokens: Annotated[int, Field(description="输出 token 截断上限，0 不截断")] = 0,
+    line: Annotated[int | None, Field(ge=1, description="只返回包含该行的函数。行号从 1 开始，需指定单个文件路径，不能与其他选择器同用。")] = None,
 ) -> YasaMcpResults[GetFunctionDefOutput]:
     """查询函数定义。按入参类型互斥路由：传 name 或 function_fqn 按函数名查；传 file_path 按文件查；传 code 按代码片段定位函数。name、function_fqn、file_path 均支持单值或多候选，传多个时一次性查询多个结果，返回所有在当前仓库可找到的函数定义。"""
     context = get_project_context(project_path)
@@ -133,6 +134,12 @@ async def get_function(
     name = normalize_multivalue(name)
     function_fqn = normalize_multivalue(function_fqn)
     file_path = normalize_multivalue(file_path)
+
+    if line is not None:
+        if isinstance(file_path, list) and len(file_path) == 1:
+            file_path = file_path[0]
+        if not isinstance(file_path, str) or file_path in ("", ".") or name or function_fqn or code or use_regex:
+            raise ToolError("line 需要指定单个 file_path，不能与其他选择器同用")
 
     # 优先级：name/function_fqn > file_path > code
     if name or function_fqn:
@@ -149,6 +156,7 @@ async def get_function(
         return await code_search_service.get_function_by_file(
             context,
             file_path=file_path,
+            line=line,
             use_regex=use_regex,
             detail_level=detail_level,
             offset=offset,

@@ -223,6 +223,7 @@ def realtime_get_function_by_file(
     detail_level: str = "summary",
     offset: int = 0,
     max_results: int = 0,
+    line: int | None = None,
 ) -> list[GetFunctionDefOutput]:
     """Realtime function-by-file lookup using ast-grep AST parsing.
 
@@ -264,7 +265,11 @@ def realtime_get_function_by_file(
     )
 
     # Sort before pagination for stable ordering
-    all_funcs.sort(key=lambda fn: (str(fn.location.file_path), fn.location.start_line, fn.fqn))
+    if line is None:
+        all_funcs.sort(key=lambda fn: (str(fn.location.file_path), fn.location.start_line, fn.fqn))
+    else:
+        all_funcs = [fn for fn in all_funcs if fn.location.start_line <= line <= fn.location.end_line]
+        all_funcs.sort(key=lambda fn: (fn.location.end_line - fn.location.start_line, fn.fqn))
 
     # Stage 3: Apply offset + limit
     limit = max_results if max_results > 0 else 0

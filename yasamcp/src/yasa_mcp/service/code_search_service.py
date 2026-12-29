@@ -516,8 +516,9 @@ def get_function_by_file(
     offset: int = 0,
     max_results: int = 0,
     max_output_tokens: int = 0,
+    line: int | None = None,
 ) -> YasaMcpResults[models.GetFunctionDefOutput]:
-    """根据文件路径获取该文件中所有函数定义。"""
+    """查询文件中的函数定义，可指定从 1 开始的源码行号，优先返回最小包含范围。"""
     # ── 路由：REPO 态走 realtime，NONE 态返回空 ──
     if context is None or not context.is_cache_ready(CacheStatusMask.REPO):
         logger.error("get_function_by_file: repo 未就绪，cache_status=%s", context.cache_status if context else "None")
@@ -533,6 +534,7 @@ def get_function_by_file(
             project_path=project_path,
             language=lang_str,
             file_path=realtime_file_path,
+            line=line,
             use_regex=use_regex,
             detail_level=detail_level,
             offset=offset,
@@ -546,6 +548,8 @@ def get_function_by_file(
     # 阶段 1: CodeGraph 请求级 processor 查询
     stage1_start = time.perf_counter()
     limit = max_results if max_results > 0 else 0
+    # 按行查询时先检查完整文件中的定义区间，避免目标函数落在原始分页之外。
+    query_limit, query_offset = (limit, offset) if line is None else (0, 0)
     if isinstance(file_path, str):
         processor = FunctionAnalysisProcessor.for_file(
             repo,
@@ -553,7 +557,7 @@ def get_function_by_file(
             file_path,
             use_regex=use_regex,
         )
-        rows = processor.search_file(limit=limit, offset=offset)
+        rows = processor.search_file(limit=query_limit, offset=query_offset)
     else:
         processor = FunctionAnalysisProcessor.for_files(
             repo,
@@ -561,7 +565,7 @@ def get_function_by_file(
             list(file_paths),
         )
         processor.use_regex = use_regex
-        rows = processor.search_files(limit=limit, offset=offset)
+        rows = processor.search_files(limit=query_limit, offset=query_offset)
     stage1_ms = (time.perf_counter() - stage1_start) * 1000
     log_util.info(
         f"get_function_by_file 阶段1(代码索引查询): paths={file_paths}, "
@@ -570,7 +574,14 @@ def get_function_by_file(
     )
 
     # 排序并构建结果
-    rows.sort(key=lambda r: r["start_line"])
+    if line is None:
+        rows.sort(key=lambda r: r["start_line"])
+    else:
+        rows = [r for r in rows if r["start_line"] <= line <= r["end_line"]]
+        rows.sort(key=lambda r: (r["end_line"] - r["start_line"], r["function_fqn"]))
+        rows = rows[max(offset, 0):]
+        if limit:
+            rows = rows[:limit]
 
     stage3_start = time.perf_counter()
     results: list[models.GetFunctionDefOutput] = []
