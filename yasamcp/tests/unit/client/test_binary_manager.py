@@ -1,3 +1,5 @@
+import os
+
 import pytest
 
 from yasa_mcp.core import exceptions
@@ -18,6 +20,19 @@ def tools(tmp_path):
 def test_complete_install_passes_validation(tools):
     BinaryManager.validate(tools.parent)
     assert BinaryManager.missing_binaries(tools.parent) == []
+
+
+@pytest.mark.skipif(os.name != "posix", reason="requires unprivileged symlink creation")
+def test_symlink_is_valid_only_while_its_target_exists(tools):
+    binary = tools / "ripgrep/rg"
+    target = binary.rename(binary.with_name("rg-v1"))
+    binary.symlink_to(target.name)
+    BinaryManager.validate(tools.parent)
+
+    target.unlink()
+    assert BinaryManager.missing_binaries(tools.parent) == ["ripgrep"]
+    with pytest.raises(exceptions.FileNotFoundError, match="ripgrep"):
+        BinaryManager.validate(tools.parent)
 
 
 def test_partial_install_reports_all_missing_files(tools):
