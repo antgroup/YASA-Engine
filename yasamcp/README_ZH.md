@@ -224,6 +224,10 @@ yasamcp callees "mapper.insert(" --file-path src/svc/X.java --line 88 -p /path/t
 
 ### `callgraph` —— 获取调用图
 
+用 `--to` 只显示通往目标函数的路径。例如 `yasamcp callgraph checkout --to tax --depth 4 -p /path/to/project` 保留从 `checkout` 调用到 `tax` 的中间步骤。每条分支在首次命中时停止。存在同名函数时，可以提供全限定名精确匹配。
+
+筛选范围是已展开的调用树，仍受深度、每个节点的调用数量和排除设置限制。空结果只表示在该树中未找到路径。MCP 工具 `get_call_graph` 通过 `target` 参数使用相同的筛选规则。
+
 ```bash
 yasamcp callgraph Controller.query -p /path/to/project --depth 3
 yasamcp callgraph handle -p /path/to/project --maxcallees 5 -j
