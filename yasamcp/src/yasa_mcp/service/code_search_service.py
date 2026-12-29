@@ -219,7 +219,9 @@ def get_class_by_name(
         )
         method_list = []
         if include_methods:
-            method_rows = processor.get_methods(row["class_fqn"])
+            # struct 等类型的方法可以在类型外部定义，保留限定名查询。
+            class_id = row.get("id", "") if row.get("kind") == "class" else ""
+            method_rows = processor.get_methods(row["class_fqn"], class_id=class_id)
             method_list = [
                 models.MethodInfo(
                     name=m["short_name"],

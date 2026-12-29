@@ -88,11 +88,13 @@ class QueryTemplate(Enum):
     FUNCTION_SEARCH = "function_search"
     FUNCTIONS_BY_FILE = "functions_by_file"
     METHODS_BY_OWNER = "methods_by_owner"
+    METHODS_BY_CLASS_NODE = "methods_by_class_node"
     ENCLOSING_FUNCTION = "enclosing_function"
     SEARCH_SYMBOL = "search_symbol_nodes"
 
 
 class ConditionField(Enum):
+    EDGE_SOURCE = "source"
     NAME = "name"
     QUALIFIED_NAME = "qualified_name"
     LANGUAGE = "language"
@@ -246,6 +248,7 @@ class PreparedNodeQueryBuilder:
         QueryTemplate.FUNCTIONS_BY_FILE: FUNCTION_NODE_KINDS,
         # owner prefix 不能证明自由 function 是类型成员，因此该模板只允许 method。
         QueryTemplate.METHODS_BY_OWNER: ("method",),
+        QueryTemplate.METHODS_BY_CLASS_NODE: ("method",),
         QueryTemplate.ENCLOSING_FUNCTION: FUNCTION_NODE_KINDS,
         # FTS 节点查询在 service 层做语义 kind 过滤，因此这里不携带固定 kind。
         QueryTemplate.SEARCH_SYMBOL: (),

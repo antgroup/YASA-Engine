@@ -161,5 +161,19 @@ class ClassAnalysisProcessor(CodeGraphAnalysisProcessor):
         )
         return self.repository.execute_class_query(query)
 
-    def get_methods(self, class_fqn: str) -> list[MethodRecord]:
-        return self.repository.get_methods_by_owner_fqn(class_fqn)
+    def get_methods(self, class_fqn: str, *, class_id: str = "") -> list[MethodRecord]:
+        if not class_id:
+            return self.repository.get_methods_by_owner_fqn(class_fqn)
+        query = PreparedNodeQueryBuilder.build(
+            "methods_by_class_node",
+            QueryTemplate.METHODS_BY_CLASS_NODE,
+            (self._condition(ConditionField.EDGE_SOURCE, ConditionOperator.EQ, class_id),),
+        )
+        return [
+            {
+                "short_name": row["short_name"],
+                "function_signature": row["function_signature"],
+                "start_line": row["start_line"],
+            }
+            for row in self.repository.execute_function_query(query)
+        ]

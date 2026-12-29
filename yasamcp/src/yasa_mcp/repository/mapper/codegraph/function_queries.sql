@@ -22,6 +22,15 @@ FROM nodes
 WHERE kind = ? AND {conditions}
 ORDER BY start_line, start_column
 
+-- name: methods_by_class_node
+-- 仅取当前类节点直接包含的方法。不同文件中的类可能有相同的 qualified_name。
+SELECT id, kind, name, qualified_name, signature, return_type, file_path, start_line, start_column, end_line, end_column
+FROM nodes
+WHERE kind = ? AND id IN (
+    SELECT target FROM edges WHERE kind = 'contains' AND {conditions}
+)
+ORDER BY start_line, start_column, id
+
 -- name: enclosing_function
 -- 包围函数按最小 span 优先，以便嵌套函数场景选择最贴近目标代码的位置。
 SELECT id, kind, name, qualified_name, signature, return_type, file_path, start_line, start_column, end_line, end_column

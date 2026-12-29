@@ -6,6 +6,8 @@ from pathlib import Path
 
 import pytest
 
+from yasa_mcp.core.cache_status import CacheStatusMask
+from yasa_mcp.core.context import YasaMcpContext
 from yasa_mcp.repository.codegraph_repo import CodeGraphAnalysisRepository
 from yasa_mcp.repository.query.codegraph.class_analysis_processor import ClassAnalysisProcessor
 from yasa_mcp.repository.query.codegraph.function_analysis_processor import FunctionAnalysisProcessor
@@ -17,6 +19,7 @@ from yasa_mcp.repository.query.codegraph.query_models import (
     QueryCondition,
     QueryTemplate,
 )
+from yasa_mcp.service import code_search_service
 
 
 @pytest.fixture
@@ -133,6 +136,39 @@ def test_methods_by_owner_excludes_same_owner_free_functions(
 
     assert rows == [{"short_name": "run", "function_signature": "run()", "start_line": 3}]
     assert "helper" not in {row["short_name"] for row in rows}
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    ("name", "other_name"),
+    [("Sales_Tax", "SalesXTax"), ("URL", "Url"), ("Item", "Item")],
+)
+async def test_class_methods_belong_to_the_selected_node(
+    tmp_path, monkeypatch, codegraph_db, repository, name, other_name
+):
+    with sqlite3.connect(codegraph_db) as db:
+        db.execute("CREATE TABLE edges (source TEXT, target TEXT, kind TEXT)")
+        for file, owner, method in [("a.js", name, "first"), ("b.js", other_name, "second")]:
+            (tmp_path / file).write_text(f"class {owner} {{\n  {method}() {{}}\n}}\n")
+            db.execute(
+                "INSERT INTO nodes VALUES (?, 'class', ?, ?, NULL, NULL, ?, 1, 0, 3, 1)",
+                (file, owner, owner, file),
+            )
+            db.execute(
+                "INSERT INTO nodes VALUES (?, 'method', ?, ?, '()', NULL, ?, 2, 2, 2, 12)",
+                (method, method, f"{owner}::{method}", file),
+            )
+            db.execute("INSERT INTO edges VALUES (?, ?, 'contains')", (file, method))
+        db.execute("INSERT INTO edges VALUES ('a.js', 'second', 'calls')")
+
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda ctx: repository)
+    context = YasaMcpContext(project_path=tmp_path, cache_status=CacheStatusMask.ALL)
+    result = await code_search_service.get_class_by_name(context, name=name, include_methods=True)
+
+    expected = {"a.js": ["first"]}
+    if name == other_name:
+        expected["b.js"] = ["second"]
+    assert {row.file_path: [m.name for m in row.methods] for row in result.results} == expected
 
 
 def _prepared(template: QueryTemplate, field: ConditionField, value: str):
