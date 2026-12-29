@@ -77,6 +77,7 @@ class YasaToolService:
             context,
             search=args.get("search", ""),
             kind=args.get("kind", ""),
+            language=args.get("language", ""),
             detail_level=args.get("detail_level", "summary"),
             offset=args.get("offset", 0),
             max_results=args.get("max_results", 0),

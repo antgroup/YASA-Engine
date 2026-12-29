@@ -136,6 +136,7 @@ class CodeGraphAnalysisRepository:
         *,
         limit: int = 0,
         offset: int = 0,
+        language: str = "",
     ) -> list[CodeGraphNodeRow]:
         """查询 FTS 并映射为 CodeGraphNodeRow，service 不接触 sqlite.Row。 
 
@@ -146,7 +147,7 @@ class CodeGraphAnalysisRepository:
         if not match_query:
             return []
         try:
-            query = PreparedNodeQueryBuilder.build_search_symbol(match_query)
+            query = PreparedNodeQueryBuilder.build_search_symbol(match_query, language=language)
             rows = self.execute_query(query, limit=limit, offset=offset)
             return [CodeGraphNodeRow.from_mapping(row) for row in rows]
         except sqlite3.Error as exc:

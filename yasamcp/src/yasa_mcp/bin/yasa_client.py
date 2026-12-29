@@ -218,6 +218,7 @@ def status(ctx: click.Context, project: str) -> None:
 
 @cli.command()
 @click.argument("query", nargs=-1, required=True)
+@click.option("--language", default="", help="按索引中的语言名筛选符号，不区分大小写，例如 python 或 typescript")
 @click.option("-k", "--kind", default="", help="结果类型过滤：function/class/interface/file；留空返回所有命中符号")
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary 仅元信息 / full 含源码；也可用 true(=full) / false(=summary)")
 @click.option("--offset", type=int, default=0, help="分页偏移量")
@@ -225,9 +226,11 @@ def status(ctx: click.Context, project: str) -> None:
 @click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
 @click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
 @click.pass_context
-def search(ctx: click.Context, project: str, query: tuple[str, ...], kind: str, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
+def search(ctx: click.Context, project: str, query: tuple[str, ...], kind: str, language: str, detail_level: str, offset: int, max_results: int, json_output: bool) -> None:
     """统一符号搜索，根据一个或多个搜索词返回仓库中所有匹配的符号。"""
     args = {"project_path": project, "search": parse_multi_args(query), "kind": kind, "detail_level": detail_level, "offset": offset, "max_results": max_results}
+    if language:
+        args["language"] = language
     run_tool(ctx, "search_symbol", args, json_output=json_output)
 
 

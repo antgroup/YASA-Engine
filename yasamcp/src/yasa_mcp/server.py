@@ -177,6 +177,7 @@ async def search_symbol(
     offset: Annotated[int, Field(description="分页偏移量，默认 0")] = 0,
     max_results: Annotated[int, Field(description="最多返回结果数，0 不限制")] = 0,
     max_output_tokens: Annotated[int, Field(description="输出 token 截断上限，0 不截断")] = 0,
+    language: Annotated[str, Field(description="按索引中的语言名筛选符号，不区分大小写，留空搜索所有语言。")] = "",
 ) -> YasaMcpResults[QuerySymbolResult]:
     """统一符号搜索：根据搜索词返回仓库中相关的符号。
 
@@ -203,6 +204,7 @@ async def search_symbol(
         context,
         search=search,
         kind=kind,
+        language=language,
         detail_level=detail_level,
         offset=offset,
         max_results=max_results,

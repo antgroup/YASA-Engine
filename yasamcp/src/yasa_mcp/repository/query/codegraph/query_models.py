@@ -273,16 +273,21 @@ class PreparedNodeQueryBuilder:
         return query
 
     @classmethod
-    def build_search_symbol(cls, match_query: str) -> PreparedNodeQuery:
+    def build_search_symbol(cls, match_query: str, *, language: str = "") -> PreparedNodeQuery:
         """构造 FTS 查询对象；查询文本仍作为绑定参数传入 repository。"""
         if not match_query:
             raise ValueError("search_symbol FTS 查询不能为空")
+        conditions = "nodes_fts MATCH ?"
+        params: QueryValues = (match_query,)
+        if language:
+            conditions += " AND lower(n.language) = ?"
+            params += (language.lower(),)
         query = PreparedNodeQuery(
             "search_symbol",
             QueryTemplate.SEARCH_SYMBOL,
             (),
-            "nodes_fts MATCH ?",
-            (match_query,),
+            conditions,
+            params,
         )
         query_id = id(query)
         cls._PREPARED[query_id] = ref(
