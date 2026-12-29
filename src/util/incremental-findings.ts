@@ -124,7 +124,6 @@ interface LineRemapChange {
 }
 
 interface LineRemapper {
-  remapLocation(location: FindingLocation): FindingLocation
   remapPhysicalLocation(location: SarifPhysicalLocation): SarifPhysicalLocation
 }
 
@@ -218,31 +217,30 @@ export function buildEntrypointKey(entrypoint: EntrypointLike | undefined): stri
 }
 
 export function buildFindingsIndexFromSarif(sarif: SarifLog, project?: string, commit?: string): FindingsIndex {
-  const findings: FindingIndexEntry[] = []
   const results = sarif.runs?.[0]?.results ?? []
-  for (let index = 0; index < results.length; index += 1) {
-    const result = results[index]
-    const ruleId = result.ruleId ?? result.rule?.id ?? 'unknown'
-    const entrypointKey = buildEntrypointKey(result.entrypoint)
-    const sink = extractSinkLocation(result)
-    const source = extractSourceLocation(result)
-    const traceDigest = digestCodeFlows(result.codeFlows)
-    findings.push({
-      findingId: buildFindingId(ruleId, sink, source, entrypointKey, traceDigest),
-      ruleId,
-      level: result.level,
-      message: result.message?.text,
-      entrypointKey,
-      entrypointFile: firstString(result.entrypoint?.filePath, result.entrypoint?.file),
-      entrypointFunction: firstString(result.entrypoint?.functionName),
-      sink,
-      source,
-      traceDigest,
-      sarifResultIndex: index,
-      status: 'active',
-    })
+  return { schemaVersion: 1, project, commit, findings: results.map(buildFindingIndexEntry) }
+}
+
+function buildFindingIndexEntry(result: SarifResult, sarifResultIndex: number): FindingIndexEntry {
+  const ruleId = result.ruleId ?? result.rule?.id ?? 'unknown'
+  const entrypointKey = buildEntrypointKey(result.entrypoint)
+  const sink = extractSinkLocation(result)
+  const source = extractSourceLocation(result)
+  const traceDigest = digestCodeFlows(result.codeFlows)
+  return {
+    findingId: buildFindingId(ruleId, sink, source, entrypointKey, traceDigest),
+    ruleId,
+    level: result.level,
+    message: result.message?.text,
+    entrypointKey,
+    entrypointFile: firstString(result.entrypoint?.filePath, result.entrypoint?.file),
+    entrypointFunction: firstString(result.entrypoint?.functionName),
+    sink,
+    source,
+    traceDigest,
+    sarifResultIndex,
+    status: 'active',
   }
-  return { schemaVersion: 1, project, commit, findings }
 }
 
 export function mergeSarifFindings(baseSarif: SarifLog, baseIndex: FindingsIndex, selectedSarif: SarifLog, selectedIndex: FindingsIndex, epChanges: EpChangesDocument, sourceRootRemap?: SourceRootRemap): MergeOutputs {
@@ -276,18 +274,21 @@ export function mergeSarifFindings(baseSarif: SarifLog, baseIndex: FindingsIndex
       continue
     }
     const remappedResult = remapSarifResult(result, lineRemapper)
+    // A remapped URI or an intermediate flow step can change the trace digest and finding ID.
+    const kept = buildFindingIndexEntry(remappedResult, mergedResults.length)
     mergedResults.push(remappedResult)
-    finalFindings.push(remapFindingIndexEntry(finding, lineRemapper, mergedResults.length - 1))
+    finalFindings.push(kept)
     keptUnaffected += 1
-    auditLog.push(auditEntry(finding, 'kept_unaffected', 'active', 'unaffected entrypoint kept from base'))
+    auditLog.push(auditEntry(kept, 'kept_unaffected', 'active', 'unaffected entrypoint kept from base'))
   }
 
   for (const finding of selectedIndex.findings) {
     const result = selectedResults[finding.sarifResultIndex]
     if (!result) continue
+    const added: FindingIndexEntry = { ...finding, sarifResultIndex: mergedResults.length, status: 'active' }
     mergedResults.push(result)
-    finalFindings.push({ ...finding, sarifResultIndex: mergedResults.length - 1, status: 'active' })
-    auditLog.push(auditEntry(finding, 'added_from_selected', 'active', 'selected rerun result'))
+    finalFindings.push(added)
+    auditLog.push(auditEntry(added, 'added_from_selected', 'active', 'selected rerun result'))
   }
 
   const sarif = cloneSarifWithResults(baseSarif, mergedResults)
@@ -417,11 +418,6 @@ function buildFullFallbackOutputs(selectedSarif: SarifLog, selectedIndex: Findin
 function buildLineRemapper(epChanges: EpChangesDocument, sourceRootRemap?: SourceRootRemap): LineRemapper {
   const changes = buildLineRemapChanges(epChanges)
   return {
-    remapLocation(location: FindingLocation): FindingLocation {
-      const mappedStart = remapLine(location.file, location.startLine, changes)
-      const mappedEnd = remapLine(location.file, location.endLine, changes)
-      return { ...location, startLine: mappedStart, endLine: Math.max(mappedStart, mappedEnd) }
-    },
     remapPhysicalLocation(location: SarifPhysicalLocation): SarifPhysicalLocation {
       const uri = location.artifactLocation?.uri
       const region = location.region
@@ -523,12 +519,6 @@ function remapSarifResult(result: SarifResult, lineRemapper: LineRemapper): Sari
   const cloned = cloneJson<SarifResult>(result)
   remapPhysicalLocationsInValue(cloned, lineRemapper)
   return cloned
-}
-
-function remapFindingIndexEntry(finding: FindingIndexEntry, lineRemapper: LineRemapper, sarifResultIndex: number): FindingIndexEntry {
-  const sink = lineRemapper.remapLocation(finding.sink)
-  const source = finding.source ? lineRemapper.remapLocation(finding.source) : null
-  return { ...finding, findingId: buildFindingId(finding.ruleId, sink, source, finding.entrypointKey, finding.traceDigest), sink, source, sarifResultIndex, status: 'active' }
 }
 
 function remapPhysicalLocationsInValue(value: unknown, lineRemapper: LineRemapper): void {

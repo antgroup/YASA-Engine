@@ -4,7 +4,7 @@ import os from 'os'
 import path from 'path'
 import Database from 'better-sqlite3'
 import { applyIncrementalEntrypointAllowlist, completeIncrementalRun, parseUnifiedDiff, tryCompleteIncrementalConsumerRun } from '../src/incremental/incremental-manager'
-import { mergeSarifFindingFiles } from '../src/util/incremental-findings'
+import { buildFindingsIndexFromSarif, mergeSarifFindingFiles, type FindingsIndex, type SarifLog } from '../src/util/incremental-findings'
 import type { EntryPoint } from '../src/engine/analyzer/common/entrypoint/entrypoint'
 
 function makeTempDir(name: string): string {
@@ -201,20 +201,25 @@ function testAbsoluteRootRemapKeepsLeadingSlashAndSuffix(): void {
   const selectedSarifPath = path.join(root, 'selected.sarif')
   const epChangesPath = path.join(root, 'ep-changes.json')
   const baseArtifactUri = path.join(baseSourcePath, 'src', 'A.java')
-  const headArtifactUri = path.join(headSourcePath, 'src', 'A.java')
+  const headArtifactUri = path.join(headSourcePath, 'src', 'A.java').split(path.sep).join('/')
   const baseSarif = findingSarif('base-rule', epKey('src/api.ts', 'handler', 10, 20), baseArtifactUri)
   fs.writeFileSync(baseSarifPath, `${JSON.stringify(baseSarif, null, 2)}\n`)
   fs.writeFileSync(selectedSarifPath, `${JSON.stringify({ version: '2.1.0', runs: [{ results: [] }] })}\n`)
   writeJson(epChangesPath, { epChanges: [] })
 
   const resultPaths = mergeSarifFindingFiles({ baseSarifPath, selectedSarifPath, epChangesPath, outputDir: path.join(root, 'out'), baseSourcePath: `${baseSourcePath}/`, headSourcePath: `${headSourcePath}/` })
-  const merged = readJson<SmokeSarifLog>(resultPaths.mergedSarifPath)
-  const result = merged.runs[0].results[0]
-  const primaryLocation = result.locations?.[0] as { physicalLocation?: { artifactLocation?: { uri?: string } } } | undefined
-  const firstCodeFlow = result.codeFlows?.[0] as { threadFlows?: Array<{ locations?: Array<{ location?: { physicalLocation?: { artifactLocation?: { uri?: string } } } }> }> } | undefined
+  const merged = readJson<SarifLog>(resultPaths.mergedSarifPath)
+  const result = merged.runs?.[0]?.results?.[0]
+  const primaryLocation = result?.locations?.[0]
+  const firstCodeFlow = result?.codeFlows?.[0]
 
   assert.strictEqual(primaryLocation?.physicalLocation?.artifactLocation?.uri, headArtifactUri)
   assert.strictEqual(firstCodeFlow?.threadFlows?.[0]?.locations?.[0]?.location?.physicalLocation?.artifactLocation?.uri, headArtifactUri)
+  const indexed = readJson<FindingsIndex>(resultPaths.findingsIndexPath).findings[0]
+  const rebuilt = buildFindingsIndexFromSarif(merged).findings[0]
+  assert.strictEqual(indexed.sink.file, rebuilt.sink.file)
+  assert.strictEqual(indexed.source?.file, rebuilt.source?.file)
+  assert.strictEqual(indexed.findingId, rebuilt.findingId)
 }
 
 function testMergedSarifOutputUsesCompactJson(): void {
@@ -723,7 +728,7 @@ function testKeptBaseSarifLocationsRemapToHeadCoordinates(): void {
   const baseEpKey = epKey('src/api.ts', 'handler', 10, 20)
   const baseSourcePath = path.join(baseReportDir, '..', 'base')
   const baseArtifactUri = path.join(baseSourcePath, 'src', 'api.ts')
-  const headArtifactUri = path.join(reportDir, '..', 'src', 'api.ts')
+  const headArtifactUri = path.join(reportDir, '..', 'src', 'api.ts').split(path.sep).join('/')
   const baseSarif = findingSarif('base-rule', baseEpKey, baseArtifactUri)
   fs.writeFileSync(diffFile, [
     '--- a/src/api.ts',

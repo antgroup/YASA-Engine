@@ -89,6 +89,49 @@ describe('incremental findings index and SARIF merge', function () {
     assert.strictEqual(outputs.auditLog.some(item => item.action === 'resolved_deleted' && item.entrypointKey === epDeleted), true)
   })
 
+  it('indexes the remapped code flow even when only an intermediate step moves', function () {
+    const kept = result('rule-keep', epUnaffected, 8, 2, 'source')
+    const steps = kept.codeFlows?.[0].threadFlows?.[0].locations
+    assert.ok(steps)
+    steps.splice(1, 0, {
+      location: { physicalLocation: { artifactLocation: { uri: 'src/helper.ts' }, region: { startLine: 12 } } },
+    })
+    const base = sarif([kept])
+    const baseIndex = buildFindingsIndexFromSarif(base)
+    const selected = sarif([])
+    const outputs = mergeSarifFindings(base, baseIndex, selected, buildFindingsIndexFromSarif(selected), {
+      epChanges: [{ status: 'added', fileNew: 'src/helper.ts', rangeNew: [5, 6] }],
+    })
+
+    const merged = outputs.sarif.runs?.[0].results?.[0]
+    const mergedSteps = merged?.codeFlows?.[0].threadFlows?.[0].locations
+    assert.strictEqual(mergedSteps?.[1].location?.physicalLocation?.region?.startLine, 14)
+    assert.strictEqual(steps[1].location?.physicalLocation?.region?.startLine, 12)
+    const finding = outputs.findingsIndex.findings[0]
+    assert.deepStrictEqual(finding.source, baseIndex.findings[0].source)
+    assert.deepStrictEqual(finding.sink, baseIndex.findings[0].sink)
+    assert.notStrictEqual(finding.traceDigest, baseIndex.findings[0].traceDigest)
+    assert.deepStrictEqual(outputs.findingsIndex, buildFindingsIndexFromSarif(outputs.sarif))
+  })
+
+  it('keeps active audit references aligned with the merged index after removals and insertions', function () {
+    const base = sarif([result('removed', epDeleted, 28, 22, 'gone'), result('kept', epUnaffected, 8, 2, 'keep')])
+    const selected = sarif([result('added', epAdded, 38, 32, 'new')])
+    const outputs = mergeSarifFindings(base, buildFindingsIndexFromSarif(base), selected, buildFindingsIndexFromSarif(selected), {
+      epChanges: [
+        { status: 'deleted', epKey: epDeleted },
+        { status: 'added', fileNew: 'src/a.ts', rangeNew: [1, 2] },
+        { status: 'added', epKey: epAdded },
+      ],
+    })
+
+    const active = outputs.auditLog.filter(entry => entry.status === 'active')
+    assert.deepStrictEqual(active.map(entry => entry.sarifResultIndex), [0, 1])
+    assert.deepStrictEqual(active.map(entry => entry.findingId), outputs.findingsIndex.findings.map(entry => entry.findingId))
+    assert.strictEqual(outputs.findingsIndex.findings[0].sink.startLine, 10)
+    assert.deepStrictEqual(outputs.findingsIndex, buildFindingsIndexFromSarif(outputs.sarif))
+  })
+
   it('replaces base findings when change key has range but SARIF key omits range', function () {
     const baseKeyWithoutRange = 'src/service.py|stream_output_sync|functionCall|||AREC'
     const selectedKeyWithRange = 'src/service.py|stream_output_sync|functionCall|88|96|AREC'
