@@ -50,7 +50,9 @@ bash script/install.sh
 
 The script detects the OS and architecture, downloads the four native engines from OSS into `~/.yasamcp/tools/<platform>/`, resolves the latest release tag from [GitHub Releases](https://github.com/antgroup/YASA-Engine/releases), and downloads `yasamcp-<plat>.tar.gz` into `~/.yasamcp/yasamcp-cli/`. It then writes `config.json`, adds `~/.yasamcp/yasamcp-cli` to `PATH`, exports `YASA_MCP_BIN_DIR=~/.yasamcp/tools`, and finishes by checking `yasamcp --version`.
 
-**Already installed components are skipped automatically**: if all four engine directories exist under `tools/<platform>`, the engine download is skipped. If `yasamcp-cli/yasamcp` already exists and is executable, the CLI download is skipped. Running the installer again only installs missing components; it does not overwrite existing installations.
+**Reinstalling**
+
+The installer skips the engine download when all four binaries are present under `tools/<platform>`. If a binary is missing, it checks the new archive for all four files before replacing the platform directory. It skips the CLI download when `yasamcp-cli/yasamcp` is executable.
 
 ### Installation options
 

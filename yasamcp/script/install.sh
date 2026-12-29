@@ -200,6 +200,7 @@ extract_tools() {
     [ -n "$root" ] && root="$(dirname "$root")"
   fi
   [ -n "$root" ] && [ -d "$root/yasa" ] || die "工具压缩包内容不符合预期: 找不到包含 yasa/ 的目录"
+  check_tool_files "$root" || die "工具压缩包不完整，已取消安装"
 
   mkdir -p "$TOOLS_ROOT"
   rm -rf "$dest"
@@ -253,14 +254,15 @@ JSON
   info "已写入配置: $YASAMCP_HOME/config.json (binary_path=$TOOLS_ROOT)"
 }
 
-# tools_installed: 四类 native 工具目录是否都已存在(用于判断是否跳过下载)
-tools_installed() {
-  [ -n "$TOOLS_PLATFORM_DIR" ] && [ -d "$TOOLS_PLATFORM_DIR" ] || return 1
-  local t
-  for t in yasa codegraph ripgrep scc; do
-    [ -d "$TOOLS_PLATFORM_DIR/$t" ] || return 1
+# 与 BinaryLayout 一致，在替换现有安装前先检查解压目录。
+check_tool_files() {
+  local root="$1" file
+  for file in yasa/yasa codegraph/bin/codegraph ripgrep/rg scc/scc; do
+    if [ ! -f "$root/$file" ]; then
+      printf '缺少工具文件: %s\n' "$root/$file" >&2
+      return 1
+    fi
   done
-  return 0
 }
 
 # yasamcp_installed: yasamcp 可执行文件是否已存在(用于判断是否跳过下载)
@@ -268,10 +270,7 @@ yasamcp_installed() { [ -n "$BINARY_DIR" ] && [ -x "$BINARY_DIR/yasamcp" ]; }
 
 # validate：自检四类工具齐全、二进制可执行。
 validate() {
-  local tool
-  for tool in yasa codegraph ripgrep scc; do
-    [ -d "$TOOLS_PLATFORM_DIR/$tool" ] || die "校验失败: 缺少目录 $TOOLS_PLATFORM_DIR/$tool"
-  done
+  check_tool_files "$TOOLS_PLATFORM_DIR" || die "校验失败: native 工具不完整"
   [ -x "$BINARY_DIR/yasamcp" ] || die "校验失败: yasamcp 可执行文件不存在: $BINARY_DIR/yasamcp"
   success "安装自检通过"
 }
@@ -350,7 +349,7 @@ main() {
   mkdir -p "$TOOLS_ROOT"
 
   # ── 步骤 1：native 工具(已安装且未指定本地包 -> 跳过下载) ──────────────
-  if tools_installed && [ -z "$TOOLS_ARCHIVE" ]; then
+  if [ -z "$TOOLS_ARCHIVE" ] && check_tool_files "$TOOLS_PLATFORM_DIR" 2>/dev/null; then
     info "native 工具已安装,跳过下载: $TOOLS_PLATFORM_DIR"
   else
     local tools_archive="$TOOLS_ARCHIVE"
