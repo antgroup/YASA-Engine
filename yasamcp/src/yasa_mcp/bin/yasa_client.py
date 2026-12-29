@@ -184,31 +184,41 @@ def init(ctx: click.Context, project_path: str, bin: str, save_cg_dump: bool, no
 
 
 @cli.command()
-@click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
-@click.pass_context
-def status(ctx: click.Context, project: str) -> None:
-    """判断指定项目分析缓存的状态。
-
-    返回 JSON：合法状态 state=分析已完成、valid=true；
-    非法状态 state 为 分析数据不完整/分析已过期/无分析结果 之一，valid=false 并附 advice。
-    """
-    import json as _json
+@click.option("-p", "--project", "projects", required=True, multiple=True,
+              type=click.Path(dir_okay=True, resolve_path=True, path_type=Path),
+              envvar="YASA_MCP_PROJECT", help="项目路径，可重复指定。也可通过 YASA_MCP_PROJECT 设置")
+@click.option("--check", is_flag=True, help="任一项目缓存不可用时，在输出 JSON 后以状态码 1 退出")
+def status(projects: tuple[Path, ...], check: bool) -> None:
+    """检查一个或多个项目的分析缓存状态，按输入顺序输出 JSON。"""
+    import json
     from yasa_mcp.core.project_cache_manager import ProjectCacheManager
 
-    resolved = Path(project).resolve()
-    if not resolved.exists():
-        click.echo(_json.dumps({"state": "无分析结果", "valid": False,
-                                "detail": "项目路径不存在",
-                                "advice": "请通过 yasamcp init 生成分析结果"},
-                               ensure_ascii=False))
+    reports = []
+    missing = False
+    for project in projects:
+        if not project.exists():
+            missing = True
+            report = {"state": "无分析结果", "valid": False,
+                      "detail": "项目路径不存在", "advice": "请通过 yasamcp init 生成分析结果"}
+        else:
+            result = ProjectCacheManager(project).validate_cache()
+            report = {"state": result.state.value, "valid": result.is_valid}
+            if not result.is_valid:
+                report.update(detail=result.detail, advice=result.advice)
+        reports.append({"project_path": str(project), **report})
+
+    valid = all(item["valid"] for item in reports)
+    if len(reports) == 1:
+        # 保持单项目输出与现有脚本兼容。
+        output = reports[0]
+        del output["project_path"]
+    else:
+        output = {"valid": valid, "projects": reports}
+    click.echo(json.dumps(output, ensure_ascii=False))
+    if missing and len(reports) == 1 and not check:
         raise click.Abort()
-    pcm = ProjectCacheManager(resolved)
-    result = pcm.validate_cache()
-    out: dict = {"state": result.state.value, "valid": result.is_valid}
-    if not result.is_valid:
-        out["detail"] = result.detail
-        out["advice"] = result.advice
-    click.echo(_json.dumps(out, ensure_ascii=False))
+    if missing or (check and not valid):
+        raise click.exceptions.Exit(1)
 
 
 # ---------------------------------------------------------------------------

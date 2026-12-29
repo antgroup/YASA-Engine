@@ -168,6 +168,10 @@ yasamcp init /path/to/project --no-progress      # Disable the progress bar in C
 
 ### `status` — Check cache status
 
+Repeat `-p` to check several projects in one process. The JSON report includes an overall `valid` flag and a `projects` array with resolved paths and individual results in input order. A single project keeps the existing JSON shape.
+
+Use `yasamcp status -p ./backend -p ./worker --check` in a script. The command prints the report before exiting with code 1 if any cache is missing, incomplete or outdated. A nonexistent project path fails even without `--check`.
+
 ```bash
 yasamcp status -p /path/to/project
 ```
