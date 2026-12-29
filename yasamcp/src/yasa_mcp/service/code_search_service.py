@@ -623,6 +623,7 @@ def search_symbol(
     offset: int = 0,
     max_results: int = 0,
     max_output_tokens: int = 0,
+    language: str = "",
 ) -> YasaMcpResults[models.QuerySymbolResult]:
     """统一符号搜索：根据搜索词返回仓库中相关的符号。
 
@@ -655,6 +656,7 @@ def search_symbol(
 
     # —— kind 是后置语义提示，不是封闭枚举 ——
     # 未登记的 kind 为 None，表示不过滤，保证新 CodeGraph 节点类型不被静默丢弃。
+    language = language.strip().lower()
     requested_kind = (kind or "").strip().lower()
     # 已登记 kind → 一组节点 kind；未登记非空 kind → 单值；空 → 不过滤。
     accepted_kinds = CodeGraphParamUtil.SEARCH_SYMBOL_NODE_KINDS.get(requested_kind) or (
@@ -668,12 +670,14 @@ def search_symbol(
     # 与 codegraph 一致：FTS 先取 max(limit*5, 100) 条候选，再在 service 层做后置筛选和多信号重排。
     fts_limit = max(max_results * 5, 100) if max_results > 0 else 0
     query_offset = max(offset, 0)
+    # 先限定 FTS 召回范围，避免其他语言的同名符号占满候选页。
+    scope = {"language": language} if language else {}
     for value in searches:
         match_query = CodeGraphParamUtil.build_search_symbol_match(value)
         if not match_query:
             continue
         for raw_row in repo.search_symbol_nodes(
-            match_query, limit=fts_limit, offset=query_offset
+            match_query, limit=fts_limit, offset=query_offset, **scope
         ):
             row = raw_row if isinstance(raw_row, CodeGraphNodeRow) else CodeGraphNodeRow.from_mapping(raw_row)
             recalled_rows.add(row)
@@ -702,7 +706,8 @@ def search_symbol(
     # —— kind 后置筛选 ——
     filtered_rows = [
         row for row in recalled_rows
-        if accepted_kinds is None or row.kind in accepted_kinds
+        if (accepted_kinds is None or row.kind in accepted_kinds)
+        and (not language or row.language.lower() == language)
     ]
 
     # —— 多信号重排（与 codegraph 一致）——

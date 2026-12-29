@@ -173,6 +173,8 @@ yasamcp status -p /path/to/project
 
 ### `search` —— 统一符号搜索
 
+在多语言项目中，可以使用 `yasamcp search OrderService --language python -p /path/to/project`，先按语言筛选再对索引结果分页。MCP 工具 `search_symbol` 支持同名参数 `language`。请填写 JSON 结果中的语言名，匹配时忽略大小写，留空搜索全部语言。
+
 ```bash
 yasamcp search HttpUtil -p /path/to/project --max-results 10
 yasamcp search HttpUtil OrderService -p /path/to/project -k class -j

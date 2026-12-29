@@ -174,6 +174,8 @@ yasamcp status -p /path/to/project
 
 ### `search` — Unified symbol search
 
+In a mixed-language project, run `yasamcp search OrderService --language python -p /path/to/project` to restrict the lookup before the index applies pagination. The MCP tool `search_symbol` accepts the same optional `language` argument. Use the language label shown in JSON results. Matching ignores case and an empty value selects all languages.
+
 ```bash
 yasamcp search HttpUtil -p /path/to/project --max-results 10
 yasamcp search HttpUtil OrderService -p /path/to/project -k class -j
