@@ -678,18 +678,19 @@ function getEntryPointsUsingCallGraphByKeyWords(
   const astManager = analyzer?.astManager
   const symbolTable = analyzer?.symbolTable
 
+  const callers: CallerIndex = {}
   for (const keyword of keywords) {
-    const alreadyCalculate: any[] = []
+    const alreadyCalculate = new Set<string>()
     const nodes = getNodeInCallGraphByKeyword(keyword, callGraph.nodes, astManager)
     for (const node of nodes) {
-      // const node = getNodeInCallGraphByKeyword(keyword, callGraph.nodes)
       if (node) {
         const fclosNodes = getFclosEntryPointsUsingCallGraphByTargetNode(
           node.id,
           callGraph,
           alreadyCalculate,
           astManager,
-          symbolTable
+          symbolTable,
+          callers
         )
         if (fclosNodes && Array.isArray(fclosNodes) && fclosNodes.length > 0) {
           for (const f of fclosNodes) {
@@ -747,6 +748,7 @@ function getEntryPointsUsingCallGraphByLoc(locs: any[], callGraph: any, fileMana
   const astManager = analyzer?.astManager
   const symbolTable = analyzer?.symbolTable
 
+  const callers: CallerIndex = {}
   for (const loc of locs) {
     if (!loc.sourcefile || !loc.start?.line || !loc.end?.line) {
       continue
@@ -759,7 +761,8 @@ function getEntryPointsUsingCallGraphByLoc(locs: any[], callGraph: any, fileMana
         callGraph,
         alreadyCalculate,
         astManager,
-        symbolTable
+        symbolTable,
+        callers
       )
       if (fclosNodes && Array.isArray(fclosNodes) && fclosNodes.length > 0) {
         for (const f of fclosNodes) {
@@ -800,6 +803,15 @@ function getEntryPointsUsingCallGraphByLoc(locs: any[], callGraph: any, fileMana
   return newEntryPointList
 }
 
+// 同一函数的不同符号可能指向不同节点，反查调用者时按定义位置合并。
+function callerLocationKey(loc: any): string {
+  return `${loc.sourcefile}:${loc.start.line}:${loc.end.line}`
+}
+
+interface CallerIndex {
+  incoming?: Map<string, string[]>
+}
+
 /**
  *
  * @param key
@@ -807,13 +819,15 @@ function getEntryPointsUsingCallGraphByLoc(locs: any[], callGraph: any, fileMana
  * @param alreadyCalculate
  * @param astManager
  * @param symbolTable
+ * @param callers
  */
 function getFclosEntryPointsUsingCallGraphByTargetNode(
   key: any,
   callGraph: any,
-  alreadyCalculate: any[],
+  alreadyCalculate: string[] | Set<string>,
   astManager?: any,
-  symbolTable?: any
+  symbolTable?: any,
+  callers: CallerIndex = {}
 ): any[] | null {
   if (
     !key ||
@@ -825,53 +839,50 @@ function getFclosEntryPointsUsingCallGraphByTargetNode(
   ) {
     return null
   }
-  const targetNodes: any[] = [key]
-  const circularDetected: any[] = []
-  const res: any[] = []
-  while (targetNodes.length > 0) {
-    const n = targetNodes.shift()
-    if (alreadyCalculate.includes(n)) {
-      continue
-    }
-    if (circularDetected.includes(n)) {
-      const node = callGraph.nodes.get(n)
-      const { funcDef } = restoreNodeFromReferences(node, astManager, symbolTable)
-      if (funcDef) {
-        res.push(node)
-      }
-      continue
-    }
-    circularDetected.push(n)
-    alreadyCalculate.push(n)
-    let hasFind = false
+  // 每次查询只在命中首个目标时建立索引。保留原图的边顺序，不跨请求缓存。
+  if (!callers.incoming) {
+    callers.incoming = new Map()
     for (const ek of callGraph.edges.keys()) {
-      // 需要准确比较ast上的loc，因为函数符号值由于有new等问题不一定是同一个
-      const targetNode = callGraph.nodes.get(callGraph.edges.get(ek).targetNodeId)
-      const thisNode = callGraph.nodes.get(n)
-      const { funcDef: targetNodeAST } = restoreNodeFromReferences(targetNode, astManager, symbolTable)
-      const { funcDef: thisNodeAST } = restoreNodeFromReferences(thisNode, astManager, symbolTable)
+      const edge = callGraph.edges.get(ek)
+      const targetNode = callGraph.nodes.get(edge.targetNodeId)
+      if (!targetNode) continue
+      const { funcDef: targetNodeAST } = restoreNodeFromReferences(targetNode, astManager)
       if (
-        thisNodeAST &&
         targetNodeAST &&
         callGraph.edges.get(ek)?.sourceNodeId &&
         !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point') &&
         targetNodeAST.loc?.sourcefile &&
         targetNodeAST.loc?.start?.line &&
-        targetNodeAST.loc?.end?.line &&
-        targetNodeAST.loc?.sourcefile === thisNodeAST.loc?.sourcefile &&
-        targetNodeAST.loc?.start?.line === thisNodeAST.loc?.start?.line &&
-        targetNodeAST.loc?.end?.line === thisNodeAST.loc?.end?.line
+        targetNodeAST.loc?.end?.line
       ) {
-        targetNodes.push(callGraph.edges.get(ek)?.sourceNodeId)
-        hasFind = true
+        const location = callerLocationKey(targetNodeAST.loc)
+        const sources = callers.incoming.get(location)
+        if (sources) sources.push(edge.sourceNodeId)
+        else callers.incoming.set(location, [edge.sourceNodeId])
       }
     }
-    if (!hasFind) {
-      const node = callGraph.nodes.get(n)
-      const { funcDef } = restoreNodeFromReferences(node, astManager, symbolTable)
-      if (funcDef) {
-        res.push(node)
-      }
+  }
+
+  const seen = Array.isArray(alreadyCalculate) ? new Set(alreadyCalculate) : alreadyCalculate
+  const queue = [key]
+  const res: any[] = []
+  for (let i = 0; i < queue.length; i++) {
+    const id = queue[i]
+    if (seen.has(id)) continue
+    seen.add(id)
+    if (Array.isArray(alreadyCalculate)) alreadyCalculate.push(id)
+    const node = callGraph.nodes.get(id)
+    if (!node) continue
+    const { funcDef } = restoreNodeFromReferences(node, astManager, symbolTable)
+    if (!funcDef) continue
+    const { loc } = funcDef
+    const sources = loc?.sourcefile && loc.start?.line && loc.end?.line
+      ? callers.incoming.get(callerLocationKey(loc))
+      : undefined
+    if (sources) {
+      for (const source of sources) queue.push(source)
+    } else {
+      res.push(node)
     }
   }
   return res
