@@ -83,11 +83,18 @@ def binary_exists(binary_path: Path) -> bool:
     except Exception:
         return False
 
+
+def _ensure_executable(binary_path: Path) -> None:
+    # 共享安装的工具可能允许执行，但当前用户无权修改其权限。
+    if not os.access(binary_path, os.X_OK):
+        os.chmod(binary_path, 0o755)
+
+
 def check_binary_available(binary_path: Path, timeout: int = 10) -> bool:
     """检查命令行是否可用, 使用version命令"""
     try:
         if os.path.exists(binary_path):
-            os.chmod(binary_path, 0o755)
+            _ensure_executable(binary_path)
         result = subprocess.run([binary_path, "--version"], capture_output=True, text=True, timeout=timeout)
         if result.returncode != 0:
             message = f" 二进制：{binary_path} 不可用, 错误信息：{result.stderr.strip()}, {result.stdout.strip()}"
@@ -129,7 +136,7 @@ def run_binary(binary_path: Path, args: list, timeout: int, errors: str = None,
         log_util.error(message, logger=logger)
         raise exceptions.FileNotFoundError(message)
 
-    os.chmod(binary_path, 0o755)
+    _ensure_executable(binary_path)
 
     command = [str(binary_path)] + [str(arg) for arg in args]
     log_util.info(f"Run command: {' '.join(command)}", logger=logger)
