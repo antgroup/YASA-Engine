@@ -24,6 +24,7 @@ _BUILD_INFO = f"{__version__} (build {_BUILD_DATE}, commit {_GIT_COMMIT})"
 
 from yasa_mcp.config import global_config, log_config
 from yasa_mcp.util.path_util import ensure_path
+from yasa_mcp.bin.doctor import doctor
 from yasa_mcp.bin.formatter import print_result
 
 logger = logging.getLogger("yasa_mcp.bin")
@@ -116,7 +117,7 @@ from yasa_mcp.bin.param_utils import parse_multi_args, normalize_detail
 class OrderedCommandGroup(click.Group):
     """自定义命令顺序，避免 Click 默认字母序。"""
     COMMAND_ORDER = [
-        "init", "status", "search", "class", "func", "keywords",
+        "doctor", "init", "status", "search", "class", "func", "keywords",
         "api", "callers", "callees", "callgraph", "server",
     ]
 
@@ -132,7 +133,12 @@ class OrderedCommandGroup(click.Group):
 def cli(ctx: click.Context) -> None:
     """yasamcp CLI 基于静态分析引擎 yasa 的仓库结构化查询工具"""
     ctx.ensure_object(dict)
-    _setup_global_config()
+    # 诊断必须能在引擎缺失或持久化路径失效时运行。
+    if ctx.invoked_subcommand != "doctor":
+        _setup_global_config()
+
+
+cli.add_command(doctor)
 
 
 
