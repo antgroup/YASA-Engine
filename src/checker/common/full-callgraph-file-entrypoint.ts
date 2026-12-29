@@ -123,7 +123,7 @@ function makeFullCallGraph(analyzer: any): void {
   config.loadExternalRule = false
   config.makeAllCG = true
   const newCheckerManager = new CheckerManager(undefined, undefined, undefined, undefined, BasicRuleHandler)
-  newCheckerManager.doRegister(callGraphRule, newCheckerManager)
+  const checkerId = newCheckerManager.doRegister(callGraphRule, newCheckerManager)
   config.loadDefaultRule = true
   config.loadExternalRule = true
   const backupCheckerManager = analyzer.checkerManager
@@ -188,6 +188,7 @@ function makeFullCallGraph(analyzer: any): void {
     })
     logger.info('\tmakeAllCG-100%')
   }
+  newCheckerManager.registered_checkers[checkerId].flushPendingParameterCalls()
   analyzer.checkerManager = backupCheckerManager
   config.makeAllCG = false
   performanceTracker.end(`startAnalyze.makeFullCallGraph(BySymbolInterpret)`)
