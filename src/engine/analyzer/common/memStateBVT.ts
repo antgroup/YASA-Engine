@@ -30,7 +30,10 @@ function writeValueBVT(fields: any, index: any, value: any, br: any, br_index: a
   function write(tree: any, br: any, i: number, parentBvt: any, pname: any): void {
     if (!tree || tree.vtype !== 'BVT') {
       const oldTree = tree
-      tree = new BVTValue('', `<BVT_create>`, {})
+      // 节点的 uuid 由 qid 算出并在构造时注册进符号表，字段和 BVT 子节点都按 uuid 解析。
+      // qid 为空时所有 <BVT_create> 节点共用一个 uuid，后注册的覆盖先注册的，
+      // 别的变量在分支合并后就会解析到这个节点（污点随之丢失），所以 qid 要带上 scope、字段和分支路径。
+      tree = new BVTValue(scope.qid, `<BVT_create_${index}_${br.slice(0, i + 1)}>`, {})
       tree.raw_value = oldTree
       // 保留原始值的类型信息
       if (oldTree?.rtype) tree.rtype = oldTree.rtype
