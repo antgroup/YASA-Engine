@@ -209,15 +209,47 @@ describe('Python basename sanitizer', () => {
     for (const expected of BASENAME_SANITIZERS) {
       const source = makeSource('PYTHON_INPUT', 5)
       const sanitized = applyBasename(source, expected.fsig, 10)
-      const findings = runProductionChecker(joinWithValue(sanitized, 12), 20)
+      // Mimic the analyzer materializing language tags on intermediate call results.
+      sanitized.taint.addTag('PYTHON_INPUT')
+      const joined = joinWithValue(sanitized, 12)
+      joined.taint.addTag('PYTHON_INPUT')
+      const findings = runProductionChecker(joined, 20)
       assert.strictEqual(findings.length, 1)
-      const matchedIds = Array.from(new Set(describeMatchedIds(findings)[0]))
-      assert.deepStrictEqual(matchedIds, [expected.id])
+      assert.deepStrictEqual(describeMatchedIds(findings), [[expected.id]])
     }
 
     const rawFindings = runProductionChecker(joinWithValue(makeSource('PYTHON_INPUT', 6), 13), 21)
     assert.strictEqual(rawFindings.length, 1)
     assert.deepStrictEqual(describeMatchedIds(rawFindings), [[]])
+  })
+
+  it('deduplicates sanitizer tags inherited across multiple tainted parent values', () => {
+    const source = makeSource('PYTHON_INPUT', 5)
+    const sanitized = applyBasename(source, 'os.path.basename', 10)
+    sanitized.taint.addTag('PYTHON_INPUT')
+    const joined = joinWithValue(sanitized, 12)
+    joined.taint.addTag('PYTHON_INPUT')
+    const checker = new PythonDefaultTaintChecker(new ResultManager())
+    const rule = checker.checkerRuleConfigContent.sinks.FuncCallTaintSink.find((item: any) => item.fsig === 'open')
+    const sink = makeOpenSink(joined, 20)
+    const args = BasicRuleHandler.prepareArgs(sink.callInfo, sink.fclos, rule)
+    const sanitizers = SanitizerChecker.findSanitizerByIds(rule.sanitizerIds)
+    const results = SanitizerChecker.findTagAndMatchedSanitizer(
+      sink.node,
+      sink.fclos,
+      args,
+      null,
+      'PYTHON_INPUT',
+      true,
+      sanitizers
+    )
+    assert.ok(Array.isArray(results) && results.length > 1, 'expected multiple tainted nodes in the value graph')
+    for (const result of results) {
+      assert.deepStrictEqual(
+        result.matchedSanitizerTags.map((tag: any) => tag.id),
+        ['PY_SANITIZER_BASENAME']
+      )
+    }
   })
 
   it('suppresses sanitized findings while keeping unsanitized ones in the rule regression checker', () => {
