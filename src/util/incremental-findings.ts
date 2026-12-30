@@ -481,7 +481,13 @@ function trimTrailingSlash(filePath: string): string {
   return filePath.replace(/\/+$/, '')
 }
 
-function buildLineRemapChanges(epChanges: EpChangesDocument): LineRemapChange[] {
+// Equal paths and component suffixes always share the last component.
+// Keep the full path check for files with the same name in different directories.
+function lastComponent(file: string): string {
+  return file.slice(file.lastIndexOf('/') + 1)
+}
+
+function buildLineRemapChanges(epChanges: EpChangesDocument): Map<string, LineRemapChange[]> {
   const changesByKey = new Map<string, LineRemapChange>()
   for (const change of epChanges.epChanges ?? []) {
     const file = normalizePath(change.fileOld ?? change.fileNew ?? '')
@@ -498,21 +504,30 @@ function buildLineRemapChanges(epChanges: EpChangesDocument): LineRemapChange[] 
       addLineRemapChange(changesByKey, { file, oldStart: change.rangeOld[0], oldEnd: change.rangeOld[1], newStart: change.rangeOld[0], newEnd: change.rangeOld[0] - 1, kind: 'deleted' })
     }
   }
-  return Array.from(changesByKey.values()).sort((left, right) => left.oldStart - right.oldStart)
+  const byName = new Map<string, LineRemapChange[]>()
+  for (const change of changesByKey.values()) {
+    const name = lastComponent(change.file)
+    const bucket = byName.get(name)
+    if (bucket) bucket.push(change)
+    else byName.set(name, [change])
+  }
+  for (const bucket of byName.values()) bucket.sort((left, right) => left.oldStart - right.oldStart)
+  return byName
 }
 
 function addLineRemapChange(changesByKey: Map<string, LineRemapChange>, change: LineRemapChange): void {
   changesByKey.set([change.file, change.oldStart, change.oldEnd, change.newStart, change.newEnd, change.kind].join('|'), change)
 }
 
-function remapLine(filePath: string, line: number, changes: LineRemapChange[]): number {
+function remapLine(filePath: string, line: number, changes: Map<string, LineRemapChange[]>): number {
+  if (changes.size === 0) return Math.max(1, line)
   const normalizedFile = normalizePath(filePath)
   let offset = 0
-  for (const change of changes) {
+  for (const change of changes.get(lastComponent(normalizedFile)) ?? []) {
+    if (line < change.oldStart) break
     if (!pathsMatch(normalizedFile, change.file)) continue
     const oldLength = change.oldEnd >= change.oldStart ? change.oldEnd - change.oldStart + 1 : 0
     const newLength = change.newEnd >= change.newStart ? change.newEnd - change.newStart + 1 : 0
-    if (line < change.oldStart) continue
     if (oldLength > 0 && line <= change.oldEnd) return change.newStart + Math.min(line - change.oldStart, Math.max(newLength - 1, 0))
     offset += newLength - oldLength
   }
