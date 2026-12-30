@@ -475,7 +475,8 @@ function testImpactLookupLifetime(): void {
       return changes.epChanges.map((change) => change.reasons[0])
     }
     const changes = ['@@ -3 +3 @@', '-a', '+b', '@@ -7 +6,0 @@', '-c']
-    assert.deepStrictEqual(run(changes), [
+    const indexedReasons = run(changes)
+    assert.deepStrictEqual(indexedReasons, [
       'call_site: lib/tax.ts:3-3', 'edges_one_hop: lib/tax.ts:3-3', 'edges_one_hop: lib/tax.ts:7-7',
     ])
     assert.strictEqual(readers.size, 1)
@@ -488,6 +489,14 @@ function testImpactLookupLifetime(): void {
     assert.ok([...readers].every((reader) => reader.readonly && !reader.open))
     assert.deepStrictEqual(fs.readFileSync(file), baseline)
 
+    const otherFile = ['--- a/lib/other.ts', '+++ b/lib/other.ts', '@@ -3 +3 @@', '-d', '+e']
+    const backToTax = ['--- a/lib/tax.ts', '+++ b/lib/tax.ts', ...changes.slice(3)]
+    const alternating = [...changes.slice(0, 3), ...otherFile, ...backToTax]
+    const alternatingReasons = run(alternating)
+    assert.ok(indexed)
+    assert.deepStrictEqual(alternatingReasons.filter((reason) => reason.includes('lib/tax.ts')), indexedReasons)
+    assert.ok(alternatingReasons.some((reason) => reason.includes('lib/other.ts')))
+
     run(changes.slice(0, 3))
     assert.ok(!indexed)
     run(['@@ -2,0 +3 @@', '+new'])
@@ -497,9 +506,10 @@ function testImpactLookupLifetime(): void {
       extra.exec("INSERT INTO nodes VALUES (3, 'a.js', 8), (4, 'b.js', 8), (5, 'c.js', 8)")
       const reasons = run(changes)
       assert.ok(!indexed)
-      assert.strictEqual(reasons.length, 3)
+      assert.deepStrictEqual(reasons, indexedReasons)
       extra.exec('DROP INDEX idx_nodes_file_line')
       assert.deepStrictEqual(run(changes), reasons)
+      assert.deepStrictEqual(run(alternating), alternatingReasons)
       assert.ok(!indexed)
     } finally {
       extra.close()
