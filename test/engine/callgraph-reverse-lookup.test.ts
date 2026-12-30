@@ -19,6 +19,19 @@ function names(entries: { functionName: string }[]) {
   return entries.map(entry => entry.functionName)
 }
 
+// An unrelated target is resolved once per full edge scan and never enters the queue.
+function trackScans(graph: Graph) {
+  const unrelated = graph.addNode('unrelated', {})
+  graph.addEdge(fn(graph, 'other', 11), unrelated, {})
+  const scans = { count: 0 }
+  const get = graph.nodes.get.bind(graph.nodes)
+  graph.nodes.get = id => {
+    if (id === unrelated.id) scans.count++
+    return get(id)
+  }
+  return scans
+}
+
 describe('reverse call graph lookup', () => {
   it('keeps breadth-first order across duplicate calls and shared parents', () => {
     const graph = new Graph()
@@ -73,6 +86,44 @@ describe('reverse call graph lookup', () => {
     assert.deepStrictEqual(query(), [leaf])
   })
 
+  it('scans a single caller directly and indexes deeper walks once', () => {
+    const graph = new Graph()
+    const leaf = fn(graph, 'leaf', 1)
+    const caller = fn(graph, 'caller', 2, 'entry_point/app.js')
+    graph.addEdge(caller, leaf, {})
+    const scans = trackScans(graph)
+    const lookup = () => getFclosEntryPointsUsingCallGraphByTargetNode(leaf.id, graph, [])
+    assert.deepStrictEqual(lookup(), [caller])
+    assert.strictEqual(scans.count, 2)
+
+    const parent = fn(graph, 'parent', 3)
+    const root = fn(graph, 'root', 4)
+    graph.addEdge(parent, caller, {})
+    graph.addEdge(root, parent, {})
+    scans.count = 0
+    assert.deepStrictEqual(lookup(), [root])
+    assert.strictEqual(scans.count, 3)
+    graph.addEdge(leaf, root, {})
+    assert.deepStrictEqual(lookup(), [])
+  })
+
+  it('does not scan edges for a visited target or a missing definition', () => {
+    const graph = new Graph()
+    const leaf = fn(graph, 'leaf', 1)
+    const missing = graph.addNode('missing', {})
+    graph.addEdge(leaf, missing, {})
+    const get = graph.nodes.get.bind(graph.nodes)
+    let reads = 0
+    graph.nodes.get = id => {
+      reads++
+      return get(id)
+    }
+    assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(leaf.id, graph, [leaf.id]), [])
+    assert.strictEqual(reads, 0)
+    assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(missing.id, graph, []), [])
+    assert.strictEqual(reads, 1)
+  })
+
   it('shares one edge scan across matches, with independent visits per keyword or location', () => {
     const graph = new Graph()
     const file = 'reverse-lookup.js'
@@ -82,20 +133,18 @@ describe('reverse call graph lookup', () => {
     const b = fn(graph, 'b', 3, file)
     graph.addEdge(main, a, {})
     graph.addEdge(main, b, {})
-    let reads = 0
-    const get = graph.edges.get.bind(graph.edges)
-    graph.edges.get = key => {
-      reads++
-      return get(key)
-    }
+    const scans = trackScans(graph)
     const keywords = (terms: string[]) => names(getEntryPointsUsingCallGraphByKeyWords(terms, graph, {}))
     assert.deepStrictEqual(keywords(['absent']), [])
-    assert.strictEqual(reads, 0)
+    assert.strictEqual(scans.count, 0)
+    assert.deepStrictEqual(keywords(['round']), ['main'])
+    assert.strictEqual(scans.count, 1)
+    scans.count = 0
     assert.deepStrictEqual(keywords(['round', 'second']), ['main', 'main'])
-    assert.ok(reads <= graph.edges.size * 3, `${reads} edge reads for two keywords`)
-    reads = 0
+    assert.strictEqual(scans.count, 1)
+    scans.count = 0
     const locs = [a.opts.funcDef.loc, b.opts.funcDef.loc]
     assert.deepStrictEqual(names(getEntryPointsUsingCallGraphByLoc(locs, graph, {})), ['main', 'main'])
-    assert.ok(reads <= graph.edges.size * 3, `${reads} edge reads for two locations`)
+    assert.strictEqual(scans.count, 1)
   })
 })
