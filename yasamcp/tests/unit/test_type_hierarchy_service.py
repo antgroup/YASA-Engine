@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import inspect
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
@@ -408,8 +409,30 @@ def test_cycle_detection(tmp_path, repository):
     ]
 
 
+@pytest.mark.parametrize(("direction", "root"), [("up", "A"), ("down", "D")])
+def test_cycle_between_siblings(tmp_path, repository, direction, root):
+    # Both siblings are already in the BFS queue before either edge is read.
+    with closing(sqlite3.connect(tmp_path / "codegraph.db")) as connection:
+        connection.executemany(
+            "INSERT INTO edges(source, target, kind) VALUES (?, ?, 'extends')",
+            [("diamond-b", "diamond-c"), ("diamond-c", "diamond-b")],
+        )
+        connection.commit()
+    name = "com.example.diamond." + root
+    limited = _call(tmp_path, repository, name, direction=direction, max_depth=1)
+    assert not limited.has_cycle
+    result = _call(tmp_path, repository, name, direction=direction)
+    assert result.has_cycle
+    assert result.cycles == [
+        ["com.example.diamond.B", "com.example.diamond.C", "com.example.diamond.B"]
+    ]
+    nodes = result.ancestors if direction == "up" else result.descendants
+    assert [item.depth for item in nodes] == [1, 1, 2]
+
+
 def test_diamond_descendants_are_deduplicated(tmp_path, repository):
     result = _call(tmp_path, repository, "com.example.diamond.D", direction="down")
+    assert not result.has_cycle
     names = [item.full_name for item in result.descendants]
     assert names.count("com.example.diamond.A") == 1
     assert sorted(names) == [

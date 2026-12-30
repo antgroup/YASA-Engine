@@ -338,16 +338,35 @@ def _child_row_from_unresolved(
     }
 
 
-def _append_cycle(
-    cycles: list[list[str]],
-    seen_cycles: set[tuple[str, ...]],
-    path: tuple[tuple[str, str], ...],
-    closing_name: str,
-) -> None:
-    cycle = tuple([name for _, name in path] + [closing_name])
-    if cycle not in seen_cycles:
-        seen_cycles.add(cycle)
-        cycles.append(list(cycle))
+def _find_cycles(
+    root_id: str, names: dict[str, str], edges: dict[str, list[str]]
+) -> list[list[str]]:
+    """Return closed paths for DFS back edges in the scanned subgraph.
+
+    BFS discovers each type once, but two already discovered siblings can
+    reference each other. Keep all scanned edges and check the active DFS
+    path separately. Use an explicit stack for deep inheritance chains.
+    """
+    cycles: list[list[str]] = []
+    finished: set[str] = set()
+    path = [root_id]
+    active = {root_id: 0}
+    stack = [iter(edges.get(root_id, []))]
+    while stack:
+        target = next(stack[-1], None)
+        if target is None:
+            stack.pop()
+            node = path.pop()
+            del active[node]
+            finished.add(node)
+        elif target in active:
+            cycle = path[active[target]:] + [target]
+            cycles.append([names[node_id] for node_id in cycle])
+        elif target not in finished:
+            active[target] = len(path)
+            path.append(target)
+            stack.append(iter(edges.get(target, [])))
+    return cycles
 
 
 def _traverse_ancestors(
@@ -361,22 +380,19 @@ def _traverse_ancestors(
 ) -> tuple[list[models.TypeHierarchyAncestor], list[list[str]]]:
     root_id = str(root.get("id") or "")
     root_name = _dotted_name(root.get("qualified_name"))
-    visited: set[str] = {root_id}
-    frontier: list[tuple[str, tuple[tuple[str, str], ...], int]] = [
-        (root_id, ((root_id, root_name),), 0)
-    ]
+    names = {root_id: root_name}
+    edges: dict[str, list[str]] = {}
+    frontier = [root_id]
+    depth = 0
     results: list[models.TypeHierarchyAncestor] = []
-    cycles: list[list[str]] = []
-    seen_cycles: set[tuple[str, ...]] = set()
 
     while frontier:
-        ids = list(dict.fromkeys(node_id for node_id, _, _ in frontier))
-        rows = repository.get_type_parents(ids)
+        rows = repository.get_type_parents(frontier)
         existing_pairs = {
             (str(row.get("origin_id") or ""), str(row.get("id") or ""))
             for row in rows
         }
-        for unresolved_row in repository.get_unresolved_hierarchy_refs(ids):
+        for unresolved_row in repository.get_unresolved_hierarchy_refs(frontier):
             source_id = str(unresolved_row.get("source_id") or "")
             relation = _edge_relation(unresolved_row)
             target = resolver.resolve(
@@ -394,11 +410,8 @@ def _traverse_ancestors(
         for row in rows:
             by_origin.setdefault(str(row.get("origin_id") or ""), []).append(row)
 
-        next_frontier: list[tuple[str, tuple[tuple[str, str], ...], int]] = []
-        for node_id, path, depth in frontier:
-            if max_depth != -1 and depth >= max_depth:
-                continue
-            path_ids = {path_id for path_id, _ in path}
+        next_frontier: list[str] = []
+        for node_id in frontier:
             for row in _sort_rows(by_origin.get(node_id, [])):
                 parent_id = str(row.get("id") or "")
                 parent_name = _dotted_name(row.get("qualified_name"))
@@ -406,15 +419,13 @@ def _traverse_ancestors(
                 relation = _edge_relation(row)
                 if not parent_id or raw_kind not in _TYPE_KINDS or relation is None:
                     continue
-                if parent_id in path_ids:
-                    _append_cycle(cycles, seen_cycles, path, parent_name)
-                    continue
                 if not include_jdk_types and _is_jdk_type(parent_name):
                     continue
-                if parent_id in visited:
+                edges.setdefault(node_id, []).append(parent_id)
+                if parent_id in names:
                     continue
 
-                visited.add(parent_id)
+                names[parent_id] = parent_name
                 kind, _ = _resolved_kind(row, project_path, file_cache)
                 child_depth = depth + 1
                 results.append(
@@ -426,13 +437,12 @@ def _traverse_ancestors(
                     )
                 )
                 if max_depth == -1 or child_depth < max_depth:
-                    next_frontier.append(
-                        (parent_id, path + ((parent_id, parent_name),), child_depth)
-                    )
+                    next_frontier.append(parent_id)
         frontier = next_frontier
+        depth += 1
 
     results.sort(key=lambda item: (item.depth, item.full_name))
-    return results, cycles
+    return results, _find_cycles(root_id, names, edges)
 
 
 def _traverse_descendants(
@@ -445,13 +455,11 @@ def _traverse_descendants(
 ) -> tuple[list[models.TypeHierarchyDescendant], list[list[str]]]:
     root_id = str(root.get("id") or "")
     root_name = _dotted_name(root.get("qualified_name"))
-    visited: set[str] = {root_id}
-    frontier: list[tuple[str, tuple[tuple[str, str], ...], int]] = [
-        (root_id, ((root_id, root_name),), 0)
-    ]
+    names = {root_id: root_name}
+    edges: dict[str, list[str]] = {}
+    frontier = [root_id]
+    depth = 0
     results: list[models.TypeHierarchyDescendant] = []
-    cycles: list[list[str]] = []
-    seen_cycles: set[tuple[str, ...]] = set()
     unresolved_by_simple: dict[str, list[dict[str, Any]]] = {}
     for unresolved_row in repository.get_all_unresolved_hierarchy_refs():
         simple = _reference_simple_name(unresolved_row.get("reference_name"))
@@ -459,17 +467,14 @@ def _traverse_descendants(
             unresolved_by_simple.setdefault(simple.lower(), []).append(unresolved_row)
 
     while frontier:
-        ids = list(dict.fromkeys(node_id for node_id, _, _ in frontier))
-        rows = repository.get_type_children(ids)
+        rows = repository.get_type_children(frontier)
         existing_pairs = {
             (str(row.get("origin_id") or ""), str(row.get("id") or ""))
             for row in rows
         }
         frontier_by_simple: dict[str, set[str]] = {}
-        for node_id, path, depth in frontier:
-            if max_depth != -1 and depth >= max_depth:
-                continue
-            simple = path[-1][1].rsplit(".", 1)[-1].lower()
+        for node_id in frontier:
+            simple = names[node_id].rsplit(".", 1)[-1].lower()
             frontier_by_simple.setdefault(simple, set()).add(node_id)
         for simple, parent_ids in frontier_by_simple.items():
             for unresolved_row in unresolved_by_simple.get(simple, []):
@@ -494,11 +499,8 @@ def _traverse_descendants(
         for row in rows:
             by_origin.setdefault(str(row.get("origin_id") or ""), []).append(row)
 
-        next_frontier: list[tuple[str, tuple[tuple[str, str], ...], int]] = []
-        for node_id, path, depth in frontier:
-            if max_depth != -1 and depth >= max_depth:
-                continue
-            path_ids = {path_id for path_id, _ in path}
+        next_frontier: list[str] = []
+        for node_id in frontier:
             for row in _sort_rows(by_origin.get(node_id, [])):
                 child_id = str(row.get("id") or "")
                 child_name = _dotted_name(row.get("qualified_name"))
@@ -506,16 +508,14 @@ def _traverse_descendants(
                 relation = _edge_relation(row)
                 if not child_id or raw_kind not in _TYPE_KINDS or relation is None:
                     continue
-                if child_id in path_ids:
-                    _append_cycle(cycles, seen_cycles, path, child_name)
-                    continue
-                if child_id in visited:
+                edges.setdefault(node_id, []).append(child_id)
+                if child_id in names:
                     continue
 
-                visited.add(child_id)
+                names[child_id] = child_name
                 kind, is_abstract = _resolved_kind(row, project_path, file_cache)
                 child_depth = depth + 1
-                parent_in_chain = _dotted_name(path[-1][1]) if depth > 0 else None
+                parent_in_chain = names[node_id] if depth > 0 else None
                 results.append(
                     models.TypeHierarchyDescendant(
                         full_name=child_name,
@@ -527,13 +527,12 @@ def _traverse_descendants(
                     )
                 )
                 if max_depth == -1 or child_depth < max_depth:
-                    next_frontier.append(
-                        (child_id, path + ((child_id, child_name),), child_depth)
-                    )
+                    next_frontier.append(child_id)
         frontier = next_frontier
+        depth += 1
 
     results.sort(key=lambda item: (item.depth, item.full_name))
-    return results, cycles
+    return results, _find_cycles(root_id, names, edges)
 
 
 @async_wrap
