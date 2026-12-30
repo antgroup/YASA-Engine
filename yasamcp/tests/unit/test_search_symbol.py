@@ -1,11 +1,14 @@
 """search_symbol FTS recall, semantic routing and interface expansion tests."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from yasa_mcp.core.cache_status import CacheStatusMask
 from yasa_mcp.core.context import YasaMcpContext
+from yasa_mcp.repository.codegraph_repo import CodeGraphAnalysisRepository
 from yasa_mcp.service import code_search_service
 from yasa_mcp.util.codegraph_param_util import CodeGraphParamUtil
 
@@ -193,7 +196,7 @@ async def test_search_symbol_pages_follow_final_ranking(
         pages.append([item.name for item in result.results])
 
     assert pages == [["total"], ["totalCost"], []]
-    assert repository.call_options == [(100, 0), (101, 0), (102, 0)]
+    assert repository.call_options == [(0, 0)] * 3
 
 
 @pytest.mark.anyio
@@ -233,4 +236,122 @@ async def test_search_symbol_recall_covers_deep_pages(
     )
 
     assert [item.name for item in result.results] == ["foo101.py", "foo102.py"]
-    assert repository.call_options == [(201, 0)]
+    assert repository.call_options == [(0, 0)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("prefix_count", [99, 100, 101, 250])
+async def test_search_symbol_pages_include_late_exact_match(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, prefix_count: int
+) -> None:
+    rows = [
+        _node(str(i), "function", f"total{i:03}", f"total{i:03}", "a.js", score=-10)
+        for i in range(prefix_count)
+    ]
+    rows.append(_node("exact", "function", "total", "total", "z.js", score=-9))
+    repo = _SymbolRepository(rows)
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    ctx = _context(tmp_path)
+    full = (await code_search_service.search_symbol(ctx, "total")).results
+    assert full[0].name == "total"
+    for offset, size in [(0, 1), (1, 1), (0, 25), (99, 3), (prefix_count, 2), (prefix_count + 1, 1)]:
+        page = await code_search_service.search_symbol(ctx, "total", offset=offset, max_results=size)
+        assert page.results == full[offset:offset + size]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_overlapping_terms_keep_best_score_and_fill_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class OverlappingRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query: str, **kwargs) -> list[dict]:
+            if "price" in match_query:
+                return [_node("sum", "function", "sum", "sum", "items.js", score=-12)]
+            return [
+                _node("sum", "function", "sum", "sum", "items.js", score=-10),
+                _node("tax", "function", "tax", "tax", "items.js", score=-11),
+                _node("fee", "function", "fee", "fee", "items.js", score=-9),
+            ]
+
+    repo = OverlappingRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    ctx = _context(tmp_path)
+    terms = ["cost", "price"]
+    page = await code_search_service.search_symbol(ctx, terms, max_results=3)
+    assert [item.name for item in page.results] == ["sum", "tax", "fee"]
+    tail = await code_search_service.search_symbol(ctx, terms, offset=1, max_results=2)
+    assert [item.name for item in tail.results] == ["tax", "fee"]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_filters_before_paging_when_most_hits_have_another_kind(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    rows = [_node(str(i), "field", "run", f"c{i}::run", "a.py") for i in range(110)]
+    rows.append(_node("run", "function", "run", "run", "b.py"))
+    repo = _SymbolRepository(rows)
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+
+    page = await code_search_service.search_symbol(_context(tmp_path), "run", "function", max_results=1)
+    assert [item.name for item in page.results] == ["run"]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_reranks_sqlite_hits_before_reading_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    db = tmp_path / "symbols.db"
+    with closing(sqlite3.connect(db)) as conn:
+        conn.executescript('''
+            CREATE TABLE nodes (
+                id TEXT PRIMARY KEY, kind TEXT, name TEXT, qualified_name TEXT, file_path TEXT,
+                language TEXT, start_line INT, start_column INT, end_line INT, end_column INT, signature TEXT
+            );
+            CREATE VIRTUAL TABLE nodes_fts USING fts5(id UNINDEXED, name, qualified_name, file_path, signature);
+        ''')
+        names = [f"total{i:03}" for i in range(100)] + ["total"]
+        conn.executemany(
+            "INSERT INTO nodes VALUES (?, 'function', ?, ?, ?, 'javascript', 1, 0, 1, 20, ?)",
+            [(name, name, name, name + ".js", "items quantity rate tax shipping" if name == "total" else "")
+             for name in names],
+        )
+        conn.execute("INSERT INTO nodes_fts SELECT id, name, qualified_name, file_path, signature FROM nodes")
+        conn.commit()
+
+    reads = []
+
+    def read_source(_project, location):
+        reads.append(location.file_path)
+        return "source"
+
+    with closing(CodeGraphAnalysisRepository(db)) as repo:
+        monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+        monkeypatch.setattr(code_search_service.file_util, "get_file_content_by_location", read_source)
+        match = CodeGraphParamUtil.build_search_symbol_match("total")
+        assert [row.name for row in repo.search_symbol_nodes(match, limit=1, offset=100)] == ["total"]
+        result = await code_search_service.search_symbol(
+            _context(tmp_path), "total", detail_level="full", max_results=1
+        )
+        assert [item.name for item in result.results] == ["total"]
+        assert reads == [Path("total.js")]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_pages_include_implementations_from_another_term(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class InterfaceRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query: str, **kwargs) -> list[dict]:
+            if "run" in match_query:
+                return [_node("m", "method", "run", "pkg::IFoo::run", "foo.py", 2)]
+            return [_node("iface", "interface", "IFoo", "pkg::IFoo", "foo.py")]
+
+    repo = InterfaceRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    pages = []
+    for offset in (0, 1, 2):
+        results = await code_search_service.search_symbol(
+            _context(tmp_path), ["run", "IFoo"], "function", offset=offset, max_results=1
+        )
+        pages.extend(item.qualified_name for item in results.results)
+    assert pages == ["pkg::IFoo::run", "pkg::FooImpl::run"]
