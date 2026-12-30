@@ -2670,6 +2670,7 @@ class GoAnalyzer extends Analyzer {
     // 先填充 sourceCodeCache，parser 会优先使用
     this.sourceCodeCache.set(fileName, source.split(/\n/))
     this.topScope.context.modules = Parser.parseSingleFile(fileName, this.options, this.sourceCodeCache)
+    this.makeGoFileManager(this.topScope.context.modules)
     const { packageInfo, moduleName } = this.topScope.context.modules
     const pkgValue = this.topScope.context.packages.getSubPackage(moduleName, true)
     const state = this.initState(this.topScope)

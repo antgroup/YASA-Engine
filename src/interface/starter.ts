@@ -828,9 +828,10 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       handleException(null, 'language or analyzer must be set', 'language or analyzer must be set')
       return
     }
-    let f = FrameworkUtil.detectAnalyzer(Config.language, Config.maindir)
+    // Framework detection scans project directories, never a standalone source file.
+    let f = Config.single ? '' : FrameworkUtil.detectAnalyzer(Config.language, Config.maindir)
     if (!f || f === '') {
-      logger.info('analyzer detect failed, use default language analyzer')
+      if (!Config.single) logger.info('analyzer detect failed, use default language analyzer')
       switch (Config.language) {
         case 'golang':
           f = 'GoAnalyzer'
