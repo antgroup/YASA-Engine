@@ -6,7 +6,6 @@ import logging
 import re
 import sqlite3
 import threading
-from collections.abc import Iterator
 from pathlib import Path
 
 from yasa_mcp.repository.dao.codegraph import (
@@ -100,9 +99,6 @@ class CodeGraphAnalysisRepository:
             return 0
 
     def execute_query(self, query: PreparedNodeQuery, limit: int = 0, offset: int = 0) -> list[NodeRecord]:
-        return list(self._iter_query(query, limit, offset))
-
-    def _iter_query(self, query: PreparedNodeQuery, limit: int, offset: int) -> Iterator[NodeRecord]:
         # Repository 是信任边界：即使调用方能实例化 dataclass，也不能注入自写 conditions_sql。
         PreparedNodeQueryBuilder.verify(query)
         template = self._statements[query.template.value]
@@ -117,8 +113,8 @@ class CodeGraphAnalysisRepository:
             sql += " OFFSET ?"
             params.append(offset)
         try:
-            for row in self._get_connection().execute(sql, params):
-                yield dict(row)
+            rows = self._get_connection().execute(sql, params).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
         except sqlite3.Error as exc:
             log_util.error(f"CodeGraph 查询失败: strategy={query.strategy}, error={exc}", logger=logger)
             raise
@@ -151,7 +147,7 @@ class CodeGraphAnalysisRepository:
             return []
         try:
             query = PreparedNodeQueryBuilder.build_search_symbol(match_query)
-            rows = self._iter_query(query, limit, offset)
+            rows = self.execute_query(query, limit=limit, offset=offset)
             return [CodeGraphNodeRow.from_mapping(row) for row in rows]
         except sqlite3.Error as exc:
             log_util.error(

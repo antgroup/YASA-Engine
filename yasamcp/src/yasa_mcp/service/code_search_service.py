@@ -13,7 +13,6 @@
 7. get_entry_points：从 yasa-scan routes 投影接口入口及实现函数
 """
 import bisect
-import heapq
 import logging
 import re
 import time
@@ -661,21 +660,79 @@ def search_symbol(
     accepted_kinds = CodeGraphParamUtil.SEARCH_SYMBOL_NODE_KINDS.get(requested_kind) or (
         {requested_kind} if requested_kind else None
     )
-    # BM25 顺序和最终排名不同。即使只查第一页，精确匹配也可能出现在任意位置。
-    page_offset = max(offset, 0)
-    search_str = " ".join(searches)
-
-    def rank_key(row: CodeGraphNodeRow) -> tuple:
-        score = (
-            abs(row.score)
-            + CodeGraphParamUtil.name_match_bonus(
-                row.name, search_str, node_kind=row.kind, requested_kind=requested_kind
-            )
-            + CodeGraphParamUtil.kind_bonus(row.kind)
+    # 短结果集可以完整重排后分页。限制补取的前缀，避免查询末页时读取大量已跳过的行。
+    fts_limit = max(max_results * 5, 100) if max_results > 0 else 0
+    offset = max(offset, 0)
+    ranked_page_limit = 10
+    page_offset = offset if max_results > 0 and offset < ranked_page_limit else 0
+    recalled_rows: set[CodeGraphNodeRow] = set()
+    prefix_rows: set[CodeGraphNodeRow] = set()
+    for value in searches:
+        match_query = CodeGraphParamUtil.build_search_symbol_match(value)
+        if not match_query:
+            continue
+        batch = repo.search_symbol_nodes(
+            match_query, limit=fts_limit + page_offset, offset=offset - page_offset
         )
-        # 同名、同位置的不同节点也需要稳定顺序，避免分页边界随进程变化。
-        return (
-            -score,
+        # 任一词超出范围时，所有词都沿用原来的 FTS 窗口。
+        if page_offset and len(batch) > ranked_page_limit:
+            batch = batch[page_offset:]
+            prefix_rows.clear()
+            page_offset = 0
+        for index, raw_row in enumerate(batch):
+            row = raw_row if isinstance(raw_row, CodeGraphNodeRow) else CodeGraphNodeRow.from_mapping(raw_row)
+            if index < page_offset:
+                prefix_rows.add(row)
+            else:
+                recalled_rows.add(row)
+    recalled_rows.update(prefix_rows)
+
+    # —— 筛选接口类和接口函数 ——
+    # 接口类：kind == interface 的节点。
+    # 接口函数：method/function 的 owner FQN（:: 前面部分）是某个接口节点 FQN。
+    interface_fqns: set[str] = {
+        row.qualified_name for row in recalled_rows if row.kind == "interface"
+    }
+    interface_rows: set[CodeGraphNodeRow] = set()
+    for row in recalled_rows:
+        if row.kind == "interface":
+            interface_rows.add(row)
+        elif row.kind in ("method", "function") and "::" in row.qualified_name:
+            owner_fqn = row.qualified_name.rsplit("::", 1)[0]
+            if owner_fqn in interface_fqns:
+                interface_rows.add(row)
+
+    # —— 接口实现展开（批量） ——
+    # 一次性传入所有接口类和接口函数，返回实现类和实现函数，合并到 recalled_rows。
+    impl_classes, impl_methods = InterfaceImplementationProcessor.expand_implementations(repo, interface_rows)
+    recalled_rows |= impl_classes
+    recalled_rows |= impl_methods
+
+    # —— kind 后置筛选 ——
+    filtered_rows = [
+        row for row in recalled_rows
+        if accepted_kinds is None or row.kind in accepted_kinds
+    ]
+
+    # —— 多信号重排（与 codegraph 一致）——
+    # codegraph 在 BM25 之上叠加 nameMatchBonus（精确名 +80，前缀 +10~40）
+    # 和 kindBonus（function/method +10，interface +9，class +8，import +1），
+    # 使精确名匹配的符号声明排在 import/field 之上。这里复刻同样的信号。
+    search_str = " ".join(searches)
+    # 多信号重排：BM25(取绝对值) + 名称匹配加分 + 类型优先级加分，按总分降序。
+    # import 节点除非用户显式 kind=import，否则不获得名称加分，自然沉到末尾。
+    # 主键保留 codegraph 一致的总分（BM25 + nameMatchBonus + kindBonus）降序。
+    # 关键：补稳定、构建无关的 tiebreak——候选取自 recalled_rows（set），其迭代顺序
+    # 随 PYTHONHASHSEED 跨进程变化，单纯按总和排序会让同分行回退到 set 顺序，导致
+    # 跨进程结果与 max_results 边界节点漂移。用节点 id 区分同名同位置的记录。
+    candidates = sorted(
+        filtered_rows,
+        key=lambda row: (
+            -(abs(row.score)
+              + CodeGraphParamUtil.name_match_bonus(
+                  row.name, search_str, node_kind=row.kind, requested_kind=requested_kind
+              )
+              + CodeGraphParamUtil.kind_bonus(row.kind)),
             row.kind,
             row.language,
             row.file_path,
@@ -683,53 +740,21 @@ def search_symbol(
             row.start_column,
             row.qualified_name,
             row.id,
-        )
-
-    best_by_id: dict[str, CodeGraphNodeRow] = {}
-    interface_fqns: set[str] = set()
-    for value in searches:
-        match_query = CodeGraphParamUtil.build_search_symbol_match(value)
-        if not match_query:
-            continue
-        for raw_row in repo.search_symbol_nodes(match_query):
-            row = raw_row if isinstance(raw_row, CodeGraphNodeRow) else CodeGraphNodeRow.from_mapping(raw_row)
-            if row.kind == "interface":
-                interface_fqns.add(row.qualified_name)
-            # 同一节点经不同搜索词召回时只有 BM25 分数不同。
-            previous = best_by_id.get(row.id)
-            if previous is None or abs(row.score) > abs(previous.score):
-                best_by_id[row.id] = row
-
-    # 接口和成员可能来自不同的搜索词，展开实现后才能按 kind 筛选。
-    if interface_fqns:
-        interface_rows = {
-            row for row in best_by_id.values()
-            if row.kind == "interface" or (
-                row.kind in ("method", "function")
-                and "::" in row.qualified_name
-                and row.qualified_name.rsplit("::", 1)[0] in interface_fqns
-            )
-        }
-        classes, methods = InterfaceImplementationProcessor.expand_implementations(repo, interface_rows)
-        for row in classes | methods:
-            previous = best_by_id.get(row.id)
-            if previous is None or rank_key(row) < rank_key(previous):
-                best_by_id[row.id] = row
-
-    if page_offset >= len(best_by_id):
-        return []
-    filtered = (
-        row for row in best_by_id.values()
-        if accepted_kinds is None or row.kind in accepted_kinds
+        ),
     )
-    if 0 < max_results and page_offset + max_results < len(best_by_id):
-        candidates = heapq.nsmallest(page_offset + max_results, filtered, key=rank_key)
-    else:
-        candidates = sorted(filtered, key=rank_key)
-
-    # —— 只读取当前页的源码 ——
+    # —— 读取源码并组装统一响应 ——
     results: list[models.QuerySymbolResult] = []
-    for row in candidates[page_offset:]:
+    seen: set[str] = set()
+    for row in candidates:
+        # 去重：按节点 id 去重，已出现的跳过，不重复读取源码
+        dedup_key = row.id
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        if len(seen) <= page_offset:
+            continue
+        if max_results > 0 and len(results) >= max_results:
+            break
         location = safe_symbol_location(context.project_path, row.to_symbol_dict())
         content = ""
         if detail_level == "full" and location is not None:
