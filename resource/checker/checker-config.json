@@ -179,6 +179,12 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_ssrf_input",
+    "checkerPath": "checker/taint/python/python-ssrf-taint-checker.ts",
+    "description": "Python URL 参数与主机校验感知 SSRF 检查器（CWE-918）",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python.json"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
