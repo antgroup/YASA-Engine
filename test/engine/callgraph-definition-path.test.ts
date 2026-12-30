@@ -6,7 +6,7 @@ import * as path from 'path'
 import { describe, it } from 'mocha'
 import { Graph } from '../../src/util/graph'
 
-const { prettyPrint } = require('../../src/checker/common/full-callgraph-file-entrypoint')
+const { prettyPrint, getFclosEntryPointsUsingCallGraphByTargetNode } = require('../../src/checker/common/full-callgraph-file-entrypoint')
 
 describe('call graph definition paths', () => {
   it('keeps calls to matching definitions in sibling modules separate', function () {
@@ -50,6 +50,57 @@ total(1)
     } finally {
       fs.rmSync(root, { recursive: true, force: true })
     }
+  })
+
+  it('keeps double-dot prefixes in project directory names', () => {
+    const config = require('../../src/config')
+    const previous = config.maindir
+    try {
+      const root = path.resolve('project')
+      config.maindir = root
+      const id = (folder: string) => Graph.formatDefinitionLocation({
+        sourcefile: path.join(root, folder, 'index.js'), start: { line: 2 }, end: { line: 4 },
+      })
+      assert.strictEqual(id('..north'), ' \\n[..north/index.js : 2_4]')
+      assert.strictEqual(id('..south'), ' \\n[..south/index.js : 2_4]')
+      assert.strictEqual(id('..'), ' \\n[index.js : 2_4]')
+    } finally {
+      config.maindir = previous
+    }
+  })
+
+  it('finds the real root in an entry_point directory', function () {
+    this.timeout(30000)
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-cg-roots-'))
+    try {
+      const app = path.join(root, 'app')
+      const report = path.join(root, 'report')
+      fs.mkdirSync(path.join(app, 'entry_point'), { recursive: true })
+      fs.writeFileSync(path.join(app, 'entry_point/main.js'), `function convert(n) { return n * 2 }
+export function total(n) { return convert(n) }
+total(4)
+`)
+      execFileSync(process.execPath, [
+        '--require', 'tsx/cjs', path.resolve(__dirname, '../../src/main.ts'), app,
+        '--language', 'javascript', '--checkerIds', 'callchain_js', '--dumpEntrypoint', '--report', report,
+      ])
+      const { entryPoints } = JSON.parse(fs.readFileSync(path.join(report, 'entrypoints.json'), 'utf8'))
+      const names = entryPoints.map((entry: { functionName: string }) => entry.functionName).filter(Boolean)
+      assert.deepStrictEqual(names, ['total'])
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('follows callers in an entry_point directory during reverse lookup', () => {
+    const graph = new Graph()
+    const definition = (line: number) => ({
+      funcDef: { loc: { sourcefile: 'entry_point/main.js', start: { line }, end: { line } } },
+    })
+    const caller = graph.addNode('total \\n[entry_point/main.js : 2_2]', definition(2))
+    const leaf = graph.addNode('convert \\n[entry_point/main.js : 1_1]', definition(1))
+    graph.addEdge(caller, leaf, {})
+    assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(leaf.id, graph, []), [caller])
   })
 
   it('preserves relative paths in type-resolved calls', () => {

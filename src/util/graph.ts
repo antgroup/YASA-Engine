@@ -70,7 +70,7 @@ class GraphClass {
   /**
    * 将 node 名中出现的绝对路径子串统一相对化为项目根相对路径
    * 匹配以 / 开头、由路径字字符（字母数字._-/~）组成的连续子串，逐段相对化
-   * 项目外路径（相对化后仍以 .. 开头）回退原绝对路径，避免破坏唯一性
+   * 项目外路径回退原绝对路径，避免破坏唯一性
    */
   private relativePathsInNodeId(nodeId: string): string {
     let result = nodeId.replace(/(?:^|[^\w./~])(\/[\w./~-]+)/g, (match, p1: string) => {
@@ -94,8 +94,9 @@ class GraphClass {
     if (!base) return sourcefile
     try {
       const rel = path.relative(base, sourcefile)
-      // path.relative 对无共同前缀的路径返回以 .. 开头，此时回退原值保稳定
-      return rel && !rel.startsWith('..') ? rel : sourcefile
+      // '..' 必须是完整的路径分量，不能排除 ..north 这样的项目内目录。
+      if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return sourcefile
+      return rel
     } catch (_e) {
       return sourcefile
     }
