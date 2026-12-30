@@ -788,6 +788,8 @@ def get_file_by_keyword(
     keywords = normalize_selector(keyword)
     if not keywords:
         return []
+    # 列表始终按字面量搜索，仅单字符串输入允许开启正则。
+    use_regex = isinstance(keyword, str) and use_regex
     if use_regex:
         for value in keywords:
             try:

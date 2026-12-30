@@ -294,7 +294,7 @@ def func(ctx: click.Context, project: str, name: tuple[str, ...], fqn: tuple[str
 
 @cli.command()
 @click.argument("keyword", nargs=-1, required=True)
-@click.option("--use-regex", is_flag=True, default=False, help="是否使用正则匹配")
+@click.option("--use-regex", is_flag=True, default=False, help="单个关键字启用正则匹配。多个关键字始终按普通文本搜索。")
 @click.option("--detail", "detail_level", default="summary", callback=normalize_detail, help="详细程度：summary 匹配片段上下文 / full 完整文件内容；也可用 true(=full) / false(=summary)")
 @click.option("--offset", type=int, default=0, help="分页偏移量")
 @click.option("--max-results", type=int, default=10, help="最多返回的文件数量，0 表示不限制")
