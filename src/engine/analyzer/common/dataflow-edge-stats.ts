@@ -9,6 +9,8 @@
  * 关闭时所有 recordEdge / ensureNode / recordEntrypoint 等接口 short-circuit 返回，零 runtime 开销。
  */
 
+import type { EntryPoint } from './entrypoint/entrypoint'
+
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const { getCurrentEntryPoint } = require('./entrypoint/current-entrypoint')
 // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -2466,19 +2468,20 @@ function recordEdgeByNodeId(fromId: number, toId: number, edgeType: string, meta
 }
 
 /** 记录 entrypoint 信息 */
-function recordEntrypoint(ep: { filePath: string; functionName: string; attribute?: string; framework?: string }): void {
+function recordEntrypoint(ep: EntryPoint): void {
   if (!_sqliteEnabled || !db) return
   ensureDataflowDbWritable()
   const ctx = getCurrentWriterContext()
   const _epIdCache = ctx ? ctx.epIdCache : epIdCache
-  const loc = getCurrentEntryPoint()
-  const startLine = loc?.entryPointSymVal?.ast?.node?.loc?.start?.line ?? 0
-  const endLine = loc?.entryPointSymVal?.ast?.node?.loc?.end?.line ?? 0
+  // Match the range used in the incremental entrypoint key, including overloads.
+  const loc = ep.entryPointSymVal?.ast?.node?.loc
+  const startLine = ep.funcLocStart ?? loc?.start?.line ?? 0
+  const endLine = ep.funcLocEnd ?? loc?.end?.line ?? 0
   const epId = `${ep.filePath}:${ep.functionName}`
   requireStatement(stmtInsertEntrypoint, 'stmtInsertEntrypoint').run(
     epId, ep.filePath, ep.functionName,
     startLine, endLine,
-    loc?.type ?? '',
+    ep.type ?? '',
     ep.framework ?? '',
     ep.attribute ?? ''
   )

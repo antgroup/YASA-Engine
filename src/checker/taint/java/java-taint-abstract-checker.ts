@@ -166,6 +166,25 @@ function isFunctionClosureLike(value: unknown): value is FunctionClosureLike {
 }
 
 /**
+ * Complete a partial range on the matched declaration before switching to an
+ * implementation that can live in a different source file.
+ * @param candidate Matched overload
+ * @param rule Configured entrypoint
+ * @returns {object} Source range of the declaration
+ */
+function getDeclarationRange(
+  candidate: unknown,
+  rule: JavaEntrypointConfig
+): { start?: number; end?: number } {
+  const start = rule.funcLocStart ?? rule.funcLoc?.start
+  const end = rule.funcLocEnd ?? rule.funcLoc?.end
+  if (start == null && end == null) return {}
+  const node = isFunctionClosureLike(candidate) ? candidate.ast?.node : undefined
+  const loc = node && getSourceLineLoc(node)
+  return { start: start ?? loc?.start ?? end, end: end ?? loc?.end ?? start }
+}
+
+/**
  * java taint base checker
  */
 class JavaTaintAbstractChecker extends TaintCheckerJava {
@@ -554,7 +573,7 @@ class JavaTaintAbstractChecker extends TaintCheckerJava {
     const hasExplicitFilePath = typeof entrypoint.filePath === 'string' && entrypoint.filePath.length > 0
     if (matchedEntryPoints.length === 0 && hasExplicitFilePath) return
     const candidates = matchedEntryPoints.length > 0 ? matchedEntryPoints : [entryPointSymVal]
-    const resolvedSymVals: unknown[] = []
+    const resolved: Array<{ symbol: unknown; start?: number; end?: number }> = []
     for (const candidate of candidates) {
       const exactCandidate = this.resolveOverloadedEntryPoint(candidate, entrypoint)
       if (!exactCandidate) continue
@@ -562,9 +581,10 @@ class JavaTaintAbstractChecker extends TaintCheckerJava {
       if (resolvedCandidates.length > 0 && resolvedCandidates[0] !== exactCandidate) {
         this.augmentSourcesForInterfaceResolution(exactCandidate, resolvedCandidates, func)
       }
-      resolvedSymVals.push(...resolvedCandidates)
+      const range = getDeclarationRange(exactCandidate, entrypoint)
+      for (const symbol of resolvedCandidates) resolved.push({ symbol, ...range })
     }
-    for (const resolvedSymVal of resolvedSymVals) {
+    for (const { symbol, start, end } of resolved) {
       const scopeVal = new Scoped('', {
         vtype: 'scope',
         sid: 'mock',
@@ -579,9 +599,9 @@ class JavaTaintAbstractChecker extends TaintCheckerJava {
       entryPoint.filePath = entrypoint.filePath
       entryPoint.attribute = entrypoint.attribute
       entryPoint.packageName = entrypoint.packageName
-      entryPoint.funcLocStart = entrypoint.funcLocStart
-      entryPoint.funcLocEnd = entrypoint.funcLocEnd
-      entryPoint.entryPointSymVal = resolvedSymVal
+      entryPoint.funcLocStart = start
+      entryPoint.funcLocEnd = end
+      entryPoint.entryPointSymVal = symbol
       this.entryPoints.push(entryPoint)
     }
   }
