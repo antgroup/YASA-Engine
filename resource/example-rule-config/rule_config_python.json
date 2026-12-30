@@ -1,6 +1,29 @@
 [
   {
     "checkerIds": ["taint_flow_python_input", "taint_flow_python_input_inner", "taint_flow_python_django_input"],
+    "sanitizers": [
+      {
+        "id": "PY_SANITIZER_BASENAME",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "os.path.basename",
+        "args": ["0"]
+      },
+      {
+        "id": "PY_SANITIZER_BASENAME_POSIX",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "posixpath.basename",
+        "args": ["0"]
+      },
+      {
+        "id": "PY_SANITIZER_BASENAME_NT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "ntpath.basename",
+        "args": ["0"]
+      }
+    ],
     "sources": {
       "FuncCallReturnValueTaintSource": [
         {
@@ -535,37 +558,44 @@
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "open"
+          "fsig": "open",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "pathlib.Path.write_text"
+          "fsig": "pathlib.Path.write_text",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "shutil.move"
+          "fsig": "shutil.move",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "os.rename"
+          "fsig": "os.rename",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "os.remove"
+          "fsig": "os.remove",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "Flask.send_from_directory"
+          "fsig": "Flask.send_from_directory",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "aiofiles.open"
+          "fsig": "aiofiles.open",
+          "sanitizerIds": ["PY_SANITIZER_BASENAME", "PY_SANITIZER_BASENAME_POSIX", "PY_SANITIZER_BASENAME_NT"]
         },
         {
           "args": ["*"],
