@@ -25,6 +25,21 @@ info() {
     echo -e "${YELLOW}ℹ️  $1${NC}"
 }
 
+# stderr 仍实时输出。仅在失败时回放当前步骤的 stdout，保留 tsc 等工具的诊断。
+run_quietly() {
+    local status
+    if "$@" > "$step_log"; then
+        return 0
+    else
+        status=$?
+        cat "$step_log" >&2
+        return "$status"
+    fi
+}
+
+step_log=$(mktemp) || alert "无法创建构建日志"
+trap 'rm -f -- "$step_log"' EXIT
+
 info "开始构建流程..."
 
 # 步骤 0: 清理历史结果
@@ -36,7 +51,7 @@ success "清理历史结果完成"
 
 # 步骤 1: 安装依赖
 info "步骤 1/8: 安装依赖 (npm install --ignore-scripts --package-lock=false)"
-if ! npm install --ignore-scripts --package-lock=false > /dev/null; then
+if ! run_quietly npm install --ignore-scripts --package-lock=false; then
     alert "npm install 失败"
 fi
 success "依赖安装完成"
@@ -60,26 +75,21 @@ success "uast-parser-php patch 完成"
 
 # 步骤 2: 类型检查
 info "步骤 2/8: 类型检查 (npx tsc --noEmit)"
-# 只重定向 stdout，保留 stderr 以便显示错误信息
-set +e
-npx tsc --noEmit > /dev/null
-TSC_CHECK_EXIT_CODE=$?
-set -e
-if [ $TSC_CHECK_EXIT_CODE -ne 0 ]; then
+if ! run_quietly npx tsc --noEmit; then
     alert "类型检查失败，请修复 TypeScript 错误"
 fi
 success "类型检查通过"
 
 # 步骤 3: 检查 require() 调用
 info "步骤 3/8: 检查 require() 调用 (node check-requires.js)"
-if ! node check-requires.js > /dev/null; then
+if ! run_quietly node check-requires.js; then
     alert "require() 检查失败，请修复模块引用错误"
 fi
 success "require() 检查通过"
 
 # 步骤 4: 运行所有测试
 info "步骤 4/8: 运行所有测试 (npm run test-all)"
-if ! npm run test-all > /dev/null; then
+if ! run_quietly npm run test-all; then
     alert "测试失败，请修复测试错误"
 fi
 success "所有测试通过"
@@ -104,12 +114,7 @@ success "构建版本信息已生成 (build ${BUILD_DATE}, commit ${COMMIT_HASH}
 
 # 步骤 6: 编译 TypeScript
 info "步骤 6/8: 编译 TypeScript (npx tsc)"
-# 只重定向 stdout，保留 stderr 以便显示错误信息
-set +e
-npx tsc > /dev/null
-TSC_EXIT_CODE=$?
-set -e
-if [ $TSC_EXIT_CODE -ne 0 ]; then
+if ! run_quietly npx tsc; then
     alert "TypeScript 编译失败，请查看上方的错误信息"
 fi
 success "TypeScript 编译完成"
@@ -127,11 +132,11 @@ EOF
 info "步骤 7/8: 打包二进制 (npx pkg)"
 PKG_BUILD_LOG="$(pwd)/dist/pkg-build.log"
 set +e
-npx pkg . --options max-old-space-size=11264,expose-gc > /dev/null 2> "$PKG_BUILD_LOG"
+npx pkg . --options max-old-space-size=11264,expose-gc > "$step_log" 2> "$PKG_BUILD_LOG"
 PKG_EXIT_CODE=$?
 set -e
 if [ $PKG_EXIT_CODE -ne 0 ]; then
-    cat "$PKG_BUILD_LOG" >&2
+    cat "$step_log" "$PKG_BUILD_LOG" >&2
     alert "打包失败 (退出码: $PKG_EXIT_CODE)，请查看上方的错误信息"
 fi
 success "打包完成"
