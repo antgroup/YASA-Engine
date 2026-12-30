@@ -132,6 +132,9 @@ class PythonDefaultTaintChecker extends PythonTaintAbstractChecker {
         entryPoint.attribute = funCallEntryPoint.attribute
         entryPoint.entryPointSymVal = valFunc
         entryPoint.scopeVal = valFunc.parent
+        if (funCallEntryPoint.skipDecorators) {
+          entryPoint.skipDecorators = true
+        }
         this.entryPoints.push(entryPoint)
       }
     }

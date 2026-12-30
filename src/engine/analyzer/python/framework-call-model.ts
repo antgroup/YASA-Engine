@@ -3,6 +3,7 @@ import type { CallExpression } from '../../../types/uast'
 import type { CallInfo } from '../common/call-args'
 import { getCallbackApiExecution, type CallbackApiModel } from '../common/callback-model'
 import { handleGradioCall } from './gradio/gradio-call-model'
+import { handleStreamlitCall } from './streamlit/streamlit-call-model'
 
 export interface PythonFrameworkCallAnalyzer {
   executeCall(node: CallExpression, fclos: Value, state: State, scope: Scope, callInfo: CallInfo): unknown
@@ -213,4 +214,5 @@ export function dispatchPythonCallbackApiModel(context: PythonFrameworkCallConte
 
 export function handlePythonFrameworkCall(context: PythonFrameworkCallContext): void {
   handleGradioCall(context)
+  handleStreamlitCall(context)
 }

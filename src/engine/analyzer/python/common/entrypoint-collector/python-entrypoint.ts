@@ -8,6 +8,7 @@ const { findMcpEntryPointAndSource } = require('../../mcp/entrypoint-collector/m
 const { findHttpServerEntryPointAndSource } = require('../../httpserver/entrypoint-collector/httpserver-entrypoint')
 const { findTornadoEntryPointAndSource } = require('../../tornado/entrypoint-collector/tornado-entrypoint')
 const { findGradioEntryPointAndSource } = require('../../gradio/entrypoint-collector/gradio-default-entrypoint')
+const { findStreamlitEntryPointAndSource } = require('../../streamlit/entrypoint-collector/streamlit-entrypoint')
 const { findAgentUniverseEntryPointAndSource } = require('../../agentuniverse/entrypoint-collector/agentuniverse-entrypoint')
 const { findFunctionToolEntryPointAndSource } = require('./function-tool-entrypoint')
 const BasicRuleHandler = require('../../../../../checker/common/rules-basic-handler')
@@ -116,6 +117,14 @@ const { tornadoEntryPointArray, tornadoEntryPointSourceArray } = findTornadoEntr
   }
   if (gradioEntryPointSourceArray) {
     pyFcEntryPointSourceArray.push(...gradioEntryPointSourceArray)
+  }
+
+  const { streamlitEntryPointArray, streamlitEntryPointSourceArray } = findStreamlitEntryPointAndSource(filenameAstObj, dir)
+  if (streamlitEntryPointArray) {
+    pyFcEntryPointArray.push(...streamlitEntryPointArray)
+  }
+  if (streamlitEntryPointSourceArray) {
+    pyFcEntryPointSourceArray.push(...streamlitEntryPointSourceArray)
   }
 
   const { agentUniverseEntryPointArray, agentUniverseEntryPointSourceArray } = findAgentUniverseEntryPointAndSource(filenameAstObj, dir)
