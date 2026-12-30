@@ -263,22 +263,39 @@ export function prepareIncrementalPlan(plan: IncrementalPlan): void {
     addFallback(plan, 'L4', `base dataflow.db not found: ${dbPath}`)
     return
   }
-  const oldEntrypoints = readDbEntrypoints(dbPath)
-  for (const range of plan.diffRanges) {
-    if (range.kind === 'deleted') {
-      addDeletedChanges(plan, dbPath, oldEntrypoints, range)
-      continue
-    }
-    if (range.kind === 'modified') {
-      addModifiedChanges(plan, dbPath, range)
-      continue
-    }
-    addNoEpImpact(plan, range)
-    continue
-  }
   if (plan.diffRanges.length === 0) {
     addFallback(plan, 'L4', 'incremental diff has no parseable file hunks')
+    return
   }
+  const lookups = plan.diffRanges.filter((range) => range.kind !== 'added')
+  if (lookups.length === 0) {
+    for (const range of plan.diffRanges) addNoEpImpact(plan, range)
+    return
+  }
+  withBaselineDatabase(dbPath, (db) => {
+    // 不跨区间持有读锁。其他连接提交后丢弃本轮结果和审计事件，最多重试一次。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const version = db.pragma('data_version', { simple: true })
+      const findImpacted = prepareImpactLookup(db, lookups.length)
+      const oldEntrypoints = lookups.some((range) => range.kind === 'deleted') ? readEntrypointRows(db) : []
+      const pending: IncrementalPlan = {
+        ...plan, epChanges: [], allowlistKeys: new Set(), reasonsByEpKey: new Map(),
+      }
+      const audits: Array<() => void> = []
+      for (const range of plan.diffRanges) {
+        const before = pending.epChanges.length
+        if (range.kind === 'deleted') addDeletedChanges(pending, findImpacted(range), oldEntrypoints, range)
+        if (range.kind === 'modified') addModifiedChanges(pending, findImpacted(range), range)
+        if (pending.epChanges.length === before) audits.push(recordNoEpImpact(pending, range))
+      }
+      if (db.pragma('data_version', { simple: true }) !== version) continue
+      for (const change of pending.epChanges) plan.epChanges.push(change)
+      for (const [key, reasons] of pending.reasonsByEpKey) addAllowlist(plan, key, reasons)
+      for (const audit of audits) audit()
+      return
+    }
+    addFallback(plan, 'L4', 'base dataflow.db changed repeatedly during impact lookup')
+  })
 }
 
 export function applyIncrementalEntrypointAllowlist(
@@ -564,12 +581,7 @@ function writeIncrementalOutputs(plan: IncrementalPlan, headEntrypoints: EpIdent
   ensureFile(plan.outputPaths.mergedSarif, JSON.stringify({ reservedFor: 'incremental-merge' }, null, 2))
 }
 
-function addModifiedChanges(plan: IncrementalPlan, dbPath: string, range: DiffLineRange): void {
-  const rows = readDbImpactedEntrypoints(dbPath, range)
-  if (rows.length === 0) {
-    addNoEpImpact(plan, range)
-    return
-  }
+function addModifiedChanges(plan: IncrementalPlan, rows: DbEntrypointRow[], range: DiffLineRange): void {
   for (const row of rows) {
     const ep = dbRowToIdentity(row)
     const reason = `${row.reason}: ${formatImpactLocation(range)}`
@@ -578,33 +590,101 @@ function addModifiedChanges(plan: IncrementalPlan, dbPath: string, range: DiffLi
   }
 }
 
-function readDbImpactedEntrypoints(dbPath: string, range: DiffLineRange): DbEntrypointRow[] {
-  const db = createSqliteDatabase(dbPath, { readonly: true })
-  try {
-    const directRows = db.prepare(`
-      SELECT DISTINCT id, ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute, reason FROM (
-        SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'entrypoint_body' AS reason
-        FROM entrypoints ep
-        WHERE ltrim(ep.file, '/') LIKE '%' || @file AND ep.start_line <= @endLine AND ep.end_line >= @startLine
-        UNION
-        SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'call_site' AS reason
-        FROM callgraph cg JOIN entrypoints ep ON ep.id = cg.ep_id
-        WHERE ltrim(cg.call_site_file, '/') LIKE '%' || @file AND cg.call_site_line BETWEEN @startLine AND @endLine
-        UNION
-        SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'edges_one_hop' AS reason
-        FROM edges ed JOIN entrypoints ep ON ep.id = ed.ep_id JOIN nodes n ON n.id = ed.from_node_id OR n.id = ed.to_node_id
-        WHERE ltrim(n.file, '/') LIKE '%' || @file AND n.line BETWEEN @startLine AND @endLine
-      )
-    `).all({ file: normalizePath(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbEntrypointRow[]
-    return mergeEntrypointRows(directRows, readPythonClassBridgeEntrypoints(db, range))
-  } finally {
-    db.close()
+const MAX_IMPACT_PATHS = 16 * 1024
+const MAX_IMPACT_PATH_BYTES = 1024 * 1024
+const EDGE_SAMPLE_LIMIT = 32 * 1024
+
+function readImpactPaths(db: Database.Database, rangeCount: number): string | undefined {
+  if (rangeCount < 2) return undefined
+  // 引擎建好四个索引后，才适合跳查路径和反查边。旧库仍可走原查询。
+  const usable = db.prepare(`
+    SELECT count(*) FROM sqlite_master
+    WHERE type = 'index' AND name IN ('idx_nodes_file_line', 'idx_callgraph_callsite', 'idx_edges_from', 'idx_edges_to')
+    HAVING count(*) = 4 AND EXISTS (SELECT 1 FROM pragma_module_list WHERE name = 'json_each')
+  `).get()
+  if (!usable) return undefined
+  // 小补丁遇到大量不同路径时，索引跳查本身可能比扫描边更贵。抽样只影响策略选择。
+  if (rangeCount < 4 && db.prepare(`
+    SELECT DISTINCT file FROM (SELECT file FROM nodes ORDER BY file LIMIT 256)
+    LIMIT 1 OFFSET 64
+  `).get()) return undefined
+  // 按区间数和有限的边计数分配探测预算。超过任何一项限制都改用完整查询。
+  const edges = db.prepare('SELECT count(*) FROM (SELECT 1 FROM edges LIMIT ?)').pluck().get(EDGE_SAMPLE_LIMIT) as number
+  const budget = Math.min(MAX_IMPACT_PATHS, Math.ceil(edges * rangeCount / 4))
+  if (!budget) return undefined
+  // 两个位置索引分别跳到下一条路径，取较小者。只在读到 NULL 结束标记时使用完整结果。
+  const next = (after: boolean) => `
+    SELECT min(file) FROM (
+      SELECT min(file) AS file FROM nodes ${after ? 'WHERE file > paths.path' : ''}
+      UNION ALL
+      SELECT min(call_site_file) FROM callgraph ${after ? 'WHERE call_site_file > paths.path' : ''}
+    )`
+  const result = db.prepare(`
+    WITH RECURSIVE paths(path, bytes) AS (
+      SELECT (${next(false)}), 0
+      UNION ALL
+      SELECT (${next(true)}), bytes + length(CAST(path AS BLOB))
+      FROM paths WHERE typeof(path) = 'text' AND instr(path, char(0)) = 0 AND bytes <= @maxBytes
+      LIMIT @limit
+    )
+    SELECT CASE WHEN count(*) > count(path) AND max(bytes) <= @maxBytes
+      THEN json_group_array(path) FILTER (
+        WHERE typeof(path) = 'text' AND bytes + length(CAST(path AS BLOB)) <= @maxBytes
+      ) END
+    FROM paths
+  `).pluck().get({ limit: budget + 1, maxBytes: MAX_IMPACT_PATH_BYTES })
+  return typeof result === 'string' && !result.includes('\uFFFD') ? result : undefined
+}
+
+function prepareImpactLookup(db: Database.Database, rangeCount: number) {
+  const paths = readImpactPaths(db, rangeCount)
+  // 后缀仍由 SQLite LIKE 匹配，保留大小写和通配符语义。基线连接不需要写临时表。
+  const filter = paths ? db.prepare(`
+    SELECT json_group_array(value) FROM json_each(?) WHERE ltrim(value, '/') LIKE '%' || ?
+  `).pluck() : undefined
+  // 同文件相邻的区间复用一次匹配，只缓存最近的文件。
+  let previous: string | undefined
+  let matches: string | undefined
+  const matchFile = (column: 'cg.call_site_file' | 'n.file') => paths
+    ? `${column} IN (SELECT value FROM json_each(@matches))`
+    : `ltrim(${column}, '/') LIKE '%' || @file`
+  const direct = db.prepare(`
+    SELECT DISTINCT id, ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute, reason FROM (
+      SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'entrypoint_body' AS reason
+      FROM entrypoints ep
+      WHERE ltrim(ep.file, '/') LIKE '%' || @file AND ep.start_line <= @endLine AND ep.end_line >= @startLine
+      UNION
+      SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'call_site' AS reason
+      FROM callgraph cg JOIN entrypoints ep ON ep.id = cg.ep_id
+      WHERE ${matchFile('cg.call_site_file')} AND cg.call_site_line BETWEEN @startLine AND @endLine
+      UNION
+      SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'edges_one_hop' AS reason
+      FROM nodes n JOIN edges ed ON n.id = ed.from_node_id OR n.id = ed.to_node_id
+      JOIN entrypoints ep ON ep.id = ed.ep_id
+      WHERE ${matchFile('n.file')} AND n.line BETWEEN @startLine AND @endLine
+    )
+  `)
+  const bridge = prepareClassBridge(db)
+  return (range: DiffLineRange): DbEntrypointRow[] => {
+    const params = { file: normalizePath(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }
+    if (filter && previous !== params.file) {
+      matches = filter.get(paths, params.file) as string
+      previous = params.file
+    }
+    const directRows = direct.all(filter ? { ...params, matches } : params) as DbEntrypointRow[]
+    const bridgeRows = (bridge?.all(params) ?? []) as DbClassBridgeRow[]
+    const strongMatches = bridgeRows
+      .filter((row) => !isWeakClassBridgeName(row.class_name))
+      .map((row) => ({ ...row, reason: `${row.reason}:${row.class_name}` }))
+    return mergeEntrypointRows(directRows, strongMatches)
   }
 }
 
-
-function readPythonClassBridgeEntrypoints(db: Database.Database, range: DiffLineRange): DbEntrypointRow[] {
-  const bridgeRows = db.prepare(`
+function prepareClassBridge(db: Database.Database) {
+  // 没有类符号时无需按区间扫描调用图。
+  const hasClasses = db.prepare("SELECT 1 FROM symbols WHERE vtype = 'class' LIMIT 1").get()
+  if (!hasClasses) return undefined
+  return db.prepare(`
     SELECT DISTINCT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, s.sid AS class_name,
       'python_class_callgraph_bridge' AS reason
     FROM symbols s
@@ -620,10 +700,7 @@ function readPythonClassBridgeEntrypoints(db: Database.Database, range: DiffLine
       AND ltrim(s.file, '/') LIKE '%' || @file
       AND s.start_line <= @endLine
       AND s.end_line >= @startLine
-  `).all({ file: normalizePath(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbClassBridgeRow[]
-  return bridgeRows
-    .filter((row) => !isWeakClassBridgeName(row.class_name))
-    .map((row) => ({ ...row, reason: `${row.reason}:${row.class_name}` }))
+  `)
 }
 
 function mergeEntrypointRows(directRows: DbEntrypointRow[], bridgeRows: DbEntrypointRow[]): DbEntrypointRow[] {
@@ -652,27 +729,27 @@ function isWeakClassBridgeName(name: string): boolean {
   return new Set(['get', 'set', 'init', 'config', 'handler', 'main']).has(normalized.toLowerCase())
 }
 
-function addDeletedChanges(plan: IncrementalPlan, dbPath: string, oldEntrypoints: EpIdentity[], range: DiffLineRange): void {
+function addDeletedChanges(plan: IncrementalPlan, rows: DbEntrypointRow[], oldEntrypoints: EpIdentity[], range: DiffLineRange): void {
   const touched = oldEntrypoints.filter((ep) => touchesRange(ep, range))
   const touchedKeys = new Set(touched.map((ep) => ep.epKey))
   for (const ep of touched) {
     plan.epChanges.push(makeEpChange('deleted', ep, ep.epId ?? null, [`deleted_base_coordinate: ${range.file}:${range.startLine}-${range.endLine}`], false))
   }
 
-  const rows = readDbImpactedEntrypoints(dbPath, range)
-  let impacted = 0
   for (const row of rows) {
     const ep = dbRowToIdentity(row)
     if (touchedKeys.has(ep.epKey)) continue
     const reason = `${row.reason}: ${range.file}:${range.startLine}-${range.endLine}`
     plan.epChanges.push(makeEpChange('modified', ep, row.ep_id, [reason], true))
     addAllowlist(plan, ep.epKey, [reason])
-    impacted += 1
   }
-  if (touched.length === 0 && impacted === 0) addNoEpImpact(plan, range)
 }
 
 function addNoEpImpact(plan: IncrementalPlan, range: DiffLineRange): void {
+  recordNoEpImpact(plan, range)()
+}
+
+function recordNoEpImpact(plan: IncrementalPlan, range: DiffLineRange): () => void {
   const location = formatImpactLocation(range)
   const reason = `db_no_ep_fact: ${location}`
   const factGapReason = `db_fact_gap: ${location}`
@@ -695,7 +772,7 @@ function addNoEpImpact(plan: IncrementalPlan, range: DiffLineRange): void {
     confidence: 'high',
     fallbackLevel: 'L0',
   })
-  writeAudit(plan, { event: 'no_ep_impact', range, reason: 'no_db_ep_impact', reasons })
+  return () => writeAudit(plan, { event: 'no_ep_impact', range, reason: 'no_db_ep_impact', reasons })
 }
 
 function makeEpChange(status: EpChangeStatus, ep: EpIdentity, epIdOld: string | null, reasons: string[], rerun: boolean): EpChange {
@@ -763,14 +840,22 @@ interface DbClassBridgeRow extends DbEntrypointRow {
   class_name: string
 }
 
-function readDbEntrypoints(dbPath: string): EpIdentity[] {
+function withBaselineDatabase<T>(dbPath: string, read: (db: Database.Database) => T): T {
   const db = createSqliteDatabase(dbPath, { readonly: true })
   try {
-    const rows = db.prepare('SELECT ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute FROM entrypoints').all() as DbEntrypointRow[]
-    return rows.map(dbRowToIdentity)
+    return read(db)
   } finally {
     db.close()
   }
+}
+
+function readDbEntrypoints(dbPath: string): EpIdentity[] {
+  return withBaselineDatabase(dbPath, readEntrypointRows)
+}
+
+function readEntrypointRows(db: Database.Database): EpIdentity[] {
+  const rows = db.prepare('SELECT ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute FROM entrypoints').all() as DbEntrypointRow[]
+  return rows.map(dbRowToIdentity)
 }
 
 function dbRowToIdentity(row: DbEntrypointRow): EpIdentity {

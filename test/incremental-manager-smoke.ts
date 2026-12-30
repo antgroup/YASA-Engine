@@ -423,6 +423,169 @@ function testEpOnlyUnownedImpactFactProducesNoEpImpact(): void {
   assert.deepStrictEqual(epChanges.epChanges[0].rangeOld, [50, 50])
   assert.deepStrictEqual(epChanges.epChanges[0].rangeNew, [70, 70])
 }
+
+function testImpactLookupLifetime(): void {
+  const root = makeTempDir('cia-impact-lookup')
+  const cacheDir = path.join(root, 'cache')
+  const source = path.join(root, 'store')
+  const base = path.join(cacheDir, 'base-report')
+  const file = path.join(base, 'dataflow.db')
+  const diffFile = path.join(root, 'changes.diff')
+  const originalPrepare = Database.prototype.prepare
+  const readers = new Set<Database.Database>()
+  let statements = 0
+  let indexed = false
+  try {
+    writeEmptyDataflowDb(file)
+    writeBaseIncrementalIndex(cacheDir, source, base)
+    const db = new Database(file)
+    try {
+      db.exec(`
+        CREATE INDEX idx_nodes_file_line ON nodes(file, line);
+        CREATE INDEX idx_callgraph_callsite ON callgraph(call_site_file, call_site_line);
+        CREATE INDEX idx_edges_from ON edges(from_node_id);
+        CREATE INDEX idx_edges_to ON edges(to_node_id);
+        INSERT INTO entrypoints VALUES (1, 'a', 'a.ts', 'one', 1, 9, 'http', '', 'GET');
+        INSERT INTO entrypoints VALUES (2, 'b', 'b.ts', 'two', 1, 9, 'http', '', 'GET');
+        INSERT INTO callgraph VALUES (1, '/project/lib/tax.ts', 3, 'one', 'tax', 'tax');
+        INSERT INTO nodes VALUES (1, 'lib/tax.ts', 3), (2, '/project/lib/tax.ts', 7);
+        INSERT INTO edges VALUES (2, 1, 2), (2, 2, 1), (2, 1, 1), (2, 2, 2);
+      `)
+    } finally {
+      db.close()
+    }
+    const baseline = fs.readFileSync(file)
+    Database.prototype.prepare = function (this: Database.Database, sql: string) {
+      if (this.name === file) {
+        if (!readers.has(this)) this.pragma('query_only = ON')
+        if (sql.includes('FROM json_each(')) indexed = true
+        readers.add(this)
+        statements++
+      }
+      return originalPrepare.call(this, sql)
+    } as typeof originalPrepare
+
+    const run = (hunks: string[]) => {
+      readers.clear()
+      indexed = false
+      statements = 0
+      fs.writeFileSync(diffFile, ['--- a/lib/tax.ts', '+++ b/lib/tax.ts', ...hunks, ''].join('\n'))
+      applyIncrementalEntrypointAllowlist([], { cacheDir, diffFile, mode: 'auto' }, source, root)
+      const changes = readJson<{ epChanges: Array<{ reasons: string[] }> }>(path.join(root, 'incremental', 'ep-changes.json'))
+      return changes.epChanges.map((change) => change.reasons[0])
+    }
+    const changes = ['@@ -3 +3 @@', '-a', '+b', '@@ -7 +6,0 @@', '-c']
+    const indexedReasons = run(changes)
+    assert.deepStrictEqual(indexedReasons, [
+      'call_site: lib/tax.ts:3-3', 'edges_one_hop: lib/tax.ts:3-3', 'edges_one_hop: lib/tax.ts:7-7',
+    ])
+    assert.strictEqual(readers.size, 1)
+    assert.ok(indexed)
+    const count = statements
+    const edits = Array.from({ length: 12 }, (_, i) => `@@ -${10 + i * 2} +${10 + i * 2} @@\n-x\n+y`)
+    run([...edits, '@@ -40 +39,0 @@', '-c'])
+    assert.ok(statements <= count)
+    assert.strictEqual(readers.size, 1)
+    assert.ok([...readers].every((reader) => reader.readonly && !reader.open))
+    assert.deepStrictEqual(fs.readFileSync(file), baseline)
+
+    const otherFile = ['--- a/lib/other.ts', '+++ b/lib/other.ts', '@@ -3 +3 @@', '-d', '+e']
+    const backToTax = ['--- a/lib/tax.ts', '+++ b/lib/tax.ts', ...changes.slice(3)]
+    const alternating = [...changes.slice(0, 3), ...otherFile, ...backToTax]
+    const alternatingReasons = run(alternating)
+    assert.ok(indexed)
+    assert.deepStrictEqual(alternatingReasons.filter((reason) => reason.includes('lib/tax.ts')), indexedReasons)
+    assert.ok(alternatingReasons.some((reason) => reason.includes('lib/other.ts')))
+
+    run(changes.slice(0, 3))
+    assert.ok(!indexed)
+    run(['@@ -2,0 +3 @@', '+new'])
+    assert.strictEqual(readers.size, 0)
+    const extra = new Database(file)
+    try {
+      extra.exec("INSERT INTO nodes VALUES (3, 'a.js', 8), (4, 'b.js', 8), (5, 'c.js', 8)")
+      const reasons = run(changes)
+      assert.ok(!indexed)
+      assert.deepStrictEqual(reasons, indexedReasons)
+      extra.exec('DROP INDEX idx_nodes_file_line')
+      assert.deepStrictEqual(run(changes), reasons)
+      assert.deepStrictEqual(run(alternating), alternatingReasons)
+      assert.ok(!indexed)
+    } finally {
+      extra.close()
+    }
+    const broken = new Database(file)
+    try {
+      broken.exec('DROP TABLE symbols')
+    } finally {
+      broken.close()
+    }
+    assert.throws(() => run(changes), /no such table: symbols/)
+    assert.strictEqual(readers.size, 1)
+    assert.ok([...readers].every((reader) => !reader.open))
+  } finally {
+    Database.prototype.prepare = originalPrepare
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+function testConcurrentBaselineChanges(): void {
+  const root = makeTempDir('cia-concurrent-lookup')
+  const cacheDir = path.join(root, 'cache')
+  const source = path.join(root, 'store')
+  const base = path.join(cacheDir, 'base-report')
+  const file = path.join(base, 'dataflow.db')
+  const diffFile = path.join(root, 'changes.diff')
+  const prepare = Database.prototype.prepare
+  writeEmptyDataflowDb(file)
+  const writer = new Database(file, { timeout: 100 })
+  try {
+    writeBaseIncrementalIndex(cacheDir, source, base)
+    fs.writeFileSync(diffFile, '--- a/lib.ts\n+++ b/lib.ts\n@@ -1 +1 @@\n-a\n+b\n@@ -5 +5 @@\n-a\n+b\n@@ -20 +20 @@\n-a\n+b\n')
+    writer.exec("INSERT INTO entrypoints VALUES (1, 'ep', 'lib.ts', 'old', 1, 9, 'http', '', 'GET')")
+    let remaining = 0
+    Database.prototype.prepare = function (this: Database.Database, sql: string) {
+      const statement = prepare.call(this, sql)
+      if (this.name === file && this.readonly && sql.includes('edges_one_hop')) {
+        const all = statement.all.bind(statement)
+        let first = true
+        statement.all = (params: Record<string, unknown>) => {
+          const rows = all(params)
+          if (first && remaining > 0) {
+            first = false
+            remaining--
+            writer.exec("UPDATE entrypoints SET func_name = func_name || 'x'")
+          }
+          return rows
+        }
+      }
+      return statement
+    } as typeof prepare
+    for (const journal of ['delete', 'wal']) {
+      writer.pragma(`journal_mode = ${journal}`)
+      writer.exec("UPDATE entrypoints SET func_name = 'old'")
+      const run = (changes: number, mode: 'auto' | 'ep-only' = 'auto') => {
+        remaining = changes
+        const report = fs.mkdtempSync(path.join(root, 'report-'))
+        applyIncrementalEntrypointAllowlist([], { cacheDir, diffFile, mode }, source, report)
+        assert.strictEqual(remaining, 0)
+        const dir = path.join(report, 'incremental')
+        const events = fs.readFileSync(path.join(dir, 'audit-log.jsonl'), 'utf8').split('\n')
+        assert.strictEqual(events.filter((line) => line.includes('"event":"no_ep_impact"')).length, changes === 1 ? 1 : 0)
+        return readJson<{ epChanges: Array<{ status: string, functionName: string }> }>(path.join(dir, 'ep-changes.json')).epChanges
+      }
+      const retried = run(1)
+      assert.deepStrictEqual(retried.map((e) => e.functionName), ['oldx', 'oldx', ''])
+      assert.deepStrictEqual(run(2).map((e) => e.status), ['unknown'])
+      assert.throws(() => run(2, 'ep-only'), /changed repeatedly/)
+    }
+  } finally {
+    Database.prototype.prepare = prepare
+    writer.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
 function testDeletedRangeSelectsImpactedCallers(): void {
   const root = makeTempDir('cia-deleted-impact')
   const sourcePath = path.join(root, 'src')
@@ -983,6 +1146,8 @@ function main(): void {
   testUnownedImpactFactProducesNoEpImpact()
   testUnownedNodeImpactFactProducesNoEpImpact()
   testEpOnlyUnownedImpactFactProducesNoEpImpact()
+  testImpactLookupLifetime()
+  testConcurrentBaselineChanges()
   testDeletedRangeSelectsImpactedCallers()
   testReplacementRangeUsesOldCoordinatesForDbImpact()
   testCoordinateDriftEntrypointStaysModifiedOnly()
