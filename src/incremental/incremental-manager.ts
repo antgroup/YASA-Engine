@@ -181,7 +181,7 @@ interface PersistedPlanInput {
 
 interface ImpactEntrypointInput {
   epChanges: EpChange[]
-  allowlistKeys: string[]
+  allowlistKeys?: string[]
   reasonsByEpKey: Record<string, string[]>
   fallbacks: Array<{ level: FallbackLevel; reason: string }>
   schemaVersionMissing: boolean
@@ -423,7 +423,10 @@ function mergeSkippedEntrypointSummary(summaryPath: string, skippedSummary: Skip
 function canCompleteWithoutHeadAnalysis(plan: IncrementalPlan): boolean {
   return plan.fallbacks.length === 0
     && plan.allowlistKeys.size === 0
-    && plan.epChanges.every((change) => change.rerun === false && change.status !== 'unknown' && change.status !== 'added')
+    && plan.epChanges.every((change) => {
+      if (change.status === 'modified' && plan.impactEntrypointInput?.allowlistKeys !== undefined) return true
+      return change.rerun === false && change.status !== 'unknown' && change.status !== 'added'
+    })
 }
 
 function readConsumerHeadEntrypoints(plan: IncrementalPlan): EpIdentity[] {
@@ -540,6 +543,13 @@ function writeIncrementalOutputs(plan: IncrementalPlan, headEntrypoints: EpIdent
     fullHead: plan.fullHead,
   }
   const epChanges = buildEpChangesFile(plan, headEntrypoints.length)
+  if (plan.impactEntrypointInput) {
+    // Only a selected head entrypoint can replace a modified entrypoint's baseline findings.
+    const selected = new Set(allowlist.map((ep) => ep.epKey))
+    epChanges.epChanges = epChanges.epChanges.map((change) =>
+      change.status === 'modified' ? { ...change, rerun: selected.has(change.epKey) } : change
+    )
+  }
   epChanges.stats.selectedRerunEntrypoints = allowlist.length
   epChanges.stats.selectedRatio = headEntrypoints.length > 0 ? allowlist.length / headEntrypoints.length : 0
   writeJson(plan.outputPaths.epChanges, epChanges)
@@ -1055,7 +1065,7 @@ function readOptionalRange(source: Record<string, unknown>, key: string, fieldPa
   return [value[0], value[1]]
 }
 
-function validateAllowlistKeys(keysValue: unknown, allowlistValue: unknown, filePath: string): string[] {
+function validateAllowlistKeys(keysValue: unknown, allowlistValue: unknown, filePath: string): string[] | undefined {
   if (keysValue !== undefined) {
     if (!Array.isArray(keysValue)) throw new Error(`impactEntrypointFile allowlistKeys must be an array: ${filePath}`)
     return keysValue.map((key) => {
@@ -1063,7 +1073,7 @@ function validateAllowlistKeys(keysValue: unknown, allowlistValue: unknown, file
       return key
     })
   }
-  if (allowlistValue === undefined) return []
+  if (allowlistValue === undefined) return undefined
   if (!Array.isArray(allowlistValue)) throw new Error(`impactEntrypointFile allowlist must be an array: ${filePath}`)
   return allowlistValue.map((entry) => {
     if (!isPlainObject(entry) || typeof entry.epKey !== 'string') throw new Error(`impactEntrypointFile allowlist item epKey must be a string: ${filePath}`)
@@ -1180,11 +1190,20 @@ function applyImpactEntrypointInput(plan: IncrementalPlan): void {
   if (!input) return
   plan.epChanges.push(...input.epChanges)
   for (const fallback of input.fallbacks) plan.fallbacks.push(fallback)
-  for (const key of input.allowlistKeys) addAllowlist(plan, key, input.reasonsByEpKey[key] ?? ['impact_entrypoint_file'])
+  // A standalone ep-changes.json has no allowlist. An explicit empty list is still authoritative.
+  if (input.allowlistKeys !== undefined) {
+    for (const key of input.allowlistKeys) addAllowlist(plan, key, input.reasonsByEpKey[key] ?? ['impact_entrypoint_file'])
+  } else {
+    for (const change of input.epChanges) {
+      if (change.rerun && (change.status === 'modified' || change.status === 'added')) {
+        addAllowlist(plan, change.epKey, input.reasonsByEpKey[change.epKey] ?? change.reasons)
+      }
+    }
+  }
   for (const [key, reasons] of Object.entries(input.reasonsByEpKey)) {
     if (!plan.allowlistKeys.has(key)) plan.reasonsByEpKey.set(key, reasons)
   }
-  writeAudit(plan, { event: 'impact_entrypoint_file_loaded', selected: input.allowlistKeys.length, changes: input.epChanges.length, schemaVersionMissing: input.schemaVersionMissing })
+  writeAudit(plan, { event: 'impact_entrypoint_file_loaded', selected: plan.allowlistKeys.size, changes: input.epChanges.length, schemaVersionMissing: input.schemaVersionMissing })
 }
 
 function readBaseEntrypointCount(plan: IncrementalPlan): number {

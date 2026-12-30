@@ -102,6 +102,7 @@ export interface FindingsIndex {
 }
 
 export interface EntrypointChange {
+  rerun?: boolean
   status: EntrypointStatus
   epKey?: string
   entrypointKey?: string
@@ -375,7 +376,8 @@ function buildChangeBuckets(epChanges: EpChangesDocument): ChangeBuckets {
     }
     if (!key) continue
     const canonicalKey = canonicalizeEntrypointKey(key)
-    if (change.status === 'modified') modified.add(canonicalKey)
+    // Older merge documents omit rerun and still expect modified entries to be replaced.
+    if (change.status === 'modified' && change.rerun !== false) modified.add(canonicalKey)
     if (change.status === 'added') added.add(canonicalKey)
     if (change.status === 'deleted') deleted.add(canonicalKey)
   }
