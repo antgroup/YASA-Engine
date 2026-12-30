@@ -115,7 +115,7 @@
     "lint:duplicates": "jscpd .",
     "lint:fix": "eslint --fix .",
     "trace-accuracy": "npx tsx test/trace-accuracy.ts",
-    "trace-accuracy-all": "NODE_OPTIONS='--max-old-space-size=13312' npx tsx test/trace-accuracy-all.ts",
+    "trace-accuracy-all": "node --max-old-space-size=13312 -r tsx/cjs test/trace-accuracy-all.ts",
     "test-sarif-codeflow-quality": "npx mocha --require tsx/cjs test/java/test-sarif-codeflow-quality.ts",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.change-impact.json",
     "test-change-impact": "npx mocha --require tsx/cjs tools/change-impact/impact-lookup.test.ts",

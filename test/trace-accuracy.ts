@@ -156,7 +156,7 @@ export function mergeAccuracyStats(statsList: AccuracyStats[]): AccuracyStats {
 /**
  * 格式化准确率报告
  */
-function formatReport(stats: AccuracyStats): string {
+export function formatReport(stats: AccuracyStats): string {
   const accuracy = stats.evaluableHops > 0
     ? ((stats.accurateHops / stats.evaluableHops) * 100).toFixed(2)
     : 'N/A'
