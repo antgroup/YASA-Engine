@@ -123,6 +123,7 @@ class ScriptTaintChecker extends PythonTaintAbstractChecker {
   }
 
   triggerAtStartOfAnalyze(analyzer: AnalyzerLike, scope: unknown, node: unknown, state: unknown, info: unknown): void {
+    this.addSourceTagForSourceScope('PYTHON_INPUT', this.sourceScope.value)
     this.addSourceTagForcheckerRuleConfigContent('PYTHON_INPUT', this.checkerRuleConfigContent)
     if (Config.entryPointMode === 'ONLY_CUSTOM') return
     const fullCallGraphFileEntryPoint = require('../../common/full-callgraph-file-entrypoint')

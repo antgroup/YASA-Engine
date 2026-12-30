@@ -23,6 +23,7 @@ class HttpServerTaintChecker extends PythonTaintAbstractChecker {
    * 初始化：添加 checker 的 taint tag 到 sources 和 rule config
    */
   triggerAtStartOfAnalyze(analyzer: any, scope: any, node: any, state: any, info: any): void {
+    this.addSourceTagForSourceScope('PYTHON_INPUT', this.sourceScope.value)
     this.addSourceTagForcheckerRuleConfigContent('PYTHON_INPUT', this.checkerRuleConfigContent)
   }
 

@@ -88,6 +88,15 @@ class DjangoTaintChecker extends PythonTaintAbstractChecker {
   }
 
   /**
+   * 初始化：为来自共享 rule_config 的 sourceScope 和 ruleConfigContent 绑定 PYTHON_INPUT tag，
+   * 避免未带 kind 的规则落入 __default__。
+   */
+  triggerAtStartOfAnalyze(): void {
+    this.addSourceTagForSourceScope('PYTHON_INPUT', this.sourceScope.value)
+    this.addSourceTagForcheckerRuleConfigContent('PYTHON_INPUT', this.checkerRuleConfigContent)
+  }
+
+  /**
    *
    * @param analyzer
    * @param scope
