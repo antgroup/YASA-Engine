@@ -663,6 +663,36 @@
           "fsig": "django.http.HttpResponse"
         },
         {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "flask.redirect"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "django.shortcuts.redirect"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "django.http.HttpResponseRedirect"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "django.http.HttpResponsePermanentRedirect"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "fastapi.responses.RedirectResponse"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "starlette.responses.RedirectResponse"
+        },
+        {
           "args": ["*"],
           "attribute": "PythonInfoLeak",
           "fsig": "traceback.print_exc"
