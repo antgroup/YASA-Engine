@@ -47,18 +47,13 @@ function runAttempts(
 describe('entrypoint retry deadline budget contract', () => {
   it('uses monotonic elapsed time even when wall clock rolls back', () => {
     let wallClockNow = 10_000
-    let wallClockReads = 0
+    const wallClockSamples: number[] = []
     const monotonicValues = [100, 112.6]
     let monotonicIndex = 0
     const originalDateNow = Date.now
     const originalStdoutWrite = process.stdout.write
     const output: string[] = []
-    Date.now = (): number => {
-      wallClockReads += 1
-      const current = wallClockNow
-      wallClockNow -= 1_000
-      return current
-    }
+    Date.now = (): number => wallClockNow
     process.stdout.write = ((chunk: string | Uint8Array): boolean => {
       output.push(typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString())
       return true
@@ -66,12 +61,24 @@ describe('entrypoint retry deadline budget contract', () => {
     try {
       executeViaEntryPointExecutor(
         { analyzer: {}, entryPoint: { name: 'clock-test' }, metricStartTime: 0, findingsBefore: 0, executionState: undefined },
-        { language: 'java', classify: () => 'function', execute: () => undefined },
+        {
+          language: 'java',
+          classify: () => 'function',
+          execute: () => {
+            wallClockNow -= 1_000
+          },
+        },
         undefined,
-        { monotonicClock: (): number => monotonicValues[monotonicIndex++] ?? monotonicValues[monotonicValues.length - 1] },
+        {
+          monotonicClock: (): number => {
+            // Sample at the executor boundaries, independent of any lazy imports or logging.
+            wallClockSamples.push(Date.now())
+            return monotonicValues[monotonicIndex++]
+          },
+        },
       )
       assert.strictEqual(monotonicIndex, 2)
-      assert.ok(wallClockReads >= 2)
+      assert.deepStrictEqual(wallClockSamples, [10_000, 9_000])
       assert.ok(output.some((line) => line.includes('Find 0 findings, cost: 13ms,')))
     } finally {
       Date.now = originalDateNow
