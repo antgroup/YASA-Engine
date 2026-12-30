@@ -31,6 +31,7 @@ const EXPECTED_PUBLIC_OPTIONS = [
   '--checkerPackIds',
   '--entrypointMode',
   '--report',
+  '--failOnFindings',
   '--uastSDKPath',
   '--workerCount',
   '--enablePerformanceLogging',

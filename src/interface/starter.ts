@@ -15,6 +15,7 @@ const Stat = require('../util/statistics')
 const logger = require('../util/logger')(__filename)
 const FileUtil = require('../util/file-util')
 const { ErrorCode, Errors, setExitCode } = require('../util/error-code')
+const { hasIncompatibleSecurityGateMode, shouldFailOnFindings } = require('./security-gate')
 const FrameworkUtil = require('../util/framework-util')
 const { handleException } = require('../engine/analyzer/common/exception-handler')
 const OutputStrategyAutoRegister = require('../engine/analyzer/common/output-strategy-auto-register')
@@ -110,6 +111,38 @@ function isDataflowDbMode(mode: string): mode is DataflowDbMode {
 }
 
 /**
+ * Set the findings exit code after successful reporting, if requested.
+ * @param analyzer - The analyzer whose scan and report completed successfully.
+ */
+function applySecurityGate(analyzer: any): void {
+  if (
+    shouldFailOnFindings(Config.failOnFindings, process.exitCode, () => {
+      const manager = analyzer.getCheckerManager()?.resultManager
+      return { current: manager?.getFindings(), flushed: manager?.dedupIndex }
+    })
+  ) {
+    setExitCode(ErrorCode.findings_detected)
+  }
+}
+
+/**
+ * Reject incompatible gate options before any scan takes place.
+ * @param initError - Whether command-line parsing already failed.
+ * @returns {boolean} Whether initialization must stop before analysis.
+ */
+function hasCliInitError(initError: boolean): boolean {
+  if (initError) return true
+  if (!hasIncompatibleSecurityGateMode(Config)) return false
+  handleException(
+    null,
+    'ERROR: --failOnFindings requires a full security scan (no incremental cache or AST-only dump)',
+    'ERROR: --failOnFindings requires a full security scan'
+  )
+  setExitCode(ErrorCode.config_error)
+  return true
+}
+
+/**
  * the main entry point of the usual scan
  * @param {any} dir - Source directory or file path
  * @param {any[]} args - Command line arguments (default: [])
@@ -161,6 +194,8 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
           completeIncrementalRun(Config.incrementalRuntime, Config.maindir, Config.reportDir, typeof analyzer.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : [])
           performanceTracker.collectAnalysisData(analyzer)
         }
+        // Evaluate the opt-in gate only after successful analysis and reporting.
+        applySecurityGate(analyzer)
       } catch (e: any) {
         const detail = e instanceof Error ? `${e.message}\n${e.stack}` : String(e)
         handleException(e, `Error occurred in outputAnalyzerResult: ${detail}`, `Error occurred in outputAnalyzerResult`)
@@ -288,6 +323,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // load the basic configuration from e.g. 'config.json'
   resetDataflowCliConfig()
+  Config.failOnFindings = false
   loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
@@ -340,6 +376,9 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     })
     .option('--analyzer <analyzer>', '指定框架', (f: any) => {
       Config.analyzer = f
+    })
+    .option('--failOnFindings', '安全检查发现问题时返回退出码 1（默认关闭）', () => {
+      Config.failOnFindings = true
     })
     .option('--single', '单文件模式', () => {
       Config.single = true
@@ -611,7 +650,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   program.parse(args, { from: 'user' })
 
   // commander 回调中遇到致命错误，直接返回
-  if (initError) return null
+  if (hasCliInitError(initError)) return null
 
   if (Config.incrementalCache) {
     if (Config.incrementalDiff && !fs.existsSync(Config.incrementalDiff)) {

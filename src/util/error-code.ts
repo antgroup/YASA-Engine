@@ -13,6 +13,7 @@ type ErrorConstructor = (message: string, headMsg?: string, opts?: { no_throw?: 
 
 const ErrorCode = {
   normal: 0,
+  findings_detected: 1,
   config_error: 10,
 
   no_valid_source_file: 11,
@@ -26,6 +27,8 @@ const ErrorCode = {
 
   toString(code: number): string {
     switch (code) {
+      case 1:
+        return 'security findings detected by the opt-in CI gate'
       case 10:
         return 'configuration or parameter error'
       case 11:
