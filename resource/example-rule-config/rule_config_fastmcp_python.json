@@ -1,0 +1,29 @@
+[
+  {
+    "checkerIds": ["taint_flow_python_fastmcp_input"],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        { "fsig": "os.system", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "os.popen", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.Popen", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.run", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.call", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.check_output", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "asyncio.create_subprocess_shell", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "asyncio.create_subprocess_exec", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "eval", "args": ["0"], "attribute": "PythonCodeInjection" },
+        { "fsig": "exec", "args": ["0"], "attribute": "PythonCodeInjection" },
+        { "fsig": "open", "args": ["0"], "attribute": "PythonPathTraversal" },
+        { "fsig": "shutil.rmtree", "args": ["0"], "attribute": "PythonPathTraversal" },
+        { "fsig": "requests.get", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "requests.post", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "requests.request", "args": ["1"], "attribute": "PythonSSRF" },
+        { "fsig": "httpx.get", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "httpx.post", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "urllib.request.urlopen", "args": ["0"], "attribute": "PythonSSRF" }
+      ]
+    },
+    "sanitizers": []
+  }
+]
