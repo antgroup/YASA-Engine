@@ -532,11 +532,20 @@ function truncateTraceLine(code: any): any {
   return `${code.substring(0, TRACE_LINE_MAX_LEN)}...`
 }
 
-/**
- *
- * @param item
- */
-function formatSingleTrace(item: any) {
+/** 让源码片段和 SARIF 文件位置使用相同的文件，优先保留显式指定的路径。 */
+function getTraceSourceFile(item: TraceItem): string {
+  if (item.file) return item.file
+  let node: SourceLineNode | undefined = item.node
+  const visited = new Set<SourceLineNode>()
+  while (node && !visited.has(node)) {
+    if (node.loc?.sourcefile) return node.loc.sourcefile
+    visited.add(node)
+    node = node.parent
+  }
+  return ''
+}
+
+function formatSingleTrace(item: any, resolvedFile?: string) {
   let res = ''
   let prev_file: any
   let prev_line: any
@@ -551,17 +560,7 @@ function formatSingleTrace(item: any) {
     return res
   }
 
-  let fname = item.file
-  if (!fname) {
-    let fnode = item.node
-    while (fnode) {
-      if (fnode.loc.sourcefile) {
-        fname = fnode.loc.sourcefile
-        break
-      }
-      fnode = fnode.parent
-    }
-  }
+  const fname = resolvedFile ?? getTraceSourceFile(item)
   if (fname && fname !== prev_file) {
     if (!fname.startsWith('_f_')) {
       res += ` ${item.shortfile || fname}\n`
@@ -661,6 +660,7 @@ module.exports = {
   storeCode,
   formatTraces,
   formatSingleTrace,
+  getTraceSourceFile,
   getCodeByLocation,
   getCodeBySourceFile,
   setGlobalAnalyzer,

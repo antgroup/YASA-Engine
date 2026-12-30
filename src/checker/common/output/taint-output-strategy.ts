@@ -560,8 +560,9 @@ class TaintOutputStrategy extends OutputStrategy {
       outputTrace?.forEach((item: TaintTraceItem) => {
         const affectedNodeName = item?.affectedNodeName
         if (item.node) {
-          const snippetText = SourceLine.formatSingleTrace(item)
-          const uri = FindingUtil.sourceFileURI(item.file || finding.sourcefile)
+          const traceFile = SourceLine.getTraceSourceFile(item)
+          const snippetText = SourceLine.formatSingleTrace(item, traceFile)
+          const uri = FindingUtil.sourceFileURI(traceFile || finding.sourcefile)
           const [{ line: startLine, character: startColumn }, { line: endLine, character: endColumn }] =
             FindingUtil.convertNode2Range(item.node)
           const nodeHash = item.node._meta?.nodehash
