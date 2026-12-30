@@ -15,7 +15,7 @@ const { extractRelativePath } = require('../../../util/file-util')
 
 const TAINT_TAG_NAME = 'PYTHON_INPUT'
 const SSRF_ATTR = 'PythonSSRF'
-const SSRF_GUARD_TAG = 'PYTHON_SSRF_GUARDED'
+const SSRF_PATH_ENCODED_TAG = 'PYTHON_SSRF_PATH_ENCODED'
 
 const HTTP_IMPORT_PREFIXES = ['requests', 'httpx', 'aiohttp', 'urllib', 'urllib3', 'http.client', 'http']
 const HTTP_DIRECT_METHODS = new Set(['get', 'post', 'put', 'delete', 'patch', 'head', 'options'])
@@ -37,7 +37,9 @@ const PRIVATE_IP_GUARD_PROPS = new Set([
   'is_multicast',
   'is_global',
 ])
-const ALLOWLIST_HINT_RE = /(allow|white|trusted|safe|valid).*(host|domain|url|origin)/i
+const ALLOWLIST_HINT_RE = /(allow|white|trusted|safe|valid).*(host|domain|url|origin)|ssrf.*(ok|guard|check|safe)/i
+const DIRECT_GUARD_CALL_RE =
+  /^(?:_?(?:is_safe_url|validate_url|check_url|verify_url|ssrf_ok|check_ssrf|validate_ssrf))$/i
 
 type UnknownRecord = Record<string, unknown>
 
@@ -257,6 +259,65 @@ function isFixedOriginSafeUrlAst(urlAst: unknown): boolean {
 }
 
 /**
+ * 判断 URL 表达式是否以硬编码可信源（https://host/）开头
+ * @param urlAst URL 实参 AST 节点
+ * @returns {boolean} 是否具备固定可信源前缀
+ */
+function hasFixedOriginPrefix(urlAst: unknown): boolean {
+  const rec = asRecord(urlAst)
+  if (!rec) return false
+  if (rec.type === 'BinaryExpression' && rec.operator === '+') {
+    const leftLit = extractLiteralString(rec.left)
+    return Boolean(leftLit && FIXED_ORIGIN_PREFIX_RE.test(leftLit))
+  }
+  if (rec.type === 'TemplateLiteral' && Array.isArray(rec.quasis)) {
+    const firstQuasi = asRecord(rec.quasis[0])
+    const prefix = getStringField(firstQuasi, 'value') ?? getStringField(asRecord(firstQuasi?.value), 'raw') ?? ''
+    return FIXED_ORIGIN_PREFIX_RE.test(prefix)
+  }
+  return false
+}
+
+/**
+ * 检查单个符号值是否携带 PYTHON_INPUT 污点标签
+ * @param val 符号值
+ * @returns {boolean} 是否含输入污点
+ */
+function hasInputTaintTag(val: unknown): boolean {
+  const taint = asRecord(asRecord(val)?.taint)
+  const containsTag = taint?.containsTagRec ?? taint?.hasTagRec ?? taint?.hasTag
+  if (typeof containsTag === 'function') {
+    return Boolean((containsTag as (tag: string) => boolean).call(taint, TAINT_TAG_NAME))
+  }
+  return false
+}
+
+/**
+ * 检查污点节点（含 f-string/拼接生成的二元表达式）的所有污点分支是否均已由 quote/quote_plus 编码
+ * @param val 符号值
+ * @param depth 递归深度保护
+ * @returns {boolean} 是否全部污点分支已安全编码
+ */
+function isPathEncodedValue(val: unknown, depth = 0): boolean {
+  if (depth > 8) return false
+  const rec = asRecord(val)
+  if (!rec) return false
+  if (rec.__yasaSsrfPathEncoded === true) return true
+  const taint = asRecord(rec.taint)
+  if (
+    typeof taint?.containsTag === 'function' &&
+    (taint.containsTag as (t: string) => boolean)(SSRF_PATH_ENCODED_TAG)
+  ) {
+    return true
+  }
+  if (rec.type === 'BinaryExpression') {
+    const taintedChildren = [rec.left, rec.right].filter((child) => hasInputTaintTag(child))
+    return taintedChildren.length > 0 && taintedChildren.every((child) => isPathEncodedValue(child, depth + 1))
+  }
+  return false
+}
+
+/**
  * 沿作用域链查找包含当前调用的函数定义节点
  * @param scope 当前作用域
  * @returns {UnknownRecord | undefined} 函数定义 AST 节点
@@ -275,25 +336,38 @@ function findEnclosingFunctionNode(scope: unknown): UnknownRecord | undefined {
 
 const URL_PARSE_FUNCS = new Set(['urlparse', 'urlsplit', 'ip_address', 'ip_network'])
 
+type GuardAstFlags = {
+  hasUrlParse: boolean
+  hasGuardCheck: boolean
+  hasIfStmt: boolean
+  hasDirectGuardCall: boolean
+}
+
+/**
+ * 识别 CallExpression 中的 URL 解析或显式 SSRF 校验辅助调用
+ * @param rec CallExpression AST 节点
+ * @param flags 防护迹象状态对象
+ */
+function recordCallGuardSignal(rec: UnknownRecord, flags: GuardAstFlags): void {
+  const tail = (getQualifiedName(rec.callee) || '').toLowerCase().split('.').pop() || ''
+  if (URL_PARSE_FUNCS.has(tail)) flags.hasUrlParse = true
+  if (ALLOWLIST_HINT_RE.test(tail)) flags.hasGuardCheck = true
+  if (DIRECT_GUARD_CALL_RE.test(tail)) flags.hasDirectGuardCall = true
+}
+
 /**
  * 识别单个 AST 节点中的 URL 解析或主机/内网 IP 校验迹象
  * @param rec AST 节点记录
  * @param flags 防护迹象状态对象
- * @param flags.hasUrlParse 是否命中 urlparse/urlsplit/ip_address 等解析调用
- * @param flags.hasGuardCheck 是否命中白名单或私网 IP 校验属性
  */
-function recordGuardAstSignal(rec: UnknownRecord, flags: { hasUrlParse: boolean; hasGuardCheck: boolean }): void {
-  if (rec.type === 'CallExpression') {
-    const tail = (getQualifiedName(rec.callee) || '').toLowerCase().split('.').pop() || ''
-    if (URL_PARSE_FUNCS.has(tail)) flags.hasUrlParse = true
-    if (ALLOWLIST_HINT_RE.test(tail)) flags.hasGuardCheck = true
-    return
-  }
-  if (rec.type === 'MemberAccess') {
+function recordGuardAstSignal(rec: UnknownRecord, flags: GuardAstFlags): void {
+  if (rec.type === 'IfStatement') {
+    flags.hasIfStmt = true
+  } else if (rec.type === 'CallExpression') {
+    recordCallGuardSignal(rec, flags)
+  } else if (rec.type === 'MemberAccess') {
     if (PRIVATE_IP_GUARD_PROPS.has(getStringField(rec.property, 'name') || '')) flags.hasGuardCheck = true
-    return
-  }
-  if (rec.type === 'Identifier' && ALLOWLIST_HINT_RE.test(getStringField(rec, 'name') || '')) {
+  } else if (rec.type === 'Identifier' && ALLOWLIST_HINT_RE.test(getStringField(rec, 'name') || '')) {
     flags.hasGuardCheck = true
   }
 }
@@ -333,11 +407,9 @@ function hasEnclosingHostGuard(scope: unknown, callLine: number): boolean {
   const fnNode = findEnclosingFunctionNode(scope)
   if (!fnNode) return false
 
-  const flags = { hasUrlParse: false, hasGuardCheck: false }
+  const flags = { hasUrlParse: false, hasGuardCheck: false, hasIfStmt: false, hasDirectGuardCall: false }
   const stack: unknown[] = [fnNode.body]
-  let steps = 0
-  while (stack.length > 0 && steps < 400) {
-    steps++
+  for (let steps = 0; stack.length > 0 && steps < 400; steps++) {
     const item = stack.pop()
     if (Array.isArray(item)) {
       stack.push(...item)
@@ -347,7 +419,7 @@ function hasEnclosingHostGuard(scope: unknown, callLine: number): boolean {
     if (!rec || isAtOrAfterCallLine(rec, callLine)) continue
 
     recordGuardAstSignal(rec, flags)
-    if (flags.hasUrlParse && flags.hasGuardCheck) return true
+    if ((flags.hasUrlParse && flags.hasGuardCheck) || (flags.hasIfStmt && flags.hasDirectGuardCall)) return true
     pushAstChildren(rec, stack)
   }
   return false
@@ -582,9 +654,6 @@ class PythonSsrfTaintChecker extends PythonTaintAbstractChecker {
     const callLine = (asRecord(asRecord(node?.loc)?.start)?.line as number | undefined) ?? 0
     if (hasEnclosingHostGuard(scope, callLine)) return
 
-    const urlRec = asRecord(matchedSink.urlArg)
-    if (urlRec?.__yasaSsrfGuarded === true) return
-
     const matched = SanitizerChecker.findTagAndMatchedSanitizer(
       node,
       fclos,
@@ -596,8 +665,10 @@ class PythonSsrfTaintChecker extends PythonTaintAbstractChecker {
     )
     if (!matched) return
 
+    const fixedOrigin = Boolean(matchedSink.urlAst && hasFixedOriginPrefix(matchedSink.urlAst))
     const ruleName = `${matchedSink.sinkSig}\nSINK Attribute: ${SSRF_ATTR}`
     for (const item of matched) {
+      if (fixedOrigin && isPathEncodedValue(item.nd)) continue
       const finding = this.buildTaintFinding(
         this.getCheckerId(),
         this.desc,
@@ -633,7 +704,8 @@ class PythonSsrfTaintChecker extends PythonTaintAbstractChecker {
       ;(ret as UnknownRecord).__yasaHttpClientKind = canonical
     }
     if (tail === 'quote' || tail === 'quote_plus') {
-      ret.taint?.addSanitizerTag?.(SSRF_GUARD_TAG)
+      ;(ret as UnknownRecord).__yasaSsrfPathEncoded = true
+      ret.taint?.addTag?.(SSRF_PATH_ENCODED_TAG)
     }
   }
 }

@@ -174,4 +174,37 @@ describe('Python URL-argument and host-guard aware SSRF checker (CWE-918)', func
     )
     assert.strictEqual(lines.size, 0, `expected 0 findings on decoy CacheStore, got: ${[...lines]}`)
   })
+
+  it('recognizes variable-bound quote() under fixed origin and explicit ssrf_ok/is_safe_url guards while still flagging unguarded sibling routes', function () {
+    const lines = scanPythonSsrf(
+      [
+        'import requests',
+        'from urllib.parse import quote',
+        'from fastapi import FastAPI',
+        'app = FastAPI()',
+        '',
+        'def _ssrf_ok(u: str) -> bool:',
+        '    return u.startswith("https://api.example.com/")',
+        '',
+        '@app.get("/quoted-var")',
+        'def quoted_var(slug: str):',
+        '    safe_slug = quote(slug)',
+        '    return requests.get(f"https://api.example.com/repos/{safe_slug}")',
+        '',
+        '@app.get("/guarded-helper")',
+        'def guarded_helper(target_url: str):',
+        '    if not _ssrf_ok(target_url):',
+        '        raise ValueError("blocked")',
+        '    return requests.get(target_url)',
+        '',
+        '@app.get("/unguarded-sibling")',
+        'def unguarded_sibling(target_url: str):',
+        '    return requests.get(target_url)',
+        '',
+      ].join('\n')
+    )
+    assert.strictEqual(lines.has(12), false, 'should NOT report fixed-origin URL with variable-bound quote() at line 12')
+    assert.strictEqual(lines.has(18), false, 'should NOT report route guarded by _ssrf_ok() at line 18')
+    assert.strictEqual(lines.has(22), true, 'should STILL detect unguarded sibling route at line 22')
+  })
 })
