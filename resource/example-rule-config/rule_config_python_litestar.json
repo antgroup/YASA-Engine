@@ -1,0 +1,105 @@
+[
+  {
+    "checkerIds": ["taint_flow_python_litestar_input"],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": ["0"],
+          "attribute": "PythonCodeExec",
+          "fsig": "eval"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCodeExec",
+          "fsig": "exec"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "pickle.loads"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "yaml.load"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "fsig": "requests.get"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "fsig": "requests.post"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
+          "fsig": "os.system"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
+          "fsig": "os.popen"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
+          "fsig": "subprocess.call"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
+          "fsig": "subprocess.run"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "session.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "engine.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "cursor.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "db.execute_sql"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.Popen"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "asyncio.create_subprocess_shell"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "open"
+        },
+        {
+          "fsig": "litestar.response.Redirect",
+          "args": ["0"],
+          "attribute": "PythonOpenRedirect"
+        },
+        {
+          "fsig": "litestar.response.File",
+          "args": ["0"],
+          "attribute": "PythonPathTraversal"
+        }
+      ]
+    }
+  }
+]
