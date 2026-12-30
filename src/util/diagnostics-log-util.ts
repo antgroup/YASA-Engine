@@ -316,13 +316,43 @@ function buildCallSummaryEffectiveness(analyzer: unknown): Record<string, unknow
   }
 }
 
+/**
+ * 两个输出共用同一时间区间。优先保留调用方传入的时间，再用计时器补全缺失的端点。
+ * @param elapsed 计时器的总时长（毫秒）
+ * @param start 开始时间
+ * @param end 结束时间
+ * @returns {Object} 毫秒时间戳及总时长
+ */
+function calculateTimes(elapsed: unknown, start?: Date | number | null, end?: Date | number | null) {
+  const timestamp = (value?: Date | number | null) => {
+    const ms = value instanceof Date ? value.getTime() : value
+    return typeof ms === 'number' && Number.isFinite(ms) ? ms : null
+  }
+  let startTime = timestamp(start)
+  let endTime = timestamp(end)
+  if (startTime !== null && endTime !== null) return { startTime, endTime, totalTime: endTime - startTime }
+  if (typeof elapsed !== 'number' || !Number.isFinite(elapsed) || elapsed < 0) {
+    return { startTime, endTime, totalTime: 0 }
+  }
+  endTime ??= startTime === null ? Date.now() : startTime + elapsed
+  startTime ??= endTime - elapsed
+  return { startTime, endTime, totalTime: elapsed }
+}
+
+/**
+ * 生成扫描摘要。
+ * @param analyzer 当前分析器
+ * @param performanceTracker 性能计时器
+ * @param timings 单次读取的各阶段耗时
+ * @param interval 此次运行的时间区间
+ * @returns {string} 紧凑 JSON 字符串
+ */
 function generateScanSummary(
   analyzer: any,
   performanceTracker: any,
-  programStartTime?: Date | number | null,
-  programEndTime?: Date | number | null
+  timings: Record<string, number | null>,
+  interval: ReturnType<typeof calculateTimes>
 ): string {
-  const timings = performanceTracker?.getTimings?.() || {}
   // 使用 performanceTracker 的 collectAnalysisOverview 获取完整数据
   const analysisData =
     analyzer && performanceTracker?.collectAnalysisOverview
@@ -364,22 +394,7 @@ function generateScanSummary(
   const dumpAllCG = Config.dumpAllCG || false
   const dumpAST = Config.dumpAST || false
 
-  // 使用传入的端到端时间，如果没有则从 performanceTracker 计算
-  let startTime: number | null = null
-  let endTime: number | null = null
-  let totalTime = 0
-
-  if (programStartTime && programEndTime) {
-    // 使用端到端时间
-    startTime = programStartTime instanceof Date ? programStartTime.getTime() : programStartTime
-    endTime = programEndTime instanceof Date ? programEndTime.getTime() : programEndTime
-    totalTime = endTime - startTime
-  } else if (timings.total) {
-    // 回退到从 performanceTracker 计算
-    startTime = Date.now() - (timings.total || 0)
-    endTime = Date.now()
-    totalTime = timings.total
-  }
+  const { startTime, endTime, totalTime } = interval
 
   // 获取 parse 相关时间
   const parseTime = timings.preProcess || 0
@@ -400,8 +415,8 @@ function generateScanSummary(
     cgAlgorithm: cgAlgo,
     dumpAllCG,
     dumpAST,
-    scanStartTime: startTime ? new Date(startTime).toISOString() : null,
-    scanEndTime: endTime ? new Date(endTime).toISOString() : null,
+    scanStartTime: startTime !== null ? new Date(startTime).toISOString() : null,
+    scanEndTime: endTime !== null ? new Date(endTime).toISOString() : null,
     findingCount: analysisData?.findingCount || 0,
     language: analysisData?.language || Config.language || 'unknown',
     fileCount: analysisData?.fileCount || 0,
@@ -434,41 +449,9 @@ function generateScanSummary(
 }
 
 /**
- * 计算开始和结束时间
- * @param performanceTracker - performance tracker 对象
- * @param startTime - 开始时间（Date 或 number 时间戳）
- * @param endTime - 结束时间（Date 或 number 时间戳）
- * @returns {Object} 包含 finalStartTime 和 finalEndTime 的对象
- */
-function calculateTimes(
-  performanceTracker: any,
-  startTime?: Date | number | null,
-  endTime?: Date | number | null
-): { finalStartTime: Date | number | null; finalEndTime: Date | number | null } {
-  let finalStartTime: Date | number | null = startTime !== undefined ? startTime : null
-  let finalEndTime: Date | number | null = endTime !== undefined ? endTime : null
-
-  if (!finalStartTime || !finalEndTime) {
-    const timings = performanceTracker?.getTimings?.() || {}
-    if (timings.total) {
-      const totalTime = timings.total
-      if (!finalEndTime) {
-        finalEndTime = Date.now()
-      }
-      if (!finalStartTime) {
-        finalStartTime = (finalEndTime as number) - totalTime
-      }
-    }
-  }
-
-  return { finalStartTime, finalEndTime }
-}
-
-/**
  * 记录扫描初始化信息
- * @param performanceTracker - performance tracker 对象
  */
-function logScanInit(performanceTracker: any): void {
+function logScanInit(): void {
   const projectPath =
     Config.sourcePath ||
     (Config.single && Config.maindir ? Config.maindir : null) ||
@@ -476,10 +459,6 @@ function logScanInit(performanceTracker: any): void {
     process.cwd()
   const projectName = getProjectName(projectPath)
   const yasaVersion = YASA_VERSION && typeof YASA_VERSION === 'string' ? YASA_VERSION : 'unknown'
-  const { finalStartTime } = calculateTimes(performanceTracker)
-  const scanStartTime = finalStartTime
-    ? new Date(finalStartTime instanceof Date ? finalStartTime.getTime() : finalStartTime).toISOString()
-    : new Date().toISOString()
   const language = Config.language || 'unknown'
 
   logDiagnostics('scan_init', {
@@ -568,9 +547,10 @@ function logScanSummary(
     process.cwd()
 
   const projectName = getProjectName(projectPath)
-  const scanSummary = generateScanSummary(analyzer, performanceTracker, startTime, endTime)
+  const timings = performanceTracker?.getTimings?.() || {}
+  const interval = calculateTimes(timings.total, startTime, endTime)
+  const scanSummary = generateScanSummary(analyzer, performanceTracker, timings, interval)
   const ruleConfigContent = getRuleConfigContent()
-  const { finalStartTime, finalEndTime } = calculateTimes(performanceTracker, startTime, endTime)
 
   // 解析 scanSummary 获取关键字段
   let yasaVersion = 'unknown'
@@ -596,8 +576,8 @@ function logScanSummary(
     number1: totalTime,
     number2: lineCount,
     number3: findingCount,
-    date1: finalStartTime || null,
-    date2: finalEndTime || null,
+    date1: interval.startTime,
+    date2: interval.endTime,
   })
 
   // 生成 scan_summary.json 文件（包含 ruleConfig）
