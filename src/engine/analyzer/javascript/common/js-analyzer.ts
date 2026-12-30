@@ -953,12 +953,10 @@ class JsAnalyzer extends Analyzer {
     try {
       const prog = FileUtil.loadAllFileText(pathname, ['js', 'ts', 'mjs', 'cjs', 'json'])[0]
       if (prog) {
-        // 先填充 sourceCodeCache，parser 会优先使用
-        const fileContent = pathname.endsWith('json') ? `module.exports = ${prog.content}` : prog.content
-        this.sourceCodeCache.set(prog.file, fileContent.split(/\n/))
+        // 缓存原始源码。JSON 的 module.exports 包装由 js-ast-builder 统一添加。
+        this.sourceCodeCache.set(prog.file, prog.content.split(/\n/))
         const ast = Parser.parseSingleFile(prog.file, { ...this.options, sourcefile: prog.file }, this.sourceCodeCache)
         if (ast) {
-          this.sourceCodeCache.set(prog.file, prog.content.split(/\n/))
           this.beginPrimaryCallSummarySession('JavaScript')
           try {
             res = this.processModule(ast, pathname)
