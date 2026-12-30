@@ -45,7 +45,7 @@ def check_cache_update_required(
     )
     if project_config is None or not project_config.codegraph:
         log_util.info(
-            f"项目配置或 CodeGraph metadata 不存在，需重新生成缓存: "
+            f"项目配置缺失、无效或缺少 CodeGraph metadata，需重新生成缓存: "
             f"project={project_path}, cache_dir={cache_dir_path}",
             logger=logger,
         )
@@ -111,8 +111,9 @@ def generate_project_cache_with_incremental(
 ) -> YasaMcpContext | None:
     if cache_status is None:
         _, cache_status = check_cache_update_required(
-            project_path,
-            cache_dir_path,
+            project_path=project_path,
+            binary_path=binary_path,
+            cache_dir_path=cache_dir_path,
         )
     mode = build_mode_for_cache_status(cache_status)
     if mode == ContextBuildMode.LOAD:

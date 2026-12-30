@@ -17,6 +17,23 @@ JSONScalar: TypeAlias = str | int | float | bool | None
 JSONValue: TypeAlias = JSONScalar | list["JSONValue"] | dict[str, "JSONValue"]
 
 
+def parse_cached_languages(raw: object) -> list[Language] | None:
+    """兼容未记录语言的旧缓存。任何一项无法识别时，整份配置不可复用。"""
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return None
+    languages: list[Language] = []
+    for value in raw:
+        if not isinstance(value, str):
+            return None
+        language = Language.try_parse(value)
+        if language is None:
+            return None
+        languages.append(language)
+    return languages
+
+
 @dataclass(frozen=True)
 class ProjectConfig:
     """完整项目缓存的持久化提交凭据。"""
@@ -41,15 +58,13 @@ class ProjectConfig:
         project_path_raw = config_json.get("project_path")
         project_hash = config_json.get("project_hash")
         version = config_json.get("version")
-        languages_raw = config_json.get("languages") or []
         codegraph_raw = config_json.get("codegraph") or {}
         if not isinstance(project_path_raw, str):
             return None
         if not isinstance(project_hash, str) or not isinstance(version, str):
             return None
-        if not isinstance(languages_raw, list) or not all(
-            isinstance(language, str) for language in languages_raw
-        ):
+        languages = parse_cached_languages(config_json.get("languages"))
+        if languages is None:
             return None
         if not isinstance(codegraph_raw, dict) or not all(
             isinstance(key, str) for key in codegraph_raw
@@ -57,7 +72,6 @@ class ProjectConfig:
             return None
 
         # 以下为安全注释COSEC：外部缓存只经 JSON 与显式字段转换，不反序列化任意对象。
-        languages = [Language.from_string(language) for language in languages_raw]
         return cls(
             project_path=Path(project_path_raw),
             project_hash=project_hash,
