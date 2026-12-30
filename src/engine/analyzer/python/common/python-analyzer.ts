@@ -17,6 +17,7 @@ import { pythonCallSummaryPolicy } from '../../common/call-summary/language/pyth
 import { tryExecuteFirstArgCallee } from './callgraph/first-arg-callee-resolver'
 import type { CallSummaryLanguagePolicy } from '../../common/call-summary/language/types'
 import { INTERNAL_CALL } from '../../common/call-args'
+import { createDeadlinePlan, createTimeoutLatch, formatBudgetMs } from '../../common/entrypoint/deadline-scheduler'
 import type {
   ScopedStatement,
   CompileUnit,
@@ -62,8 +63,6 @@ const constValue = require('../../../../util/constant')
 const entryPointConfig = require('../../common/entrypoint/current-entrypoint')
 const { executeViaEntryPointExecutor } =
   require('../../common/entrypoint/entrypoint-executor') as typeof import('../../common/entrypoint/entrypoint-executor')
-const { createDeadlinePlan, createTimeoutLatch, formatBudgetMs } =
-  require('../../common/entrypoint/deadline-scheduler') as typeof import('../../common/entrypoint/deadline-scheduler')
 const FileUtil = require('../../../../util/file-util')
 const { getSourceNameList } = require('./entrypoint-collector/python-entrypoint')
 const { handleException } = require('../../common/exception-handler')
