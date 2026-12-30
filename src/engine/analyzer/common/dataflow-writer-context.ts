@@ -54,10 +54,6 @@ export class DataflowWriterContext {
   // EP 映射
   epIdCache = new Map<string, number>()
 
-  // Call anchor
-  callAnchorIdCache = new Map<string, number>()
-  callAnchorIdSeq = 0
-
   // 诊断计数器
   insertNodeTimeMs = 0
   insertEdgeTimeMs = 0
