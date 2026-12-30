@@ -396,6 +396,7 @@ class PerformanceTracker {
     language: string
     fileCount: number
     lineCount: number
+    hasLineCount: boolean
     // summary2
     totalTime: number
     executedInstruction: number
@@ -425,13 +426,16 @@ class PerformanceTracker {
     // 使用 sourceCodeCache 获取精确的文件数量和代码行数
     let fileCount = 0
     let totalLines = 0
+    let hasCachedLines = false
 
     if (analyzer?.sourceCodeCache && analyzer.sourceCodeCache instanceof Map) {
       // 直接从 sourceCodeCache 获取精确数据
       fileCount = analyzer.sourceCodeCache.size
       for (const lines of analyzer.sourceCodeCache.values()) {
         if (Array.isArray(lines)) {
-          totalLines += lines.length
+          hasCachedLines = true
+          // 缓存按 LF 切分。去掉末尾换行产生的单个空串，保留实际空行及未换行的末行。
+          totalLines += lines.length - (lines[lines.length - 1] === '' ? 1 : 0)
         }
       }
     } else if (analyzer?.fileManager) {
@@ -552,6 +556,7 @@ class PerformanceTracker {
       language,
       fileCount,
       lineCount: totalLines,
+      hasLineCount: hasCachedLines || totalLines > 0,
       totalTime: timings.total || 0,
       executedInstruction,
       executionCount,
@@ -635,7 +640,7 @@ class PerformanceTracker {
     this.outputOverviewLine('Files analyzed', String(analysisOverview.fileCount), maxLabelLength)
     this.outputOverviewLine(
       'Lines of code',
-      analysisOverview.lineCount > 0 ? analysisOverview.lineCount.toLocaleString() : 'N/A',
+      analysisOverview.hasLineCount ? analysisOverview.lineCount.toLocaleString() : 'N/A',
       maxLabelLength
     )
 
