@@ -1,10 +1,10 @@
+import { closeSync, openSync, writeFileSync } from 'fs'
 import type { IResultManager } from '../../../engine/analyzer/common/result-manager'
 import type { IConfig } from '../../../config'
 
 const path = require('path')
 const OutputStrategy = require('../../../engine/analyzer/common/output-strategy')
 const logger = require('../../../util/logger')(__filename)
-const { createWriteStream } = require('fs')
 
 /**
  *
@@ -21,16 +21,14 @@ class CallgraphOutputStrategy extends OutputStrategy {
   }
 
   /**
-   * 流式写入 CG 内容到文件，避免内存溢出
-   * 使用原生 JSON.stringify 配合 replacer 提升性能，同时保持流式写入
+   * 同步分批写入调用图，确保输出策略返回时文件已关闭，写入错误可由报告生成流程捕获。
    * @param cgContent - 调用图内容，包含 nodes 和 edges
    * @param filePath - 输出文件路径
    */
-  private writeCgContentToStream(
+  private writeCgContentToFile(
     cgContent: { nodes: Record<string, any>; edges: Record<string, any> },
     filePath: string
   ): void {
-    const writeStream = createWriteStream(filePath, { encoding: 'utf8', highWaterMark: 64 * 1024 })
     const bufferSize = 1024 * 1024 // 1MB 缓冲区
     const chunks: string[] = []
     let currentSize = 0
@@ -38,7 +36,7 @@ class CallgraphOutputStrategy extends OutputStrategy {
     // 批量写入缓冲区，减少系统调用
     const flush = (): void => {
       if (chunks.length > 0) {
-        writeStream.write(chunks.join(''))
+        writeFileSync(fd, chunks.join(''), 'utf8')
         chunks.length = 0
         currentSize = 0
       }
@@ -65,49 +63,26 @@ class CallgraphOutputStrategy extends OutputStrategy {
       return value
     }
 
-    // 写入开始
-    append('{')
-
-    // 写入 nodes：使用原生 JSON.stringify 序列化每个节点，利用 V8 优化
-    append('"nodes":{')
-    const nodeKeys = Object.keys(cgContent.nodes)
-    if (nodeKeys.length > 0) {
-      for (let i = 0; i < nodeKeys.length; i++) {
-        if (i > 0) {
-          append(',')
-        }
-        const key = nodeKeys[i]
-        const nodeValue = cgContent.nodes[key]
-        // 使用原生 JSON.stringify，利用 V8 的原生优化
-        const serializedNode = JSON.stringify(nodeValue, replacer)
-        append(`${JSON.stringify(key)}:${serializedNode}`)
+    const appendEntries = (entries: Record<string, unknown>): void => {
+      const keys = Object.keys(entries)
+      for (let i = 0; i < keys.length; i++) {
+        if (i > 0) append(',')
+        const key = keys[i]
+        append(`${JSON.stringify(key)}:${JSON.stringify(entries[key], replacer)}`)
       }
     }
-    append('}')
 
-    // 写入 edges：使用原生 JSON.stringify 序列化每条边
-    append(',"edges":{')
-    const edgeKeys = Object.keys(cgContent.edges)
-    if (edgeKeys.length > 0) {
-      for (let i = 0; i < edgeKeys.length; i++) {
-        if (i > 0) {
-          append(',')
-        }
-        const key = edgeKeys[i]
-        const edgeValue = cgContent.edges[key]
-        // 使用原生 JSON.stringify，利用 V8 的原生优化
-        const serializedEdge = JSON.stringify(edgeValue, replacer)
-        append(`${JSON.stringify(key)}:${serializedEdge}`)
-      }
+    const fd = openSync(filePath, 'w')
+    try {
+      append('{"nodes":{')
+      appendEntries(cgContent.nodes)
+      append('},"edges":{')
+      appendEntries(cgContent.edges)
+      append('}}')
+      flush()
+    } finally {
+      closeSync(fd)
     }
-    append('}')
-
-    // 写入结束
-    append('}')
-
-    // 刷新剩余缓冲区并关闭流
-    flush()
-    writeStream.end()
   }
 
   /**
@@ -135,7 +110,7 @@ class CallgraphOutputStrategy extends OutputStrategy {
             if (cgContent) {
               const cgFilePath = path.join(config.reportDir, outputFilePath)
               logger.info(`start dump CG to ${cgFilePath}`)
-              this.writeCgContentToStream(cgContent, cgFilePath)
+              this.writeCgContentToFile(cgContent, cgFilePath)
               logger.info(`CG info is write to ${cgFilePath}`)
             }
           } else {
