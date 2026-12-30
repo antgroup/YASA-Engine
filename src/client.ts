@@ -100,7 +100,7 @@ class IoSession {
   /**
    * 注册stdio，监听用户输入
    */
-  listen(): void {
+  async listen(): Promise<void> {
     const rl = readline.createInterface({
       input: process.stdin,
       output: process.stdout,
@@ -108,22 +108,16 @@ class IoSession {
     })
     rl.prompt()
 
-    rl.on('line', (input: string) => {
-      const message = input.trim()
-      this.onMessage(message)
-        .catch((error: unknown) => {
-          logger.error('Error', error)
-        })
-        .finally(() => {
-          rl.prompt()
-        })
-    })
-
-    rl.on('close', () => {
-      logger.info('Exiting YASA...')
-      rl.close()
-      process.exit(0)
-    })
+    // 请求共用同一个分析器和结果集，按输入顺序处理，读到 EOF 后也要完成最后一条。
+    for await (const input of rl) {
+      try {
+        await this.onMessage(input.trim())
+      } catch (error) {
+        logger.error('Error', error)
+      }
+      if (!process.stdin.readableEnded) rl.prompt()
+    }
+    logger.info('Exiting YASA...')
   }
 }
 
@@ -143,7 +137,7 @@ async function main(): Promise<void> {
       BasicRuleHandler.setPreprocessReady(true)
       console.log('Yasa initialization is complete')
       const ioSession = new IoSession(analyzer)
-      ioSession.listen()
+      await ioSession.listen()
     } else {
       await execute(null, args)
     }
