@@ -35,6 +35,29 @@ function getLogFilePath(): string {
 }
 
 /**
+ * 写入已完成，刷盘失败时在原句柄上单独重试一次，避免再次追加整行。
+ * @param fd 日志文件句柄
+ */
+function flushLogFile(fd: number): void {
+  try {
+    fs.fsyncSync(fd)
+  } catch {
+    fs.fsyncSync(fd)
+  }
+}
+
+function closeLogFile(): void {
+  if (logFileDescriptor === null) return
+  try {
+    fs.closeSync(logFileDescriptor)
+  } catch {
+    // 保留原始写入错误
+  }
+  logFileDescriptor = null
+  currentReportDir = null
+}
+
+/**
  * 确保文件句柄打开
  * @returns {number} 文件描述符
  */
@@ -44,13 +67,7 @@ function ensureFileOpen(): number {
 
   // 如果 reportDir 改变了，需要关闭旧文件并打开新文件
   if (logFileDescriptor !== null && currentReportDir !== reportDir) {
-    try {
-      fs.closeSync(logFileDescriptor)
-    } catch (e) {
-      // 忽略关闭错误
-    }
-    logFileDescriptor = null
-    currentReportDir = null
+    closeLogFile()
   }
 
   if (logFileDescriptor === null) {
@@ -174,31 +191,25 @@ function logDiagnostics(
     date2,
   }
 
-  // 将日志对象转换为JSON格式（每行一个JSON对象）
-  const logLine = `${JSON.stringify(logEntry)}\n`
-
-  // 写入日志并立即 flush（文件句柄保持打开，提升性能）
-  try {
-    const fd = ensureFileOpen()
-    fs.writeSync(fd, logLine)
-    fs.fsyncSync(fd) // 强制刷新到磁盘，确保即使工具崩溃日志也不会丢失
-    // 不关闭文件句柄，保持打开状态以提升性能
-  } catch (error) {
-    // 如果出错，尝试重新打开文件
-    if (logFileDescriptor !== null) {
-      try {
-        fs.closeSync(logFileDescriptor)
-      } catch (e) {
-        // 忽略关闭错误
+  // writeSync 返回字节数。短写可能截断多字节字符，重试时只追加剩余字节。
+  const bytes = Buffer.from(`${JSON.stringify(logEntry)}\n`, 'utf8')
+  let offset = 0
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const fd = ensureFileOpen()
+      while (offset < bytes.length) {
+        const written = fs.writeSync(fd, bytes, offset, bytes.length - offset)
+        if (written === 0) throw new Error('Diagnostics log write made no progress')
+        offset += written
       }
-      logFileDescriptor = null
-      currentReportDir = null // 重置 reportDir，下次会重新打开
+      flushLogFile(fd)
+      return
+    } catch (error) {
+      closeLogFile()
+      // 仅对未完成的写入重试一次。刷盘失败时整行已经写出，不能重复追加。
+      if (attempt > 0 || offset === bytes.length) throw error
+      console.error(`Failed to write diagnostics log: ${error}`)
     }
-    // 记录错误并尝试再次写入
-    console.error(`Failed to write diagnostics log: ${error}`)
-    const fd = ensureFileOpen()
-    fs.writeSync(fd, logLine)
-    fs.fsyncSync(fd)
   }
 }
 
