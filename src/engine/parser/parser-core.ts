@@ -191,6 +191,9 @@ function processAst(
 
   const fname = code != null ? SourceLine.storeCode(options?.sourcefile, code) : options?.sourcefile || ''
 
+  // annotateAST 会覆盖缓存中的源路径，必须在更新位置之前判断原有 hash 能否复用。
+  const reuseNodeHashes = skipHashIfExists && hasValidNodeHash(ast, fname)
+
   if (shouldSetSourcefile) {
     try {
       // annotateAST 会调用 adjustASTNode，为所有节点添加 parent 指针
@@ -210,7 +213,7 @@ function processAst(
   }
 
   try {
-    if (skipHashIfExists && hasValidNodeHash(ast, fname)) {
+    if (reuseNodeHashes) {
       // hash 已存在且有效，跳过重新计算，但补注册到 astManager
       // Worker 子进程计算了 hash 但无法注册（子进程没有 astManager），主进程需要补注册
       const astManager = getGlobalASTManager()
