@@ -86,6 +86,7 @@
     "webpack-obfuscator": "^3.4.1"
   },
   "scripts": {
+    "check:checkers": "node scripts/check-checkers.js",
     "test-js": "npx mocha --require tsx/cjs test/javascript/test-js-benchmark.ts",
     "test-java": "npx mocha --require tsx/cjs test/java/test-java-benchmark.ts",
     "test-go": "npx mocha --require tsx/cjs test/go/test-go-benchmark.ts",
