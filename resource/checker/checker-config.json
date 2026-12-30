@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "taint_flow_python_fastmcp_input",
+    "checkerPath": "checker/taint/python/fastmcp-taint-checker.ts",
+    "description": "Python FastMCP / MCP Server SDK (mcp.server.fastmcp & fastmcp) 污点分析checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_fastmcp_python.json"
   }
 ]
