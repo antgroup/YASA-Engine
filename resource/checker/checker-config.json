@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "taint_flow_python_litestar_input",
+    "checkerPath": "checker/taint/python/litestar-taint-checker.ts",
+    "description": "Litestar registered HTTP and WebSocket route input taint analysis",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python_litestar.json"
   }
 ]

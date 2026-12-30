@@ -206,5 +206,13 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-litestar",
+    "checkerIds": [
+      "taint_flow_python_litestar_input",
+      "sanitizer"
+    ],
+    "description": "Litestar HTTP and WebSocket input analysis"
   }
 ]
