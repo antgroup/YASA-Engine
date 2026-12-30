@@ -115,6 +115,35 @@ describe('incremental findings index and SARIF merge', function () {
     assert.strictEqual(outputs.auditLog.some(item => item.action === 'removed_for_rerun' && item.entrypointKey === baseKeyWithoutRange), true)
   })
 
+  it('remaps matching path suffixes without combining unrelated files with the same name', function () {
+    const base = sarif([
+      result('a', 'file:///repo/src/a/index.ts|a|ENTRY|1|20|', 12, 3, 'a'),
+      result('b', 'src/b/index.ts|b|ENTRY|1|20|', 12, 3, 'b'),
+      result('c', 'src/c/index.ts|c|ENTRY|1|20|', 12, 3, 'c'),
+    ])
+    const selected = sarif([])
+    const changes: EpChangesDocument = {
+      epChanges: [
+        { status: 'deleted', fileOld: 'src/a/index.ts', rangeOld: [8, 9] },
+        { status: 'added', fileNew: 'SRC\\A\\INDEX.TS', rangeNew: [1, 3] },
+        { status: 'added', fileNew: 'src/a/index.ts', rangeNew: [1, 3] },
+        { status: 'modified', fileOld: '/repo/src/b/index.ts', rangeOld: [3, 6], rangeNew: [3, 4] },
+        { status: 'added', fileNew: 'src/c/index.ts', rangeNew: [13, 14] },
+      ],
+    }
+    const outputs = mergeSarifFindings(
+      base, buildFindingsIndexFromSarif(base), selected, buildFindingsIndexFromSarif(selected), changes
+    )
+    assert.deepStrictEqual(
+      outputs.findingsIndex.findings.map(item => [item.source?.startLine, item.sink.startLine]),
+      [[6, 13], [3, 10], [3, 12]]
+    )
+    assert.deepStrictEqual(
+      outputs.sarif.runs?.[0]?.results?.map(item => item.locations?.[0]?.physicalLocation?.region?.startLine),
+      [13, 10, 12]
+    )
+  })
+
   it('merges 30 entrypoints with 15 modified rerun results', function () {
     const entrypointKey = (index: number): string => `src/api${index}.ts|handler${index}|ENTRY|${10 + index}|${20 + index}|GET /api${index}`
     const base = sarif(Array.from({ length: 30 }, (_, index) => result(`base-rule-${index}`, entrypointKey(index), 15 + index, 14 + index, `base-${index}`)))
