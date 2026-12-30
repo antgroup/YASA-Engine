@@ -3,6 +3,7 @@ import fs from 'fs'
 import os from 'os'
 import path from 'path'
 import Database from 'better-sqlite3'
+import { executeViaEntryPointExecutor } from '../src/engine/analyzer/common/entrypoint/entrypoint-executor'
 import { queryDataflowDb } from '../src/engine/analyzer/common/dataflow-db-query'
 
 interface DataflowStatsModule {
@@ -10,6 +11,7 @@ interface DataflowStatsModule {
   initSqlite(reportDir: string, projectRoot?: string): void
   closeSqlite(): void
   recordEntrypoint(ep: { filePath: string; functionName: string; attribute?: string; framework?: string }): void
+  recordCallgraphEntry(node: unknown, fclos: unknown, scope: unknown, callInfo: unknown): number | null
   recordEdge(from: unknown, to: unknown, edgeType: string): void
   recordSourceFiles(files: Map<string, string> | Record<string, string>): void
   commitDataflowDbTransaction(reason: string, state: 'running' | 'closed'): unknown
@@ -234,5 +236,48 @@ describe('dataflow db runtime query api', () => {
       { key: 'last_commit_reason', value: 'final' },
       { key: 'run_state', value: 'closed' },
     ])
+  })
+
+  it('keeps arguments at distinct call sites separate across entry point executors', () => {
+    initDataflowDb('dataflow-call-anchors')
+    const filePath = 'orders.js'
+    function record(line: number, name: string): void {
+      const node = { loc: { sourcefile: filePath, start: { line, column: 2 } } }
+      const args = [{ index: 0, name, value: makeValue(filePath, line, name) }]
+      assert.ok(stats.recordCallgraphEntry(node, {}, {}, { callArgs: { args } }))
+    }
+
+    record(10, 'shared')
+    for (const [functionName, line, arg] of [['invoice', 2, 'total'], ['refund', 6, 'amount']] as const) {
+      executeViaEntryPointExecutor(
+        { analyzer: {}, entryPoint: { filePath, functionName }, metricStartTime: 0, findingsBefore: 0 },
+        {
+          language: 'javascript',
+          classify: () => 'function',
+          execute: () => {
+            record(line, arg)
+            record(10, 'shared')
+          },
+        }
+      )
+    }
+
+    const result = queryDataflowDb(`
+      SELECT c.call_site_line, a.arg_name
+      FROM callgraph c JOIN call_args a USING (call_node_id)
+      WHERE c.call_site_line IN (2, 6)
+      ORDER BY c.call_site_line
+    `)
+    assert.deepStrictEqual(result.rows, [
+      { call_site_line: 2, arg_name: 'total' },
+      { call_site_line: 6, arg_name: 'amount' },
+    ])
+    assert.deepStrictEqual(
+      queryDataflowDb(`
+        SELECT COUNT(*) AS calls, COUNT(DISTINCT call_node_id) AS anchors
+        FROM callgraph WHERE call_site_line = 10
+      `).rows,
+      [{ calls: 3, anchors: 1 }]
+    )
   })
 })

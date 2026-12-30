@@ -1620,29 +1620,13 @@ function extractFdefReturnType(fclos: unknown): string {
  * 不加 ep / callsite 维度——同一 call site 在不同 ep 上下文复用一个 anchor，与原行为一致。
  */
 const callAnchorIdCache = new Map<string, number>()
-let callAnchorIdSeq = 0
-function ensureCallAnchorId(node: unknown, calleeDottedPath: string): number | null {
-  const ctx = getCurrentWriterContext()
-  const _callAnchorIdCache = ctx ? ctx.callAnchorIdCache : callAnchorIdCache
-  const nodeRecord = isRecord(node) ? node : null
-  const nodeLoc = getRecordField(nodeRecord, 'loc')
-  const loc = extractLoc(nodeLoc)
-  const line = loc?.line ?? 0
-  const col = loc?.col ?? 0
-  const locRecord = isRecord(nodeLoc) ? nodeLoc : null
-  const file = String(getRecordField(locRecord, 'sourcefile') || getRecordField(getRecordField(locRecord, 'start'), 'sourcefile') || '')
-  const key = `${file}:${line}:${col}:${calleeDottedPath}`
-  const cached = _callAnchorIdCache.get(key)
+function ensureCallAnchorId(file: string, line: number, col: number, calleeDottedPath: string): number {
+  // call_args 只通过 call_node_id 关联调用点，预扫描和所有入口必须共用同一套编号。
+  const key = JSON.stringify([file, line, col, calleeDottedPath])
+  const cached = callAnchorIdCache.get(key)
   if (cached !== undefined) return cached
-  let id: number
-  if (ctx) {
-    ctx.callAnchorIdSeq += 1
-    id = ctx.callAnchorIdSeq
-  } else {
-    callAnchorIdSeq += 1
-    id = callAnchorIdSeq
-  }
-  _callAnchorIdCache.set(key, id)
+  const id = callAnchorIdCache.size + 1
+  callAnchorIdCache.set(key, id)
   return id
 }
 
@@ -1717,7 +1701,7 @@ function recordCallgraphEntry(node: unknown, fclos: unknown, scope: unknown, cal
     }
 
     // 创建 call anchor ID（不物化到 nodes 表，仅作 callgraph/call_args group key）
-    const callNodeId = ensureCallAnchorId(node, calleeDottedPath)
+    const callNodeId = ensureCallAnchorId(callFile, callLine, callCol, calleeDottedPath)
     // call 返回值节点（对标 runtime markTaintSource 打在 CallExprValue 上）：
     // 若调用方传入 callExprValue 则以其 loc/qid 为锚建节点
     const returnNodeId = callExprValue ? ensureNode(callExprValue) : null
@@ -1754,9 +1738,7 @@ function recordCallgraphEntry(node: unknown, fclos: unknown, scope: unknown, cal
     )
 
     // 写 call_args：优先用 boundCall（能拿到 receiver / provided / paramIndex），fallback 用 callArgs
-    if (callNodeId !== null) {
-      writeCallArgs(callNodeId, callInfo)
-    }
+    writeCallArgs(callNodeId, callInfo)
 
     const row = db.prepare(`
       SELECT id FROM callgraph
@@ -2339,7 +2321,6 @@ function closeSqlite(): void {
     nextEdgeTypeId = 1
     epIdCache.clear()
     callAnchorIdCache.clear()
-    callAnchorIdSeq = 0
     insertNodeTimeMs = 0
     insertEdgeTimeMs = 0
     insertNodeCount = 0
