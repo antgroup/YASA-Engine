@@ -114,6 +114,7 @@
       "taint_flow_python_tornado_input",
       "taint_flow_python_httpserver_input",
       "taint_flow_python_agentuniverse_input",
+      "taint_flow_python_sqli_input",
       "callgraph",
       "sanitizer"
     ],
@@ -127,10 +128,20 @@
       "taint_flow_python_tornado_input",
       "taint_flow_python_httpserver_input",
       "taint_flow_python_agentuniverse_input",
+      "taint_flow_python_sqli_input",
       "callgraph",
       "sanitizer"
     ],
     "description": "python污点追踪-蚂蚁内部使用的规则包"
+  },
+  {
+    "checkerPackId": "taint-flow-python-sqli",
+    "checkerIds": [
+      "taint_flow_python_sqli_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python 参数化感知 SQL/ORM 注入污点追踪规则包（CWE-89）"
   },
   {
     "checkerPackId": "taint-flow-python-skill-script",
