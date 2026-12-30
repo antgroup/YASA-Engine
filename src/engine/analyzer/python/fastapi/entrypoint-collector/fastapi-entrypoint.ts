@@ -53,13 +53,17 @@ function extractLiteralString(node: any): string | null {
 }
 
 /**
- * Extracts variable name and init expression.
+ * Extracts variable name and init expression from both plain assignments (`app = FastAPI()`)
+ * and type-annotated declarations (`app: FastAPI = FastAPI()`).
  * @param obj AST node
  * @returns {{ varName?: string; init?: any } | null} Variable info or null
  */
 function extractVarNameAndInit(obj: any): { varName?: string; init?: any } | null {
   if (obj.type === 'AssignmentExpression' && obj.operator === '=' && obj.left?.type === 'Identifier') {
     return { varName: obj.left.name, init: obj.right }
+  }
+  if (obj.type === 'VariableDeclaration' && obj.id?.type === 'Identifier' && obj.init) {
+    return { varName: obj.id.name, init: obj.init }
   }
   return null
 }
@@ -122,8 +126,30 @@ function resolveCanonicalName(node: any, importMap: Map<string, string>): string
   return null
 }
 
+const MAX_FASTAPI_WALK_DEPTH = 32
+
 /**
- * Collects valid FastAPI instances.
+ * Recursively visits statements inside module bodies, factory functions, and control blocks.
+ * @param node AST node or statement array
+ * @param visitor Callback invoked for each statement object
+ * @param depth Current recursion depth
+ */
+function walkFastApiStatements(node: any, visitor: (stmt: any) => void, depth = 0): void {
+  if (!node || depth > MAX_FASTAPI_WALK_DEPTH) return
+  if (Array.isArray(node)) {
+    for (const item of node) walkFastApiStatements(item, visitor, depth + 1)
+    return
+  }
+  if (typeof node !== 'object') return
+  visitor(node)
+  for (const key of ['body', 'consequent', 'alternate', 'handlers', 'finalizer', 'expressions']) {
+    const child = node[key]
+    if (child) walkFastApiStatements(child, visitor, depth + 1)
+  }
+}
+
+/**
+ * Collects valid FastAPI instances from plain assignments, type-annotated declarations, and factory functions.
  * @param body AST body
  * @param importMap Import map
  * @returns {ValidInstances} Valid instances
@@ -133,26 +159,17 @@ function collectValidInstances(body: any[], importMap: Map<string, string>): Val
   const validFastApiInstances = new Set<string>()
   const validRouterInstances = new Set<string>()
 
-  for (const obj of body) {
-    if (!obj || typeof obj !== 'object') continue
-
-    // Only process AssignmentExpression
-    if (obj.type === 'AssignmentExpression' && obj.operator === '=') {
-      const varInfo = extractVarNameAndInit(obj)
-      if (!varInfo?.varName || !varInfo.init) continue
-
-      if (varInfo.init.type === 'CallExpression') {
-        const canonical = resolveCanonicalName(varInfo.init.callee, importMap)
-        if (canonical && canonical.startsWith('fastapi')) {
-          if (canonical.endsWith('.FastAPI')) {
-            validFastApiInstances.add(varInfo.varName)
-          } else if (canonical.endsWith('.APIRouter')) {
-            validRouterInstances.add(varInfo.varName)
-          }
-        }
-      }
+  walkFastApiStatements(body, (obj) => {
+    const varInfo = extractVarNameAndInit(obj)
+    if (!varInfo?.varName || !varInfo.init || varInfo.init.type !== 'CallExpression') return
+    const canonical = resolveCanonicalName(varInfo.init.callee, importMap)
+    if (!canonical || !canonical.startsWith('fastapi')) return
+    if (canonical.endsWith('.FastAPI')) {
+      validFastApiInstances.add(varInfo.varName)
+    } else if (canonical.endsWith('.APIRouter')) {
+      validRouterInstances.add(varInfo.varName)
     }
-  }
+  })
   return { validFastApiInstances, validRouterInstances }
 }
 
@@ -177,13 +194,14 @@ function extractLifespanAssignments(
   filename: string,
   result: LifespanAssignment[]
 ): void {
-  // 收集所有 FastAPI(..., lifespan=xxx) 中的 lifespan 函数名
+  // 收集所有 FastAPI(..., lifespan=xxx) 中的 lifespan 函数名（兼容带类型注解的 app: FastAPI = FastAPI(...)）
   const lifespanFuncNames = new Set<string>()
   for (const obj of body) {
-    if (obj?.type !== 'AssignmentExpression' || obj?.right?.type !== 'CallExpression') continue
-    const canonical = resolveCanonicalName(obj.right.callee, importMap)
+    const varInfo = obj && typeof obj === 'object' ? extractVarNameAndInit(obj) : null
+    if (!varInfo?.init || varInfo.init.type !== 'CallExpression') continue
+    const canonical = resolveCanonicalName(varInfo.init.callee, importMap)
     if (!canonical || !canonical.endsWith('.FastAPI')) continue
-    const args = obj.right.arguments
+    const args = varInfo.init.arguments
     if (!Array.isArray(args)) continue
     for (const arg of args) {
       if (arg?.type === 'VariableDeclaration' && arg.id?.name === 'lifespan' && arg.init?.type === 'Identifier') {
@@ -337,9 +355,7 @@ function findFastApiEntryPointAndSource(filenameAstObj: FilenameAstMap, dir: str
     // 提取 lifespan 回调中的全局变量赋值
     extractLifespanAssignments(body, importMap, filename, lifespanGlobalAssignments)
 
-    for (const obj of body) {
-      if (!obj || typeof obj !== 'object') continue
-
+    walkFastApiStatements(body, (obj) => {
       if (obj.type === 'FunctionDefinition' && obj._meta?.decorators && obj.id?.name) {
         const funcName = obj.id.name
         const { decorators } = obj._meta
@@ -348,7 +364,7 @@ function findFastApiEntryPointAndSource(filenameAstObj: FilenameAstMap, dir: str
           processDecorator(deco, funcName, obj, relativeFile, filename, validInstances, entryPoints, entryPointSources)
         }
       }
-    }
+    })
   }
 
   return {
