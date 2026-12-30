@@ -970,6 +970,28 @@
         }
       ]
     },
+    "sanitizers": [
+      {
+        "id": "GO_SANITIZER_UUID_PARSE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "uuid",
+        "fsig": "Parse",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "GO_SANITIZER_UUID_PARSE_GOOGLE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "github.com/google/uuid",
+        "fsig": "Parse",
+        "args": [
+          "0"
+        ]
+      }
+    ],
     "sinks": {
       "FuncCallTaintSink": [
         {
@@ -1010,7 +1032,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "OpenFile"
+          "fsig": "OpenFile",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1018,7 +1044,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "Create"
+          "fsig": "Create",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1026,7 +1056,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "Remove"
+          "fsig": "Remove",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1034,7 +1068,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "RemoveAll"
+          "fsig": "RemoveAll",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1042,7 +1080,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "os",
-          "fsig": "Rename"
+          "fsig": "Rename",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1050,7 +1092,11 @@
           ],
           "attribute": "GoPathTraversal",
           "calleeType": "http",
-          "fsig": "ServeFile"
+          "fsig": "ServeFile",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [
@@ -1194,7 +1240,11 @@
           ],
           "attribute": "GoLogInjection",
           "calleeType": "log",
-          "fsig": "Printf"
+          "fsig": "Printf",
+          "sanitizerIds": [
+            "GO_SANITIZER_UUID_PARSE",
+            "GO_SANITIZER_UUID_PARSE_GOOGLE"
+          ]
         },
         {
           "args": [

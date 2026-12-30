@@ -486,11 +486,11 @@ export class TaintRecord {
   }
 
   /** 从 source 合并 traces，带三维去重（file + tag + line）。线性扫描 + Map 索引，避免 O(N*M)；返回是否实际新增了 trace 条目 */
-  mergeTracesDedup(source: TaintRecord): boolean {
+  mergeTracesDedup(source: TaintRecord, includeSanitizerTags = true): boolean {
     let added = false
     // 跨 entrypoint 污点拦截：donor 记录整体属于其他 EP 时直接拒绝
     if (this.isForeignEntryPointTaint(source, getCurrentEntryPointOwnerKey())) return added
-    if (source.sanitizerTags && source.sanitizerTags.size > 0) {
+    if (includeSanitizerTags && source.sanitizerTags && source.sanitizerTags.size > 0) {
       if (!this.sanitizerTags) this.sanitizerTags = new Set()
       for (const tag of source.sanitizerTags) this.sanitizerTags.add(tag)
       this.hasTag = true
@@ -572,7 +572,9 @@ export class TaintRecord {
       this.addTraceToAllTags(traceItem, options)
       changed = true
     }
-    if (this.mergeTracesDedup(resTaint)) changed = true
+    // source-line 传播 trace 给子值时会反向遍历 arguments/buffer 等输入节点；
+    // sanitizer 标签只随消毒后的值向下游传播，不能沿 trace 回写给原始输入。
+    if (this.mergeTracesDedup(resTaint, false)) changed = true
     return changed
   }
 
