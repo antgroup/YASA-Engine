@@ -31,6 +31,7 @@ import type {
   SpreadElement,
 } from '../../../../types/uast'
 import { describeEntryPointForLog } from '../../../../util/entrypoint-metrics'
+import { writeDjangoNinjaMetadataReport } from '../django-ninja/django-ninja-metadata-report'
 
 const Uuid = require('node-uuid')
 const globby = require('fast-glob')
@@ -80,6 +81,15 @@ const { getUniqueTornadoHandlerApplication } = require('../../../../checker/tain
  */
 class PythonAnalyzer extends Analyzer {
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = pythonCallSummaryPolicy
+
+  /**
+   * Emit optional static declaration metadata alongside the existing entrypoint diagnostic.
+   * @param reportDir Diagnostic output directory.
+   * @param sourceRoot Analysis root.
+   */
+  protected override dumpFrameworkMetadata(reportDir: string, sourceRoot: string): void {
+    writeDjangoNinjaMetadataReport(this.fileManager, sourceRoot, reportDir)
+  }
 
   /**
    * 内存护栏 abort 计数与 flush 计数，输出到 stdout 用于 PoC 校验。

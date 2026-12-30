@@ -86,6 +86,9 @@
     "webpack-obfuscator": "^3.4.1"
   },
   "scripts": {
+    "test-django-ninja-metadata": "mocha --require tsx/cjs test/python/test-django-ninja-metadata.ts",
+    "test-django-ninja-parser-compat": "mocha --require tsx/cjs test/python/test-django-ninja-parser-compat.ts",
+    "test-django-ninja-cli-diagnostics": "mocha --require tsx/cjs test/python/test-django-ninja-cli-diagnostics.ts",
     "test-js": "npx mocha --require tsx/cjs test/javascript/test-js-benchmark.ts",
     "test-java": "npx mocha --require tsx/cjs test/java/test-java-benchmark.ts",
     "test-go": "npx mocha --require tsx/cjs test/go/test-go-benchmark.ts",
