@@ -209,7 +209,7 @@ class GinDefaultTaintChecker extends TaintChecker {
     const calleeObject = fclos.object
     this.checkByNameAndClassMatch(node, fclos, callInfo, scope, state, analyzer)
     const funcCallArgTaintSource = this.checkerRuleConfigContent.sources?.FuncCallArgTaintSource
-    IntroduceTaint.introduceFuncArgTaintByRuleConfig(calleeObject, node, callInfo, funcCallArgTaintSource)
+    IntroduceTaint.introduceFuncArgTaintByRuleConfig(calleeObject, node, callInfo, funcCallArgTaintSource, fclos)
 
     if (Config.entryPointMode === 'ONLY_CUSTOM') return
     const argvalues = getLegacyArgValues(callInfo)
