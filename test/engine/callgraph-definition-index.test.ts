@@ -74,4 +74,20 @@ describe('call graph definition index', () => {
     })
     assert.ok(!graph.hasDefinition(b))
   })
+
+  it('keeps a definition visible when nested analysis adds and replaces aliases', () => {
+    const graph = new Graph()
+    graph.withDefinitionIndex(undefined, () => {
+      graph.addNode('outer', { funcDef: { loc: a } })
+      graph.withDefinitionIndex(undefined, () => {
+        graph.addNode('alias', { funcDef: { loc: a } })
+        graph.addNode('outer', { funcDef: { loc: b } })
+        assert.ok(graph.hasDefinition(a))
+      })
+      assert.ok(graph.hasDefinition(b))
+      graph.addNode('alias', {})
+      assert.ok(!graph.hasDefinition(a))
+    })
+    assert.ok(!graph.hasDefinition(b))
+  })
 })

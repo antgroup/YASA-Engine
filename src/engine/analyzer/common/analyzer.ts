@@ -3629,19 +3629,22 @@ class Analyzer extends BaseAnalyzer {
       Config.makeAllCG &&
       state.callstack?.length > 0 &&
       fclos?.ast.fdef?.type === 'FunctionDefinition' &&
-      this.ainfo?.callgraph?.hasDefinition(fclos.ast.fdef.loc)
+      this.ainfo?.callgraph?.nodes
     ) {
-      this.checkerManager.checkAtFunctionCallBefore(this, scope, node, state, {
-        callInfo,
-        fclos,
-        pcond: state.pcond,
-        entry_fclos: this.entry_fclos,
-        einfo: state.einfo,
-        state,
-        analyzer: this,
-        ainfo: this.ainfo,
-      })
-      return new CallExprValue(scope.qid, fclos, argvalues, node, node?.loc, fclos)
+      // 先由调用上下文决定能否跳过函数体，再查询本轮构图中已知的定义。
+      if (this.ainfo.callgraph.hasDefinition(fclos.ast.fdef.loc)) {
+        this.checkerManager.checkAtFunctionCallBefore(this, scope, node, state, {
+          callInfo,
+          fclos,
+          pcond: state.pcond,
+          entry_fclos: this.entry_fclos,
+          einfo: state.einfo,
+          state,
+          analyzer: this,
+          ainfo: this.ainfo,
+        })
+        return new CallExprValue(scope.qid, fclos, argvalues, node, node?.loc, fclos)
+      }
     }
 
     // process the function body
