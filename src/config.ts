@@ -83,6 +83,7 @@ export interface IConfig {
     sinkfiles?: Record<string, number>
   }
   enablePerformanceLogging?: boolean
+  reportResourceUsage?: boolean
   invokeCallbackOnUnknownFunction?: number
   maxIterationTime?: number
   // 方法体内 builtin 循环迭代预算上限，超过则提前 break，防止 stream pipeline 路径爆炸耗尽 timeout
