@@ -1,0 +1,24 @@
+[
+  {
+    "checkerIds": ["taint_flow_js_nosql_injection"],
+    "sources": {
+      "TaintSource": [
+        { "path": "req.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.cookies", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.params", "scopeFile": "all", "scopeFunc": "all" }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": []
+    }
+  }
+]

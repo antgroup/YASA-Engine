@@ -98,6 +98,15 @@
     "description": "Express 污点追踪"
   },
   {
+    "checkerPackId": "taint-flow-js-nosql",
+    "checkerIds": [
+      "taint_flow_js_nosql_injection",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "JavaScript/TypeScript NoSQL注入检测规则包（CWE-943）"
+  },
+  {
     "checkerPackId": "taint-flow-nodejs-cli",
     "checkerIds": [
       "taint_flow_nodejs_cli_input",
