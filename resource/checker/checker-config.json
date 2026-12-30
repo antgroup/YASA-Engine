@@ -137,6 +137,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_nodejs_cli.json"
   },
   {
+    "checkerId": "taint_flow_mcp_js_input",
+    "checkerPath": "checker/taint/js/mcp-taint-checker.ts",
+    "description": "Node.js/TypeScript MCP SDK (@modelcontextprotocol/sdk & FastMCP) 污点分析checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_mcp_js.json"
+  },
+  {
     "checkerId": "taint_flow_python_input",
     "checkerPath": "checker/taint/python/python-default-taint-checker.ts",
     "description": "Python污点分析checker，会使用CallGraph边界制作entrypoint",

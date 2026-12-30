@@ -1,0 +1,152 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_mcp_js_input"
+    ],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.exec"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.execSync"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.spawn"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.spawnSync"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.execFile"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "child_process.execFileSync"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "exec"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "execSync"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "execAsync"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "spawn"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "spawnSync"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "execa"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCommandInjection",
+          "fsig": "open"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCodeExec",
+          "fsig": "eval"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsCodeExec",
+          "fsig": "vm.runInNewContext"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.readFileSync"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.readFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.readFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "readFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "readFileSync"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.writeFileSync"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.writeFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.writeFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "writeFile"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsSSRF",
+          "fsig": "fetch"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsSSRF",
+          "fsig": "axios"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsSSRF",
+          "fsig": "axios.get"
+        },
+        {
+          "args": ["0"],
+          "attribute": "NodejsSSRF",
+          "fsig": "axios.post"
+        }
+      ]
+    }
+  }
+]

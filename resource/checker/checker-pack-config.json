@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -105,6 +104,15 @@
       "sanitizer"
     ],
     "description": "Node.js CLI/script 污点追踪规则包"
+  },
+  {
+    "checkerPackId": "taint-flow-mcp-js",
+    "checkerIds": [
+      "taint_flow_mcp_js_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Node.js/TypeScript MCP Server 污点追踪规则包"
   },
   {
     "checkerPackId": "taint-flow-python-default",
