@@ -540,6 +540,8 @@ class Analyzer extends BaseAnalyzer {
 
   protected readonly entryPointMetrics = new EntryPointMetricsCollector()
 
+  protected contextEnvironmentLoaded = false
+
   private readonly estimatedInstructionCountCache: WeakMap<object, number> = new WeakMap()
 
   _lastProcessedNode: any // 内部存储，通过 getter/setter 访问
@@ -1144,31 +1146,23 @@ class Analyzer extends BaseAnalyzer {
     this.performanceTracker.startInstructionMonitor()
 
     // 尝试加载缓存
-    let cacheLoaded = false
+    this.contextEnvironmentLoaded = false
     let shouldPreProcess = true
     if (Config.loadContextEnvironment) {
-      shouldPreProcess = false
       this.performanceTracker.start('loadContextEnvironment')
       try {
-        // 根据源路径查找缓存文件夹（基于 repoName 和 hashPrefix）
         const sourcePath = this.options?.maindir || Config.prefixPath || process.cwd()
-        cacheLoaded = loadAnalyzerCache(this, Config.loadContextEnvironmentId, sourcePath)
-        if (cacheLoaded) {
+        this.contextEnvironmentLoaded = loadAnalyzerCache(this, Config.loadContextEnvironmentId, sourcePath)
+        if (this.contextEnvironmentLoaded) {
           logger.info('Analyzer cache loaded successfully')
+          const name = Config.maindirPrefix?.split('/').pop() || Config.maindirPrefix
+          // A dependency cache still needs the project's own preprocessing.
+          shouldPreProcess = !!name && !Config.loadContextEnvironmentId?.startsWith(`${name}_`)
+          if (!shouldPreProcess) initAfterUsingCache()
         }
-        if (cacheLoaded && Config.maindirPrefix) {
-          const name = Config.maindirPrefix.split('/').pop() || Config.maindirPrefix
-          if (!Config.loadContextEnvironmentId || !Config.loadContextEnvironmentId.startsWith(`${name}_`)) {
-            shouldPreProcess = true
-          }
-        }
-        if (!shouldPreProcess && typeof initAfterUsingCache === 'function') {
-          initAfterUsingCache()
-        }
-      } catch (err: any) {
-        logger.warn(`Failed to load analyzer cache: ${err.message}`)
+      } finally {
+        this.performanceTracker.end('loadContextEnvironment')
       }
-      this.performanceTracker.end('loadContextEnvironment')
     }
 
     if (shouldPreProcess) {

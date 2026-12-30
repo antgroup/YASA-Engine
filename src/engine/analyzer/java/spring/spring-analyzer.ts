@@ -339,7 +339,7 @@ class SpringAnalyzer extends JavaAnalyzer {
     if (!Config.miniSaveContextEnvironment) {
       this.assembleClassMap(this.topScope.context.packages)
       this.compensateDependencyInjection(this.classMap)
-      if (!Config.loadContextEnvironment) {
+      if (!this.contextEnvironmentLoaded) {
         JavaInitializer.addClassProto(this.classMap, this.topScope.context.packages, this)
       }
     }
