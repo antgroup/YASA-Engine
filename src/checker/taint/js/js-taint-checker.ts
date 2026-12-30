@@ -64,7 +64,10 @@ class JsTaintChecker extends TaintChecker {
     if (config.analyzer !== 'JavaScriptAnalyzer') {
       return
     }
-    IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+    const result = IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+    if (result !== undefined) {
+      info.res = result
+    }
   }
 
   /**
