@@ -958,13 +958,6 @@
             "*"
           ],
           "attribute": "NodejsDeserializationGadget",
-          "fsig": "JSON.stringify"
-        },
-        {
-          "args": [
-            "*"
-          ],
-          "attribute": "NodejsDeserializationGadget",
           "fsig": "YAML.stringify"
         },
         {
