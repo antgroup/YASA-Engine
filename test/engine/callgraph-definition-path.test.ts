@@ -6,7 +6,7 @@ import * as path from 'path'
 import { describe, it } from 'mocha'
 import { Graph } from '../../src/util/graph'
 
-const { prettyPrint, getFclosEntryPointsUsingCallGraphByTargetNode } = require('../../src/checker/common/full-callgraph-file-entrypoint')
+const { prettyPrint, getFclosEntryPointsUsingCallGraphByTargetNode, getAllEntryPointsUsingCallGraph } = require('../../src/checker/common/full-callgraph-file-entrypoint')
 
 describe('call graph definition paths', () => {
   it('keeps calls to matching definitions in sibling modules separate', function () {
@@ -95,11 +95,14 @@ total(4)
   it('follows callers in an entry_point directory during reverse lookup', () => {
     const graph = new Graph()
     const definition = (line: number) => ({
+      funcSymbol: { ast: { fdef: { id: { name: line === 2 ? 'total' : 'convert' } } } },
       funcDef: { loc: { sourcefile: 'entry_point/main.js', start: { line }, end: { line } } },
     })
     const caller = graph.addNode('total \\n[entry_point/main.js : 2_2]', definition(2))
     const leaf = graph.addNode('convert \\n[entry_point/main.js : 1_1]', definition(1))
+    graph.addEdge(graph.addNode('<__entry_point__>', {}), caller, {})
     graph.addEdge(caller, leaf, {})
+    assert.deepStrictEqual(getAllEntryPointsUsingCallGraph(graph).map((entry: any) => entry.functionName), ['total'])
     assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(leaf.id, graph, []), [caller])
   })
 
