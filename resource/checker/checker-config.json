@@ -179,6 +179,12 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_langchain_input",
+    "checkerPath": "checker/taint/python/langchain-taint-checker.ts",
+    "description": "python LangChain框架 entrypoint采集、LCEL污点传播与框架sink检测",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python.json"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
