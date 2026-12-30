@@ -135,6 +135,11 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
   if (Config.incrementalRuntime?.cacheDir) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
     const incrementalConsumerResult = tryCompleteIncrementalConsumerRun(Config.incrementalRuntime, Config.maindir, Config.reportDir)
+    if (incrementalConsumerResult.error) {
+      handleException(null, incrementalConsumerResult.error, incrementalConsumerResult.error)
+      setExitCode(ErrorCode.fail_to_generate_report)
+      return result
+    }
     if (incrementalConsumerResult.completed) {
       performanceTracker.outputPerformanceReport()
       return result

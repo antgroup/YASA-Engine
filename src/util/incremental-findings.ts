@@ -318,8 +318,7 @@ export function mergeSarifFindings(baseSarif: SarifLog, baseIndex: FindingsIndex
   }
 }
 
-export function mergeSarifFindingFiles(options: MergeFileOptions): MergeFileResult {
-  const baseSarif = readJson<SarifLog>(options.baseSarifPath)
+export function mergeSarifFindingFiles(options: MergeFileOptions, baseSarif = readJson<SarifLog>(options.baseSarifPath)): MergeFileResult {
   const selectedSarif = readJson<SarifLog>(options.selectedSarifPath)
   const baseIndex = readFindingsIndexOrBuild(options.baseFindingsIndexPath, baseSarif, options.project, options.commit)
   const selectedIndex = readFindingsIndexOrBuild(options.selectedFindingsIndexPath, selectedSarif, options.project, options.commit)
@@ -341,16 +340,23 @@ export function mergeSarifFindingFiles(options: MergeFileOptions): MergeFileResu
 function readFindingsIndexOrBuild(filePath: string | undefined, sarif: SarifLog, project?: string, commit?: string): FindingsIndex {
   const built = buildFindingsIndexFromSarif(sarif, project, commit)
   if (!filePath || !fs.existsSync(filePath)) return built
-  const existing = readJson<FindingsIndex>(filePath)
+  let existing: FindingsIndex
+  try {
+    existing = readJson<FindingsIndex>(filePath)
+  } catch (error) {
+    if (error instanceof SyntaxError) return built
+    throw error
+  }
   if (!findingsIndexMatchesSarif(existing, built)) return built
-  return existing
+  // Retain matching index metadata, but derive the finding fields from the authoritative report.
+  return { ...existing, findings: built.findings }
 }
 
 function findingsIndexMatchesSarif(existing: FindingsIndex, built: FindingsIndex): boolean {
-  if (existing.findings.length !== built.findings.length) return false
+  if (!Array.isArray(existing?.findings) || existing.findings.length !== built.findings.length) return false
   return existing.findings.every((finding, index) => {
     const expected = built.findings[index]
-    return finding.sarifResultIndex === expected.sarifResultIndex && finding.findingId === expected.findingId
+    return finding?.sarifResultIndex === expected.sarifResultIndex && finding.findingId === expected.findingId
   })
 }
 
@@ -382,7 +388,7 @@ function buildChangeBuckets(epChanges: EpChangesDocument): ChangeBuckets {
   return { modified, added, deleted, unknownOrFallback, fallbackReason }
 }
 
-function canonicalizeEntrypointKey(entrypointKey: string): string {
+export function canonicalizeEntrypointKey(entrypointKey: string): string {
   const parts = entrypointKey.split('|')
   if (parts.length !== 6) return entrypointKey
   const [filePath, functionName, type, , , attribute] = parts
