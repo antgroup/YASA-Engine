@@ -98,21 +98,37 @@ function ensureFileOpen(): number {
  */
 function appendLogLine(bytes: Buffer): void {
   let offset = 0
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const fd = ensureFileOpen()
-      while (offset < bytes.length) {
-        const written = fs.writeSync(fd, bytes, offset, bytes.length - offset)
-        if (written === 0) throw new Error('Diagnostics write made no progress')
-        offset += written
+  let retried = false
+  try {
+    let fd: number | undefined
+    do {
+      try {
+        fd ??= ensureFileOpen()
+        const n = fs.writeSync(fd, bytes, offset, bytes.length - offset)
+        if (n === 0) throw new Error('Diagnostics write made no progress')
+        offset += n
+      } catch (error) {
+        if (retried) throw error
+        retried = true
+        // 已写出前缀时继续使用同一文件，避免轮转把同一条记录拆开。
+        if (offset === 0) {
+          closeLogFile()
+          fd = undefined
+        }
       }
+    } while (offset < bytes.length || fd === undefined)
+    try {
       fs.fsyncSync(fd)
-      return
-    } catch (error) {
-      closeLogFile()
-      if (attempt === 1) throw error
-      console.error(`Failed to write diagnostics log: ${error}`)
+    } catch {
+      retried = true
+      fs.fsyncSync(fd)
     }
+  } catch (error) {
+    retried = true
+    throw error
+  } finally {
+    // 重试后释放缓存，下一条记录重新打开当前路径。
+    if (retried) closeLogFile()
   }
 }
 
