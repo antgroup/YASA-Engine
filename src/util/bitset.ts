@@ -156,7 +156,7 @@ function copy(a: number | number[] | undefined): number | number[] | undefined {
  * @param cb
  */
 function iter(a: number | number[] | undefined, cb: (x: number) => void): void {
-  if (a) {
+  if (a !== undefined) {
     if (typeof a === 'number') cb(a)
     else
       a.forEach(function (w, i) {
@@ -171,7 +171,7 @@ function iter(a: number | number[] | undefined, cb: (x: number) => void): void {
  * @param f
  */
 function map<T>(a: number | number[] | undefined, f: (x: number) => T): T[] {
-  if (a) {
+  if (a !== undefined) {
     if (typeof a === 'number') return [f(a)]
 
     const res: T[] = []
@@ -189,7 +189,7 @@ function map<T>(a: number | number[] | undefined, f: (x: number) => T): T[] {
  * @param f
  */
 function some(a: number | number[] | undefined, f: (x: number) => boolean): boolean {
-  if (a) {
+  if (a !== undefined) {
     if (typeof a === 'number') return f(a)
     for (let i = 0; i < a.length; ++i)
       if (a[i]) for (let j = 0; j < 32; ++j) if (a[i] & (1 << j)) if (f(32 * i + j)) return true
@@ -203,7 +203,7 @@ function some(a: number | number[] | undefined, f: (x: number) => boolean): bool
  * @param f
  */
 function all(a: number | number[] | undefined, f: (x: number) => boolean): boolean {
-  if (a) {
+  if (a !== undefined) {
     if (typeof a === 'number') return f(a)
     for (let i = 0; i < a.length; ++i)
       if (a[i]) for (let j = 0; j < 32; ++j) if (a[i] & (1 << j)) if (!f(32 * i + j)) return false
