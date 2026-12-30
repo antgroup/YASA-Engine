@@ -117,6 +117,21 @@ class PythonDefaultTaintChecker extends PythonTaintAbstractChecker {
       // 使用索引查找，O(1) 操作
       let valFuncs = lookupFclos(fclosIndex, funCallEntryPoint.filePath, funCallEntryPoint.functionName)
 
+      if (_.isEmpty(valFuncs) && funCallEntryPoint.funcDefNode && typeof analyzer.processInstruction === 'function') {
+        const fullFp = `${dir}${funCallEntryPoint.filePath}`.replace('//', '/')
+        const fileEntry = fileManager[fullFp]
+        const fileUuid = typeof fileEntry === 'string' ? fileEntry : fileEntry?.uuid
+        const fileScope = (fileUuid && analyzer.symbolTable?.get(fileUuid)) || moduleManager
+        const synthesized = analyzer.processInstruction(
+          fileScope,
+          funCallEntryPoint.funcDefNode,
+          analyzer.initState(fileScope)
+        )
+        if (synthesized && synthesized.vtype === 'fclos') {
+          valFuncs = [synthesized]
+        }
+      }
+
       if (_.isEmpty(valFuncs)) {
         unmatchedEntryPointCount++
         continue
