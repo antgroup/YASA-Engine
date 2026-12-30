@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "java_snakeyaml_cve_2022_1471_checker",
+    "checkerPath": "checker/taint/java/java-snakeyaml-cve-2022-1471-checker.ts",
+    "description": "CVE-2022-1471 SnakeYAML 不安全反序列化检查器，检测未使用 SafeConstructor 的 Yaml 构造",
+    "demoRuleConfigPath": ""
   }
 ]

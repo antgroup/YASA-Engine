@@ -120,7 +120,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.change-impact.json",
     "test-change-impact": "npx mocha --require tsx/cjs tools/change-impact/impact-lookup.test.ts",
     "test-entrypoint-deadline-budget": "npx mocha --require tsx/cjs test/entrypoint-deadline-budget.test.ts",
-    "test-entrypoint-deadline-scheduler": "npx mocha --require tsx/cjs test/entrypoint-deadline-scheduler.test.ts"
+    "test-entrypoint-deadline-scheduler": "npx mocha --require tsx/cjs test/entrypoint-deadline-scheduler.test.ts",
+    "test-java-snakeyaml-cve": "npx mocha --require tsx/cjs test/java/test-java-snakeyaml-cve-2022-1471.ts"
   },
   "install": "npm install",
   "files": [
