@@ -787,28 +787,29 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsCommandInjection",
           "fsig": "child_process.exec"
         },
         {
           "args": [
-            "*"
+            "0",
+            "1"
           ],
           "attribute": "NodejsCommandInjection",
           "fsig": "child_process.spawn"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsCommandInjection",
           "fsig": "child_process.execSync"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsCommandInjection",
           "fsig": "shelljs.exec"
