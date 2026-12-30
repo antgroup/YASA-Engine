@@ -110,6 +110,17 @@ function isDataflowDbMode(mode: string): mode is DataflowDbMode {
 }
 
 /**
+ * Keep standalone version queries independent of startup logs and project configuration.
+ * @param args User arguments without the executable and script name
+ * @returns {boolean} Whether the query was handled
+ */
+function printStandaloneVersion(args: readonly string[]): boolean {
+  if (args.length !== 1 || (args[0] !== '--version' && args[0] !== '-V')) return false
+  process.stdout.write(`${YASA_VERSION}\n`)
+  return true
+}
+
+/**
  * the main entry point of the usual scan
  * @param {any} dir - Source directory or file path
  * @param {any[]} args - Command line arguments (default: [])
@@ -1122,6 +1133,7 @@ function detectFileLanguage(filename: any) {
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 module.exports = {
   execute,
+  printStandaloneVersion,
   initAnalyzer,
   getDataflowInternalOptionNames,
 }
