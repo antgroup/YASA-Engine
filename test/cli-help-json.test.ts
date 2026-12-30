@@ -71,4 +71,37 @@ describe('CLI --help-json', function () {
     run(['--sourcePath', 'sample.js', '--dumpAST', '--report', 'ast.json', '--', '--help-json'])
     assert.strictEqual(JSON.parse(fs.readFileSync(path.join(cwd, 'ast.json'), 'utf8')).type, 'CompileUnit')
   })
+
+  for (const entry of ['main.ts', 'client.ts']) {
+    it('treats --help-json as a required report value in ' + entry, () => {
+      fs.writeFileSync(path.join(cwd, 'app.js'), 'const item = 1\n')
+      const args = ['--sourcePath', 'app.js', '--dumpAST', '--report', '--help-json']
+      if (entry === 'client.ts') args.unshift('--singleCommand')
+      run(args, entry)
+      const result = fs.readFileSync(path.join(cwd, '--help-json'), 'utf8')
+      assert.strictEqual(JSON.parse(result).type, 'CompileUnit')
+    })
+  }
+
+  it('recognizes a later help flag even when a required value is a literal separator', () => {
+    const data = JSON.parse(run(['--report', '--', '--help-json']))
+    assert.strictEqual(data.schemaVersion, 1)
+    assert.ok(!fs.existsSync(path.join(cwd, '--')))
+  })
+
+  it('still recognizes a help flag after an attached option value or a consumed help token', () => {
+    for (const args of [
+      ['--report=out', '--help-json'],
+      ['--report', '--help-json', '--help-json'],
+    ]) {
+      assert.strictEqual(JSON.parse(run(args)).schemaVersion, 1)
+    }
+  })
+
+  it('uses a literal --help-json as the configuration file name', () => {
+    fs.writeFileSync(path.join(cwd, 'app.js'), 'const item = 2\n')
+    fs.writeFileSync(path.join(cwd, '--help-json'), JSON.stringify({ dumpAST: true }))
+    run(['--sourcePath', 'app.js', '--configFilePath', '--help-json', '--report', 'ast.json'])
+    assert.strictEqual(JSON.parse(fs.readFileSync(path.join(cwd, 'ast.json'), 'utf8')).type, 'CompileUnit')
+  })
 })

@@ -2,12 +2,27 @@ import type { Command } from 'commander'
 
 /**
  * Check for JSON help before the CLI writes its banner or reads scan settings.
+ * @param program Command with its option definitions registered.
  * @param args User arguments, excluding the executable and script.
  * @returns {boolean} Whether JSON help was requested before the end of options.
  */
-export function wantsJsonHelp(args: readonly string[]): boolean {
-  const index = args.indexOf('--help-json')
-  return index >= 0 && !args.slice(0, index).includes('--')
+export function wantsJsonHelp(program: Command, args: readonly string[]): boolean {
+  // Commander consumes the next token for a required value even when it starts with "--".
+  let expectingValue = false
+  for (const token of args) {
+    if (expectingValue) {
+      expectingValue = false
+    } else if (token === '--') {
+      return false
+    } else if (token === '--help-json') {
+      return true
+    } else {
+      expectingValue = program.options.some(
+        (option) => option.required && (option.long === token || option.short === token)
+      )
+    }
+  }
+  return false
 }
 
 /**
