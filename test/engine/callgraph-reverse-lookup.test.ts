@@ -33,6 +33,20 @@ function trackScans(graph: Graph) {
 }
 
 describe('reverse call graph lookup', () => {
+  it('ignores only the synthetic caller in both scan and index lookups', () => {
+    const graph = new Graph()
+    const leaf = fn(graph, 'leaf', 1)
+    const root = fn(graph, 'build_entry_point', 2, 'entry_point/app.js')
+    graph.addEdge(graph.addNode('<__entry_point__>', {}), leaf, {})
+    graph.addEdge(root, leaf, {})
+    for (const scansLeft of [2, 0]) {
+      const result = getFclosEntryPointsUsingCallGraphByTargetNode(
+        leaf.id, graph, [], undefined, undefined, { scansLeft }
+      )
+      assert.deepStrictEqual(result, [root])
+    }
+  })
+
   it('keeps breadth-first order across duplicate calls and shared parents', () => {
     const graph = new Graph()
     const a = fn(graph, 'a', 1)

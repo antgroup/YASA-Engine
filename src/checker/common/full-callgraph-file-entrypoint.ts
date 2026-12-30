@@ -14,6 +14,7 @@ const { Graph } = require('../../util/graph')
 const logger = require('../../util/logger')(__filename)
 const sourceLine = require('../../engine/analyzer/common/source-line')
 const { performanceTracker } = require('../../util/performance-tracker')
+const syntheticEntryPointId = '<__entry_point__>'
 
 /**
  *
@@ -593,7 +594,7 @@ function getAllEntryPointsUsingCallGraph(callGraph: any, analyzer?: any): any[] 
     for (const ek of callGraph.edges.keys()) {
       // 需要准确比较ast上的loc，因为函数符号值由于有new等问题不一定是同一个
       const targetNode = callGraph.nodes.get(callGraph.edges.get(ek).targetNodeId)
-      if (thisNode && targetNode && !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point')) {
+      if (thisNode && targetNode && callGraph.edges.get(ek)?.sourceNodeId !== syntheticEntryPointId) {
         // 从 nodehash 还原 targetNode 的 funcDef
         const targetNodeFuncDef =
           targetNode.opts?.funcDefNodehash && astManager
@@ -826,7 +827,7 @@ function findCallers(loc: any, callGraph: any, astManager: any, callers: CallerI
   const incoming = callers.scansLeft > 0 ? undefined : new Map<string, string[]>()
   const matches: string[] = []
   callGraph.edges.forEach((edge: any) => {
-    if (!edge.sourceNodeId || edge.sourceNodeId === '<__entry_point__>') return
+    if (!edge.sourceNodeId || edge.sourceNodeId === syntheticEntryPointId) return
     const target = callGraph.nodes.get(edge.targetNodeId)
     if (!target) return
     const def = getFuncDef(target, astManager)?.loc
