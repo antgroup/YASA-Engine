@@ -465,92 +465,45 @@ export class ChangeImpactLookup {
   }
 
   /**
-   * 精确 symbol_id 路径：producer 已落 symbols + callee_symbol_id 时用 eq-join 替代
-   * qid 字符串匹配，剪掉同名跨文件 qid 误报。未命中或不可用时返回空集（由 fallback 兜底）。
-   */
-  private lookupCalleeSymbolId(change: Change): Set<number> {
-    if (!(this.hasCalleeSymbolId() && this.hasSymbolsTable())) return new Set()
-    const rows = this.db
-      .prepare(
-        `SELECT DISTINCT cg.ep_id
-         FROM callgraph cg
-         WHERE cg.ep_id IS NOT NULL
-           AND cg.callee_symbol_id IS NOT NULL
-           AND cg.callee_symbol_id != ''
-           AND cg.callee_symbol_id IN (
-               SELECT DISTINCT symbol_id
-               FROM symbols
-               WHERE ltrim(file, '/') LIKE '%' || ?
-                 AND start_line IS NOT NULL
-                 AND end_line IS NOT NULL
-                 AND start_line <= ?
-                 AND end_line >= ?
-                 AND symbol_id IS NOT NULL
-           )`,
-      )
-      .all(normalizedChangeFile(change), change.endLine, change.startLine) as Array<{
-      ep_id: number
-    }>
-    return new Set(rows.map((r) => Number(r.ep_id)))
-  }
-
-  /** 检测：change 命中的 qid 在 callgraph 中是否任一带 callee_symbol_id。 */
-  private changeHasAnyCalleeSymbolId(change: Change): boolean {
-    if (!this.hasCalleeSymbolId()) return false
-    const row = this.db
-      .prepare(
-        `SELECT 1 AS v
-         FROM callgraph cg
-         WHERE cg.ep_id IS NOT NULL
-           AND cg.callee_symbol_id IS NOT NULL
-           AND cg.callee_symbol_id != ''
-           AND cg.callee_qid IN (
-               SELECT DISTINCT qid
-               FROM nodes
-               WHERE ltrim(file, '/') LIKE '%' || ?
-                 AND line BETWEEN ? AND ?
-                 AND qid IS NOT NULL
-           )
-         LIMIT 1`,
-      )
-      .get(normalizedChangeFile(change), change.startLine, change.endLine) as { v: number } | undefined
-    return row !== undefined
-  }
-
-  /**
-   * callee_qid 字符串匹配 + 精确路径白名单收紧。
-   * 精确 ID 路径可用 → 以 symbol_id eq-join 命中集合作白名单剪 FP；
-   * 但 change 命中的 callgraph 行全无 symbol_id → 退回 qid 集合（不退化召回）。
+   * 每个 callee_qid 独立判定是否有精确符号。若有，要求同一条调用记录命中变更符号；
+   * 若该 qid 完全没有 symbol_id，保留字符串匹配。旧库不引用缺失的列或表。
    */
   private lookupCalleeQid(change: Change): Set<number> {
-    const qidRows = this.db
+    const withSymbols = this.hasCalleeSymbolId() && this.hasSymbolsTable()
+    const symbolFilter = withSymbols
+      ? `WHERE callee_symbol_id IN (
+           SELECT symbol_id
+           FROM symbols
+           WHERE ltrim(file, '/') LIKE '%' || @file
+             AND start_line <= @endLine AND end_line >= @startLine
+             AND symbol_id != ''
+         )
+         OR callee_qid NOT IN (
+           SELECT callee_qid FROM candidates WHERE callee_symbol_id != ''
+         )`
+      : ''
+    const rows = this.db
       .prepare(
-        `SELECT DISTINCT cg.ep_id
-         FROM callgraph cg
-         WHERE cg.ep_id IS NOT NULL
-           AND cg.callee_qid IN (
-               SELECT DISTINCT qid
-               FROM nodes
-               WHERE ltrim(file, '/') LIKE '%' || ?
-                 AND line BETWEEN ? AND ?
+        `WITH candidates AS (
+           SELECT ep_id, callee_qid${withSymbols ? ', callee_symbol_id' : ''}
+           FROM callgraph
+           WHERE ep_id IS NOT NULL
+             AND callee_qid IN (
+               SELECT qid FROM nodes
+               WHERE ltrim(file, '/') LIKE '%' || @file
+                 AND line BETWEEN @startLine AND @endLine
                  AND qid IS NOT NULL
-           )`,
+             )
+         )
+         SELECT DISTINCT ep_id FROM candidates
+         ${symbolFilter}`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ ep_id: number }>
-    const qidEpIds = new Set(qidRows.map((r) => Number(r.ep_id)))
-    if (!this.hasCalleeSymbolId() || !this.hasSymbolsTable()) {
-      return qidEpIds
-    }
-    const preciseEpIds = this.lookupCalleeSymbolId(change)
-    if (preciseEpIds.size === 0) {
-      if (this.changeHasAnyCalleeSymbolId(change)) return new Set()
-      return qidEpIds
-    }
-    const intersection = new Set<number>()
-    for (const id of qidEpIds) {
-      if (preciseEpIds.has(id)) intersection.add(id)
-    }
-    return intersection
+      .all({
+        file: normalizedChangeFile(change),
+        startLine: change.startLine,
+        endLine: change.endLine,
+      }) as Array<{ ep_id: number }>
+    return new Set(rows.map((r) => Number(r.ep_id)))
   }
 
   /** builtin source 归属 EP：bs.ep_id 关联 entrypoints.ep_id（注意字符串 ep_id）。 */
