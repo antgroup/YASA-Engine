@@ -112,7 +112,7 @@ interface MutableEntryPoint {
 }
 
 function normalizeModuleName(value: string): string {
-  return value.replace(/^\.+/, '').replace(/^\/+/, '').replace(/\.py$/, '').replace(/[\\/]/g, '.')
+  return value.replace(/^\.+/, '').replace(/^[\\/]+/, '').replace(/\.py$/, '').replace(/[\\/]/g, '.')
 }
 
 function moduleNameFromFilename(filename: string, dir: string): string {
@@ -255,13 +255,39 @@ function findMethod(classNode: AstClassDefinition, methodName: string): AstFunct
   return null
 }
 
+/**
+ * Resolve a scan target path to an existing directory for glob searches.
+ * Uses the parent directory for a single-file target, or returns null when unavailable.
+ *
+ * @param dir - Directory or single-file path passed to the collector.
+ * @returns {string | null} Existing directory path to search, or null.
+ */
+function resolveSearchDir(dir: string): string | null {
+  if (!dir) return null
+  try {
+    const stat = fs.statSync(dir)
+    if (stat.isDirectory()) return dir
+    if (stat.isFile()) return path.dirname(dir)
+  } catch (_error) {
+    return null
+  }
+  return null
+}
+
 function hasAuDependency(dir: string): boolean {
-  const dependencyFiles = fg.sync(['**/requirements*.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg', '**/Pipfile', '**/poetry.lock'], {
-    cwd: dir,
-    absolute: true,
-    dot: true,
-    ignore: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**'],
-  }) as string[]
+  const searchDir = resolveSearchDir(dir)
+  if (!searchDir) return false
+  let dependencyFiles: string[]
+  try {
+    dependencyFiles = fg.sync(['**/requirements*.txt', '**/pyproject.toml', '**/setup.py', '**/setup.cfg', '**/Pipfile', '**/poetry.lock'], {
+      cwd: searchDir,
+      absolute: true,
+      dot: true,
+      ignore: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**'],
+    }) as string[]
+  } catch (_error) {
+    return false
+  }
   for (const file of dependencyFiles) {
     try {
       const content = fs.readFileSync(file, 'utf8').toLowerCase()
@@ -347,12 +373,19 @@ function parseConfigBindings(content: string): ConfigBinding[] {
 }
 
 function collectConfigBindings(dir: string): ConfigBinding[] {
-  const configFiles = fg.sync(['**/*.yaml', '**/*.yml', '**/*.json'], {
-    cwd: dir,
-    absolute: true,
-    dot: true,
-    ignore: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/package-lock.json'],
-  }) as string[]
+  const searchDir = resolveSearchDir(dir)
+  if (!searchDir) return []
+  let configFiles: string[]
+  try {
+    configFiles = fg.sync(['**/*.yaml', '**/*.yml', '**/*.json'], {
+      cwd: searchDir,
+      absolute: true,
+      dot: true,
+      ignore: ['**/node_modules/**', '**/.git/**', '**/dist/**', '**/build/**', '**/package-lock.json'],
+    }) as string[]
+  } catch (_error) {
+    return []
+  }
   const bindings: ConfigBinding[] = []
   for (const file of configFiles) {
     try {
@@ -378,7 +411,8 @@ function createEntryPoint(filename: string, dir: string, functionName: string, m
 function findAgentUniverseEntryPointAndSource(filenameAstObj: Record<string, PythonAstFile>, dir: string): AuCollectorResult {
   const agentUniverseEntryPointArray: unknown[] = []
   const agentUniverseEntryPointSourceArray: unknown[] = []
-  const classIndex = collectClassInfo(filenameAstObj, dir)
+  const searchDir = resolveSearchDir(dir)
+  const classIndex = collectClassInfo(filenameAstObj, searchDir || dir)
   const hasImportEvidence = Object.values(filenameAstObj).some((ast: PythonAstFile) => hasAuImport(ast.body))
   const hasDependencyEvidence = hasAuDependency(dir)
   const classKinds = new Map<string, AuClassKind>()
