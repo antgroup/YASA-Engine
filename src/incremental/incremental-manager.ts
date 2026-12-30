@@ -190,7 +190,7 @@ interface ImpactEntrypointInput {
 export function validateIncrementalMode(value: string | undefined): IncrementalMode {
   if (!value) return DEFAULT_MODE
   if (INCREMENTAL_MODES.has(value as IncrementalMode)) return value as IncrementalMode
-  throw new Error(`--incrementalMode must be baseline|auto|full-on-fallback|ep-only, got ${value}`)
+  throw new RangeError(`--incrementalMode must be baseline|auto|full-on-fallback|ep-only, got ${value}`)
 }
 
 export function getIncrementalPlan(config: IncrementalConfig, sourcePath: string, reportDir: string): IncrementalPlan | null {

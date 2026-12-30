@@ -29,8 +29,16 @@ function loadIncrementalManager(): IncrementalManagerModule {
   return require('../incremental/incremental-manager') as IncrementalManagerModule
 }
 
-function validateIncrementalModeLazy(mode: string | undefined): import('../config').IncrementalMode {
-  return loadIncrementalManager().validateIncrementalMode(mode)
+function validateIncrementalModeLazy(mode: string | undefined): import('../config').IncrementalMode | null {
+  const { validateIncrementalMode } = loadIncrementalManager()
+  try {
+    return validateIncrementalMode(mode)
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error
+    handleException(null, error.message, error.message)
+    setExitCode(ErrorCode.config_error)
+    return null
+  }
 }
 
 const CALL_SUMMARY_MODES = ['off', 'only-preprocess', 'on'] as const
@@ -131,6 +139,7 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
 
   // 为了保证兼容性，目前 analyzer 只有 yasa analyzer 和 null 两种
   const analyzer = await initAnalyzer(dir, args, printf)
+  if (!analyzer && process.exitCode === ErrorCode.config_error) return
 
   if (Config.incrementalRuntime?.cacheDir) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
@@ -490,7 +499,12 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       Config.incrementalDiff = path.isAbsolute(filePath) ? filePath : path.resolve(path.join(process.cwd(), filePath))
     })
     .option('--incrementalMode <mode>', '增量产品模式 baseline|auto|full-on-fallback|ep-only', (mode: string) => {
-      Config.incrementalMode = validateIncrementalModeLazy(mode)
+      const validated = validateIncrementalModeLazy(mode)
+      if (validated === null) {
+        initError = true
+        return
+      }
+      Config.incrementalMode = validated
     })
     .option('--impactEntrypointFile <file>', '调试用 EP changes/allowlist 文件', (filePath: string) => {
       Config.impactEntrypointFile = path.isAbsolute(filePath) ? filePath : path.resolve(path.join(process.cwd(), filePath))
@@ -619,10 +633,12 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       setExitCode(ErrorCode.config_error)
       return null
     }
+    const mode = validateIncrementalModeLazy(Config.incrementalMode)
+    if (mode === null) return null
     Config.incrementalRuntime = {
       cacheDir: Config.incrementalCache,
       diffFile: Config.incrementalDiff || undefined,
-      mode: validateIncrementalModeLazy(Config.incrementalMode),
+      mode,
       impactEntrypointFile: Config.impactEntrypointFile || undefined,
     }
   }
