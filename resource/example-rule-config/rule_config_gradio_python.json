@@ -1,0 +1,30 @@
+[
+  {
+    "checkerIds": ["taint_flow_python_gradio_input"],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        { "fsig": "os.system", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "os.popen", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.Popen", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.run", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.call", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "subprocess.check_output", "args": ["0"], "attribute": "PythonCommandInjection" },
+        { "fsig": "eval", "args": ["0"], "attribute": "PythonCodeInjection" },
+        { "fsig": "exec", "args": ["0"], "attribute": "PythonCodeInjection" },
+        { "fsig": "open", "args": ["0"], "attribute": "PythonPathTraversal" },
+        { "fsig": "shutil.rmtree", "args": ["0"], "attribute": "PythonPathTraversal" },
+        { "fsig": "requests.get", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "requests.post", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "httpx.get", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "httpx.post", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "urllib.request.urlopen", "args": ["0"], "attribute": "PythonSSRF" },
+        { "fsig": "pickle.loads", "args": ["0"], "attribute": "PythonDeserialization" },
+        { "fsig": "yaml.load", "args": ["0"], "attribute": "PythonDeserialization" },
+        { "fsig": "gr.HTML", "args": ["0"], "attribute": "PythonXSS" },
+        { "fsig": "HTML", "args": ["0"], "attribute": "PythonXSS" }
+      ]
+    },
+    "sanitizers": []
+  }
+]
