@@ -14,7 +14,8 @@
       "sync.Once.Do-builtIn",
       "urfave-cli-builtIn",
       "callgraph",
-      "sanitizer"
+      "sanitizer",
+      "goji-entrypoint-collect-checker"
     ],
     "description": "golang污点追踪-对外默认使用规则包"
   },
@@ -32,10 +33,10 @@
       "sync.Once.Do-builtIn",
       "urfave-cli-builtIn",
       "callgraph",
-      "sanitizer"
+      "sanitizer",
+      "goji-entrypoint-collect-checker"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",

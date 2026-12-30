@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "goji-entrypoint-collect-checker",
+    "checkerPath": "checker/taint/go/goji-entrypoint-collect-checker.ts",
+    "description": "Goji entrypoint采集以及框架source添加",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
   }
 ]
