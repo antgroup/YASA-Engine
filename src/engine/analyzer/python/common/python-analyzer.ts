@@ -31,6 +31,7 @@ import type {
   SpreadElement,
 } from '../../../../types/uast'
 import { describeEntryPointForLog } from '../../../../util/entrypoint-metrics'
+import type { DeadlinePlan, MonotonicClock, TimeoutLatch } from '../../common/entrypoint/deadline-scheduler'
 
 const Uuid = require('node-uuid')
 const globby = require('fast-glob')
@@ -61,6 +62,8 @@ const constValue = require('../../../../util/constant')
 const entryPointConfig = require('../../common/entrypoint/current-entrypoint')
 const { executeViaEntryPointExecutor } =
   require('../../common/entrypoint/entrypoint-executor') as typeof import('../../common/entrypoint/entrypoint-executor')
+const { createDeadlinePlan, createTimeoutLatch, formatBudgetMs } =
+  require('../../common/entrypoint/deadline-scheduler') as typeof import('../../common/entrypoint/deadline-scheduler')
 const FileUtil = require('../../../../util/file-util')
 const { getSourceNameList } = require('./entrypoint-collector/python-entrypoint')
 const { handleException } = require('../../common/exception-handler')
@@ -75,6 +78,15 @@ const {
 } = require('./python-import-resolver')
 const { getUniqueTornadoHandlerApplication } = require('../../../../checker/taint/python/tornado-util')
 
+const ANALYSIS_DEADLINE_SKIP_REASON = 'analysis-deadline'
+
+type TimedExecutionState = State & {
+  entryPointStartTimestamp?: number
+  entryPointDeadline?: number
+  entryPointClock?: MonotonicClock
+  entryPointTimeoutLatch?: TimeoutLatch
+}
+
 /**
  *
  */
@@ -87,6 +99,167 @@ class PythonAnalyzer extends Analyzer {
   private memoryGuardAbortCount: number = 0
 
   private memoryGuardFlushCount: number = 0
+
+  private timeoutAbortCount: number = 0
+
+  private readonly monotonicClock: MonotonicClock
+
+  /**
+   * 在指令与调用边界检查当前入口点是否超出时间预算并锁存超时状态。
+   * @param state 当前执行状态
+   * @returns {boolean} 是否应中止当前入口执行
+   */
+  protected override shouldAbortExecutionForTimeout(state: State): boolean {
+    const timedState = state as TimedExecutionState | undefined
+    if (!timedState) return false
+    if (timedState.entryPointTimeoutLatch?.timedOut) return true
+    const deadline = timedState.entryPointDeadline
+    if (deadline === undefined || (timedState.entryPointClock ?? this.monotonicClock)() < deadline) {
+      return false
+    }
+    timedState.entryPointTimeoutLatch ??= createTimeoutLatch()
+    timedState.entryPointTimeoutLatch.trip()
+    this.globalState ??= {}
+    this.globalState.entryPointTimeout = true
+    return true
+  }
+
+  /**
+   * 指令执行入口：在进入基类分发前检查单入口超时锁存，避免长入口阻塞后续入口分析。
+   * @param scope 当前作用域
+   * @param node AST 节点
+   * @param state 执行状态
+   * @param prePostFlag 预处理阶段标记
+   * @returns {*} 指令执行结果
+   */
+  override processInstruction(scope: any, node: any, state: any, prePostFlag?: any): any {
+    if (this.shouldAbortExecutionForTimeout(state)) {
+      return new UndefinedValue()
+    }
+    return super.processInstruction(scope, node, state, prePostFlag)
+  }
+
+  /**
+   * 返回本次扫描触发单入口超时中止的累计次数。
+   * @returns {number} 超时中止次数
+   */
+  getTimeoutAbortCount(): number {
+    return this.timeoutAbortCount
+  }
+
+  /**
+   * 构建当前扫描的全局时间预算计划（未配置 scanTimeoutMs 时返回 undefined）。
+   * @returns {DeadlinePlan | undefined} 时间预算计划
+   */
+  private createPythonDeadlinePlan(): DeadlinePlan | undefined {
+    const scanTimeoutMs = Config.scanTimeoutMs ?? 0
+    if (!(Number.isFinite(scanTimeoutMs) && scanTimeoutMs > 0)) return undefined
+    const elapsedWallMs = this.scanStartTimestamp > 0 ? Math.max(0, Date.now() - this.scanStartTimestamp) : 0
+    const remainingScanBudgetMs = Math.max(0, scanTimeoutMs - elapsedWallMs)
+    const defaultFinReserve = remainingScanBudgetMs > 60_000 ? 30_000 : 0
+    const defaultExitReserve = remainingScanBudgetMs > 60_000 ? 5_000 : 0
+    const finalizationReserveMs =
+      typeof this.options?.finalizationReserveMs === 'number' ? this.options.finalizationReserveMs : defaultFinReserve
+    const exitReserveMs =
+      typeof this.options?.exitReserveMs === 'number' ? this.options.exitReserveMs : defaultExitReserve
+    return createDeadlinePlan(
+      {
+        outerDeadline: this.monotonicClock() + remainingScanBudgetMs,
+        finalizationReserveMs,
+        exitReserveMs,
+      },
+      this.monotonicClock
+    )
+  }
+
+  /**
+   * 读取当前配置的单入口超时上限（毫秒），未启用时返回 0。
+   * @returns {number} 单入口超时上限（毫秒）
+   */
+  private getConfiguredEntryPointTimeoutMs(): number {
+    const quick = Config.entryPointTimeoutQuickMs
+    if (typeof quick === 'number' && Number.isFinite(quick) && quick > 0) return quick
+    const full = Config.entryPointTimeoutMs
+    if (typeof full === 'number' && Number.isFinite(full) && full > 0) return full
+    return 0
+  }
+
+  /**
+   * 为单个待分析入口点分配时间预算：
+   * - 返回 undefined 表示未启用任何超时限制；
+   * - 返回 null 表示全局扫描预算已耗尽，应跳过该入口；
+   * - 返回 { deadline, allocationMs } 表示本次入口可执行的时间窗口。
+   * @param deadlinePlan 全局扫描预算计划
+   * @param remainingEntries 剩余待处理入口数量
+   * @param configuredCapMs 单入口超时上限
+   * @returns {{ deadline: number; allocationMs: number } | null | undefined} 分配结果
+   */
+  private allocateEntryPointBudget(
+    deadlinePlan: DeadlinePlan | undefined,
+    remainingEntries: number,
+    configuredCapMs: number
+  ): { deadline: number; allocationMs: number } | null | undefined {
+    if (deadlinePlan) {
+      if (!deadlinePlan.canStartAnalysis()) return null
+      const capMs =
+        configuredCapMs > 0 ? configuredCapMs : Math.max(0, deadlinePlan.analysisDeadline - this.monotonicClock())
+      const attempt = deadlinePlan.allocateAttempt(remainingEntries, { configuredCapMs: capMs })
+      return attempt ? { deadline: attempt.deadline, allocationMs: attempt.allocationMs } : null
+    }
+    if (configuredCapMs > 0) {
+      return { deadline: this.monotonicClock() + configuredCapMs, allocationMs: configuredCapMs }
+    }
+    return undefined
+  }
+
+  /**
+   * 将单入口时间预算与全新超时锁存绑定到执行状态。
+   * @param state 执行状态
+   * @param budget 入口时间预算
+   */
+  private bindEntryPointDeadline(
+    state: TimedExecutionState,
+    budget: { deadline: number; allocationMs: number } | undefined
+  ): void {
+    if (!budget) return
+    state.entryPointStartTimestamp = Date.now()
+    state.entryPointDeadline = budget.deadline
+    state.entryPointClock = this.monotonicClock
+    state.entryPointTimeoutLatch = createTimeoutLatch()
+    this.globalState ??= {}
+    this.globalState.entryPointTimeout = false
+  }
+
+  /**
+   * 入口结束时清理超时状态并返回是否发生了超时中止。
+   * @param state 执行状态
+   * @param epIdx 入口序号
+   * @param epTotal 入口总数
+   * @param epLabel 入口日志标签
+   * @param allocationMs 本入口分配预算（毫秒）
+   * @returns {boolean} 是否发生超时中止
+   */
+  private finalizeEntryPointTimeout(
+    state: TimedExecutionState,
+    epIdx: number,
+    epTotal: number,
+    epLabel: string,
+    allocationMs: number
+  ): boolean {
+    const timedOut = Boolean(this.globalState?.entryPointTimeout || state.entryPointTimeoutLatch?.timedOut)
+    state.entryPointDeadline = undefined
+    state.entryPointClock = undefined
+    state.entryPointTimeoutLatch = undefined
+    if (this.globalState) this.globalState.entryPointTimeout = false
+    if (timedOut) {
+      this.timeoutAbortCount++
+      logger.warn(
+        `[entrypoint-timeout] entrypoint ${epIdx}/${epTotal} aborted after budget ` +
+          `${formatBudgetMs(allocationMs)}ms: ${epLabel}`
+      )
+    }
+    return timedOut
+  }
 
   /**
    * 入口开始前重置护栏状态：基类负责 delta baseline + label 重置，
@@ -151,6 +324,10 @@ class PythonAnalyzer extends Analyzer {
       BasicRuleHandler
     )
     super(checkerManager, options)
+    this.monotonicClock =
+      typeof options?.monotonicClock === 'function'
+        ? (options.monotonicClock as MonotonicClock)
+        : () => performance.now()
     this.crossCallVisitedEnabled = true
     this.enableNestedSourceLineIsolation = true
     this.enableLibArgToThis = true
@@ -204,12 +381,15 @@ class PythonAnalyzer extends Analyzer {
    */
   async symbolInterpret(): Promise<boolean> {
     const { entryPoints } = this as { entryPoints?: unknown[] }
-    const state = this.initState(this.topScope)
+    const state = this.initState(this.topScope) as TimedExecutionState
 
     if (_.isEmpty(entryPoints)) {
       logger.info('[symbolInterpret]：EntryPoints are not found')
       return true
     }
+    const totalEntryPoints = entryPoints?.length ?? 0
+    const deadlinePlan = this.createPythonDeadlinePlan()
+    const configuredCapMs = this.getConfiguredEntryPointTimeoutMs()
     const hasAnalysised = new Set<string>()
     let epIdx = 0
     for (const entryPoint of entryPoints ?? []) {
@@ -219,10 +399,16 @@ class PythonAnalyzer extends Analyzer {
       let skipped = false
       let skipReason: string | undefined
       let overloadCount = 0
+      let attemptBudgetMs = 0
       // 单入口内存护栏 reset：每入口开始前记录基线 heap，清 exceeded
       const epLabel = describeEntryPointForLog(entryPoint).replace(/^\[|\]$/g, '')
       let memoryAborted = false
       try {
+        if (deadlinePlan && !deadlinePlan.canStartAnalysis()) {
+          skipped = true
+          skipReason = ANALYSIS_DEADLINE_SKIP_REASON
+          continue
+        }
         this.symbolTable.clear()
         this.resetMemoryGuardForEntryPoint(epLabel)
         const entryPointRecord = entryPoint as Record<string, unknown>
@@ -243,6 +429,18 @@ class PythonAnalyzer extends Analyzer {
             skipReason = entryPointMark.skipReason
             continue
           }
+          const attemptBudget = this.allocateEntryPointBudget(
+            deadlinePlan,
+            Math.max(1, totalEntryPoints - (epIdx - 1)),
+            configuredCapMs
+          )
+          if (attemptBudget === null) {
+            skipped = true
+            skipReason = ANALYSIS_DEADLINE_SKIP_REASON
+            continue
+          }
+          attemptBudgetMs = attemptBudget?.allocationMs ?? 0
+          this.bindEntryPointDeadline(state, attemptBudget)
           entryPointConfig.setCurrentEntryPoint(entryPoint)
 
           let executedOverloads = 0
@@ -255,7 +453,7 @@ class PythonAnalyzer extends Analyzer {
               executionState: state,
               overloadCount,
               epIndex: epIdx,
-              epTotal: (entryPoints ?? []).length,
+              epTotal: totalEntryPoints,
             },
             {
               language: 'python',
@@ -265,6 +463,7 @@ class PythonAnalyzer extends Analyzer {
                 executedOverloads++
                 const overloadedList = this.getOverloadedEntryPoints(entryPoint)
                 for (const overloadFuncDef of overloadedList.length <= 1 ? [] : overloadedList) {
+                  if (this.shouldAbortExecutionForTimeout(state)) break
                   const tmpVal = _.clone(entryPoint)
                   tmpVal.entryPointSymVal = lodashCloneWithTag(entryPointSymVal)
                   const clonedDef = _.clone(overloadFuncDef)
@@ -275,7 +474,8 @@ class PythonAnalyzer extends Analyzer {
                 }
               },
             },
-            this.checkerManager?.resultManagerProxy
+            this.checkerManager?.resultManagerProxy,
+            { monotonicClock: this.monotonicClock }
           )
           overloadCount += executedOverloads
         } else if (entryPointRecord.type === constValue.ENGIN_START_FILE_BEGIN) {
@@ -292,6 +492,18 @@ class PythonAnalyzer extends Analyzer {
             skipReason = entryPointMark.skipReason
             continue
           }
+          const attemptBudget = this.allocateEntryPointBudget(
+            deadlinePlan,
+            Math.max(1, totalEntryPoints - (epIdx - 1)),
+            configuredCapMs
+          )
+          if (attemptBudget === null) {
+            skipped = true
+            skipReason = ANALYSIS_DEADLINE_SKIP_REASON
+            continue
+          }
+          attemptBudgetMs = attemptBudget?.allocationMs ?? 0
+          this.bindEntryPointDeadline(state, attemptBudget)
           entryPointConfig.setCurrentEntryPoint(entryPoint)
           const fileFullPath = assembleFullPath(entryPointRecord.filePath, Config.maindir)
           const sourceNameList = getSourceNameList()
@@ -324,7 +536,7 @@ class PythonAnalyzer extends Analyzer {
                 executionState: state,
                 overloadCount,
                 epIndex: epIdx,
-                epTotal: (entryPoints ?? []).length,
+                epTotal: totalEntryPoints,
               },
               {
                 language: 'python',
@@ -345,7 +557,8 @@ class PythonAnalyzer extends Analyzer {
                   this.checkerManager.checkAtSymbolInterpretOfEntryPointAfter(this, null, null, null, null)
                 },
               },
-              this.checkerManager?.resultManagerProxy
+              this.checkerManager?.resultManagerProxy,
+              { monotonicClock: this.monotonicClock }
             )
           } catch (e) {
             const sourceFile = (
@@ -362,6 +575,11 @@ class PythonAnalyzer extends Analyzer {
           skipReason = 'unsupported-entrypoint-type'
         }
       } finally {
+        const timedOut = this.finalizeEntryPointTimeout(state, epIdx, totalEntryPoints, epLabel, attemptBudgetMs)
+        if (timedOut && !skipped) {
+          skipped = true
+          skipReason = 'entrypoint-timeout'
+        }
         // 单入口内存护栏 finalize：若本入口 exceeded，flush 已分析 finding 并记 diagnostics
         const guardResult = this.onEntryPointMemoryGuardFinalize(entryPoint, findingsBefore)
         if (guardResult.aborted) {
@@ -373,9 +591,7 @@ class PythonAnalyzer extends Analyzer {
         }
         this.recordEntryPointLoopMetric(entryPoint, metricStartTime, findingsBefore, skipped, skipReason, overloadCount)
         if (memoryAborted) {
-          logger.warn(
-            `[memory-guard] entrypoint ${epIdx}/${entryPoints?.length ?? 0} skipped due to memory guard: ${epLabel}`
-          )
+          logger.warn(`[memory-guard] entrypoint ${epIdx}/${totalEntryPoints} skipped due to memory guard: ${epLabel}`)
         }
       }
     }
