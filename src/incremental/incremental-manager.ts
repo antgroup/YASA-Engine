@@ -815,11 +815,11 @@ export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
   let newLine = 0
   for (const line of content.split(/\r?\n/)) {
     if (line.startsWith('--- ')) {
-      oldFile = cleanDiffPath(line.slice(4).trim())
+      oldFile = cleanDiffPath(line.slice(4))
       continue
     }
     if (line.startsWith('+++ ')) {
-      newFile = cleanDiffPath(line.slice(4).trim())
+      newFile = cleanDiffPath(line.slice(4))
       continue
     }
     const hunk = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(line)
@@ -1196,10 +1196,25 @@ function readBaseEntrypointCount(plan: IncrementalPlan): number {
   return 0
 }
 
+const GIT_PATH_ESCAPES: Record<string, string> = {
+  a: '\x07', b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v', '"': '"', '\\': '\\',
+}
+
+function unquoteGitPath(value: string): string {
+  if (!value.startsWith('"') || !value.endsWith('"')) return value
+  // Git quotes non-ASCII bytes in octal. Decode adjacent bytes together to preserve UTF-8 characters.
+  return value.slice(1, -1).replace(/(?:\\[0-3][0-7]{2})+|\\([abfnrtv"\\])/g, (escape: string, code?: string) => {
+    if (code) return GIT_PATH_ESCAPES[code]
+    const bytes = escape.slice(1).split('\\').map((octal) => parseInt(octal, 8))
+    return Buffer.from(bytes).toString('utf8')
+  })
+}
+
 function cleanDiffPath(value: string): string {
-  const first = value.split(/\s+/)[0]
-  if (first === '/dev/null') return ''
-  return normalizePath(first.replace(/^a\//, '').replace(/^b\//, ''))
+  // A tab separates a unified diff timestamp. Spaces belong to the path.
+  const file = unquoteGitPath(value.split('\t', 1)[0])
+  if (file === '/dev/null') return ''
+  return normalizePath(file.replace(/^[ab]\//, ''))
 }
 
 function buildRunId(identity: PlanInputIdentity): string {
