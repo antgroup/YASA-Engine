@@ -499,13 +499,15 @@ async function loadCacheList(): Promise<Map<string, { jsonFile: string; crc: str
 
         if (Array.isArray(listData)) {
           for (const item of listData) {
-            if (item.path && item.jsonFile && item.crc) {
-              cacheMap.set(item.path, {
-                jsonFile: item.jsonFile,
-                crc: item.crc,
-                time: item.time,
-              })
-            }
+            // 单条记录损坏时仍可复用其他文件的缓存。
+            if (typeof item?.path !== 'string' || !item.path) continue
+            if (typeof item.jsonFile !== 'string' || !item.jsonFile) continue
+            if (typeof item.crc !== 'string' || !item.crc) continue
+            cacheMap.set(item.path, {
+              jsonFile: item.jsonFile,
+              crc: item.crc,
+              time: item.time,
+            })
           }
         }
 
@@ -1176,7 +1178,8 @@ class BaseParser {
             // 尝试加载缓存
             const jsonPath = path.join(cacheDir, cacheInfo.jsonFile)
             const ast = await loadAstFromCacheCore(jsonPath)
-            if (ast) {
+            // JSON 能解析并不保证它是可用的文件级编译单元。
+            if (ast?.type === 'CompileUnit' && Array.isArray(ast.body)) {
               return { file: file.file, ast, cached: true }
             }
             // 缓存加载失败，需要重新解析
