@@ -138,7 +138,7 @@ class SimpleLRU<K, V> {
 // nodeId 按值对象、入口点、调用点拆分，避免跨调用点复用造成伪传播。
 // 预扫描与入口点根层没有调用点，统一归入空调用点桶。
 const nodeIdCache = new SimpleLRU<string, number>(300_000)
-const valNodeIdCache = new WeakMap<object, Map<string, number>>()
+let valNodeIdCache = new WeakMap<object, Map<string, number>>()
 // 二级 fallback 桶：WeakMap miss 后按 INSERT 全字段 stringKey 去重
 // 解决 clone 产新对象 identity 导致 WeakMap 永远 miss 的问题。
 const stringNodeCache = new SimpleLRU<string, number>(300_000)
@@ -353,7 +353,10 @@ function flushEdgeBufferFrom(buffer: Array<[number, number, string, number | nul
 /** 初始化 SQLite 数据库，建表 + 准备 prepared statements */
 function initSqlite(reportDir: string, projectRoot?: string): void {
   if (!_sqliteEnabled || db) return
-  if (projectRoot) _projectRoot = projectRoot
+  _projectRoot = projectRoot ?? ''
+  // Keep the previous commit metadata available for closed queries until a new run starts.
+  sqliteCommitSeq = 0
+  sqliteLastCommitAt = null
   const dbPath = path.join(reportDir, 'dataflow.db')
   sqliteDbPath = dbPath
   sqliteInitializedEver = true
@@ -2330,6 +2333,9 @@ function closeSqlite(): void {
     stmtInsertMutatingReceiverAlias = null
     stmtInsertDeclUseImpactEdge = null
     sqliteWriteTransactionOpen = false
+    // WeakMap entries can outlive the writer when an analyzer reuses a value object.
+    valNodeIdCache = new WeakMap()
+    edgeBuffer.length = 0
     nodeIdCache.clear()
     stringNodeCache.clear()
     filePathCache.clear()
