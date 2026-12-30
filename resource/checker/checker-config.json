@@ -125,6 +125,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
   },
   {
+    "checkerId": "taint_flow_fastify_input",
+    "checkerPath": "checker/taint/js/fastify-taint-checker.ts",
+    "description": "JavaScript/TypeScript Fastify 框架路由入口与污点分析checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_fastify.json"
+  },
+  {
     "checkerId": "taint_flow_js_input",
     "checkerPath": "checker/taint/js/js-taint-checker.ts",
     "description": "JavaScript原生污点分析checker，会使用CallGraph边界制作entrypoint",

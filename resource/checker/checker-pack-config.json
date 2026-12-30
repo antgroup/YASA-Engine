@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -96,6 +95,15 @@
       "sanitizer"
     ],
     "description": "Express 污点追踪"
+  },
+  {
+    "checkerPackId": "taint-flow-fastify",
+    "checkerIds": [
+      "taint_flow_fastify_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Fastify 污点追踪规则包"
   },
   {
     "checkerPackId": "taint-flow-nodejs-cli",
