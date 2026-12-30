@@ -128,67 +128,43 @@ function adjustASTNode(sourceunit: any): void {
   const visited = new Set()
   visited.add(sourceunit)
   const worklist = [sourceunit]
+  const enqueueChild = (parent: any, child: any): void => {
+    if (!child?.type || visited.has(child)) return
+    visited.add(child)
+    if (child.type === 'FunctionDefinition') {
+      child.name = getFunctionDisplayName(child, parent)
+    } else if (child.type === 'ClassDefinition') {
+      child.name =
+        child.id?.name ??
+        `<anonymousFunc_${child.loc?.start?.line}_${child.loc?.start?.column}_${child.loc?.end?.line}_${child.loc?.end?.column}>`
+    }
+    child.parent = parent
+    if (!child.loc) child.loc = {}
+    if (!skipSourcefile && sourcefile !== null) child.loc.sourcefile = sourcefile
+    worklist.push(child)
+  }
+
+  const enqueueArray = (parent: any, children: unknown): void => {
+    if (!Array.isArray(children)) return
+    for (let i = 0; i < children.length; i++) enqueueChild(parent, children[i])
+  }
+
   // 使用索引访问元素，避免 shift() 的 O(n) 开销
-  let index = 0
-
-  while (index < worklist.length) {
-    const node = worklist[index++]
-
-    // 直接使用 for...in 遍历属性，避免 Object.keys() 创建数组的开销
+  for (let index = 0; index < worklist.length; index++) {
+    const node = worklist[index]
     for (const prop in node) {
-      // 跳过原型链上的属性
       if (!Object.prototype.hasOwnProperty.call(node, prop)) continue
+      const child = node[prop]
+      if (!child || typeof child !== 'object') continue
 
-      const subNode = node[prop]
-      // 跳过 null、undefined、非对象类型
-      if (!subNode || typeof subNode !== 'object') continue
-
-      if (subNode.type) {
-        const nodeType = subNode.type
-        // 使用 visited Set 避免重复处理已访问的节点
-        if (!visited.has(subNode)) {
-          if (nodeType === 'FunctionDefinition') {
-            subNode.name = getFunctionDisplayName(subNode, node)
-          } else if (nodeType === 'ClassDefinition') {
-            subNode.name =
-              subNode.id?.name ??
-              `<anonymousFunc_${subNode?.loc?.start?.line}_${subNode?.loc?.start?.column}_${subNode?.loc?.end?.line}_${subNode?.loc?.end?.column}>`
-          }
-          subNode.parent = node
-          if (!subNode.loc) {
-            subNode.loc = {}
-          }
-          // 只在需要时设置 sourcefile（不跳过且 sourcefile 不为 null）
-          if (!skipSourcefile && sourcefile !== null) {
-            subNode.loc.sourcefile = sourcefile
-          }
-          worklist.push(subNode)
-          visited.add(subNode)
-        }
-      } else if (Array.isArray(subNode)) {
-        const arrLen = subNode.length
-        for (let i = 0; i < arrLen; i++) {
-          const sn = subNode[i]
-          if (sn?.type && !visited.has(sn)) {
-            if (sn.type === 'FunctionDefinition') {
-              sn.name = getFunctionDisplayName(sn, node)
-            } else if (sn.type === 'ClassDefinition') {
-              sn.name =
-                sn.id?.name ??
-                `<anonymousFunc_${sn?.loc?.start?.line}_${sn?.loc?.start?.column}_${sn?.loc?.end?.line}_${sn?.loc?.end?.column}>`
-            }
-            sn.parent = node
-            if (!sn.loc) {
-              sn.loc = {}
-            }
-            // 只在需要时设置 sourcefile（不跳过且 sourcefile 不为 null）
-            if (!skipSourcefile && sourcefile !== null) {
-              sn.loc.sourcefile = sourcefile
-            }
-            worklist.push(sn)
-            visited.add(sn)
-          }
-        }
+      if (prop === '_meta') {
+        // 注解和装饰器属于声明节点，其他元数据不参与 AST 遍历。
+        enqueueArray(node, child.annotations)
+        enqueueArray(node, child.decorators)
+      } else if (Array.isArray(child)) {
+        enqueueArray(node, child)
+      } else {
+        enqueueChild(node, child)
       }
     }
   }
