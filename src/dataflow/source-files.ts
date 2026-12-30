@@ -16,14 +16,14 @@ const DEFAULT_SOURCE_EXTENSIONS = new Set([
 
 export function collectProjectSourceFiles(rootDir: string): Map<string, string> {
   const files = new Map<string, string>()
-  collectSourceFiles(rootDir, files)
+  collectSourceFiles(rootDir, files, new Set())
   return files
 }
 
-function collectSourceFiles(currentPath: string, files: Map<string, string>): void {
-  let stat: fs.Stats
+function collectSourceFiles(currentPath: string, files: Map<string, string>, ancestors: Set<string>): void {
+  let stat: fs.BigIntStats
   try {
-    stat = fs.statSync(currentPath)
+    stat = fs.statSync(currentPath, { bigint: true })
   } catch (_err) {
     return
   }
@@ -34,13 +34,19 @@ function collectSourceFiles(currentPath: string, files: Map<string, string>): vo
   if (!stat.isDirectory()) return
   const baseName = path.basename(currentPath)
   if (DEFAULT_IGNORED_DIRS.has(baseName)) return
+  // stat follows links. Track the current branch only so independent aliases keep their paths.
+  let key: string
   let children: string[]
   try {
+    key = stat.ino === 0n ? fs.realpathSync(currentPath) : `${stat.dev}:${stat.ino}`
+    if (ancestors.has(key)) return
     children = fs.readdirSync(currentPath)
   } catch (_err) {
     return
   }
-  for (const child of children) collectSourceFiles(path.join(currentPath, child), files)
+  ancestors.add(key)
+  for (const child of children) collectSourceFiles(path.join(currentPath, child), files, ancestors)
+  ancestors.delete(key)
 }
 
 function collectSourceFile(filePath: string, files: Map<string, string>): void {
