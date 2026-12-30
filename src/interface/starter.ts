@@ -131,6 +131,7 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
 
   // 为了保证兼容性，目前 analyzer 只有 yasa analyzer 和 null 两种
   const analyzer = await initAnalyzer(dir, args, printf)
+  if (!analyzer && process.exitCode === ErrorCode.config_error) return
 
   if (Config.incrementalRuntime?.cacheDir) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
@@ -457,8 +458,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       Config.prefixPath = prefixPath
     })
     .optionsGroup('配置文件')
-    .option('--configFilePath <configFilePath>', '指定config配置文件路径（JSON格式）', (configFilePath: any) => {
-      loadConfig(configFilePath)
+    .option('--configFilePath <configFilePath>', '指定config配置文件路径（JSON格式）', (configFilePath: string) => {
+      if (!loadConfig(configFilePath, true)) {
+        initError = true
+        setExitCode(ErrorCode.config_error)
+      }
     })
     .optionsGroup('增量分析')
     .option('--intermediate-dir <directory>', '指定中间文件缓存目录路径', (intermediateDir: any) => {
@@ -966,27 +970,28 @@ function loadSource(absdirs: any) {
 
 /**
  * load the configuration file from the disk
- * @param {any} configfile - Path to configuration file
+ * @param configfile Path to the configuration file
+ * @param explicit Whether the path came from --configFilePath
+ * @returns {boolean} Whether loading succeeded or the optional file was absent
  */
-function loadConfig(configfile: any) {
-  let file = configfile || 'config.json'
-  if (!path.isAbsolute(file)) file = `${process.cwd()}/${file}`
-  if (file) {
-    try {
-      if (!fs.existsSync(file)) return
-      const cf = FileUtil.loadJSONfile(file)
-      if (cf) {
-        for (const x in cf) {
-          Config[x] = cf[x]
-        }
-      }
-    } catch (e: any) {
-      handleException(
-        e,
-        `ERROR: loading the configuration file failed: ${configfile}`,
-        `ERROR: loading the configuration file failed: ${configfile}`
-      )
+function loadConfig(configfile?: string, explicit = false): boolean {
+  const file = path.resolve(configfile ?? 'config.json')
+  if (!explicit && !fs.existsSync(file)) return true
+  try {
+    const cf = FileUtil.loadJSONfile(file)
+    if (!cf || typeof cf !== 'object' || Array.isArray(cf)) {
+      throw new Error('Expected a JSON object')
     }
+    for (const key of Object.keys(cf)) {
+      Config[key] = cf[key]
+    }
+    return true
+  } catch (error) {
+    const option = explicit ? '--configFilePath' : 'configuration file'
+    const detail = error instanceof Error ? error.message : String(error)
+    const message = `ERROR: Cannot load ${option} ${file}: ${detail}`
+    handleException(error, message, message)
+    return false
   }
 }
 
