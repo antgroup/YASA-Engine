@@ -43,10 +43,13 @@ describe('call graph entry points', () => {
 
   it('keeps callers whose directory contains the synthetic marker', () => {
     const graph = new Graph()
-    const owner = graph.addNode('orders/entry_point/report.js', definition('report', 'report.js', 1, 3))
+    const file = 'orders/entry_point/report.js'
+    const owner = graph.addNode(`report \\n[${file} : 1_3]`, definition('report', file, 1, 3))
     const target = graph.addNode('price', definition('price', 'price.js', 5, 8))
+    graph.addEdge(graph.addNode('<__entry_point__>', {}), owner, {})
     graph.addEdge(owner, target, {})
     assert.deepStrictEqual(roots(graph), ['report'])
+    assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(target.id, graph, []), [owner])
   })
 
   it('resolves a shared callee at most once per edge and node', () => {
