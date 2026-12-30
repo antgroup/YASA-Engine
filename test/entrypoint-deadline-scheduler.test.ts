@@ -14,7 +14,7 @@ describe('entrypoint deadline scheduler', () => {
   })
 
   it('allocates from actual remaining analysis budget', () => {
-    const plan = createDeadlinePlan({ outerDeadline: 1000, finalizationReserveMs: 100, exitReserveMs: 0 })
+    const plan = createDeadlinePlan({ outerDeadline: 1000, finalizationReserveMs: 100, exitReserveMs: 0 }, () => 400)
     assert.deepStrictEqual(plan.allocateAttempt(2, { configuredCapMs: 1000, now: 400 }), { deadline: 650, allocationMs: 250, remainingAttempts: 2 })
     assert.deepStrictEqual(plan.allocateAttempt(2, { configuredCapMs: 1000, now: 700 }), { deadline: 800, allocationMs: 100, remainingAttempts: 2 })
     assert.strictEqual(plan.allocateAttempt(1, { configuredCapMs: 1000, now: 900 }), null)
@@ -37,7 +37,7 @@ describe('entrypoint deadline scheduler', () => {
   })
 
   it('does not create zero-length attempts for null or zero caps', () => {
-    const plan = createDeadlinePlan({ outerDeadline: 1000, finalizationReserveMs: 100, exitReserveMs: 25 })
+    const plan = createDeadlinePlan({ outerDeadline: 1000, finalizationReserveMs: 100, exitReserveMs: 25 }, () => 400)
     assert.strictEqual(plan.allocateAttempt(1, { configuredCapMs: 0, now: 400 }), null)
     assert.strictEqual(plan.allocateAttempt(1, { configuredCapMs: null, now: 400 }), null)
   })
