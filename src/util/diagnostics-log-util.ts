@@ -217,12 +217,16 @@ function getProjectName(projectPath: string | null | undefined): string {
     return 'unknown'
   }
   const lastPart = parts[parts.length - 1]
-  // 如果是文件，返回文件名（不含扩展名）
-  if (lastPart.includes('.')) {
-    return path.basename(lastPart, path.extname(lastPart))
+  const extension = path.extname(lastPart)
+  if (!extension || normalizedPath.endsWith('/')) return lastPart
+
+  // 目录名也可能包含点，只有文件名才需要去掉扩展名。
+  try {
+    if (fs.statSync(projectPath).isDirectory()) return lastPart
+  } catch {
+    // 路径不可访问时沿用原有的文件名处理方式，避免影响日志写入。
   }
-  // 如果是目录，返回目录名
-  return lastPart
+  return path.basename(lastPart, extension)
 }
 
 /**
@@ -558,21 +562,12 @@ function logScanSummary(
   startTime?: Date | number | null,
   endTime?: Date | number | null
 ): void {
-  // 获取项目路径
-  const projectPath =
-    analyzer?.options?.sourcePath ||
-    analyzer?.options?.sourceFile ||
-    Config.sourcePath ||
-    (Config.single && Config.maindir ? Config.maindir : null) ||
-    Config.maindir ||
-    process.cwd()
-
-  const projectName = getProjectName(projectPath)
   const scanSummary = generateScanSummary(analyzer, performanceTracker, startTime, endTime)
   const ruleConfigContent = getRuleConfigContent()
   const { finalStartTime, finalEndTime } = calculateTimes(performanceTracker, startTime, endTime)
 
   // 解析 scanSummary 获取关键字段
+  let projectName = 'unknown'
   let yasaVersion = 'unknown'
   let totalTime = 0
   let lineCount = 0
@@ -580,6 +575,7 @@ function logScanSummary(
 
   try {
     const summaryObj = JSON.parse(scanSummary)
+    projectName = summaryObj.projectName || 'unknown'
     yasaVersion = summaryObj.yasaVersion || 'unknown'
     totalTime = summaryObj.totalTimeMs || 0
     lineCount = summaryObj.lineCount || 0
