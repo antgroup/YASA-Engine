@@ -742,9 +742,9 @@ class BaseParser {
         sourceCodeCache.set(filepath, fileContent.split(/\n/))
       }
     }
-    options.sourcefile = options.sourcefile || filepath
-
-    return this.parseFile(filepath, fileContent, options, config, sourceCodeCache)
+    // 同一组解析选项可供多个文件复用，默认路径只对本次调用生效。
+    const fileOptions = { ...options, sourcefile: options.sourcefile || filepath }
+    return this.parseFile(filepath, fileContent, fileOptions, config, sourceCodeCache)
   }
 
   /**
