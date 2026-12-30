@@ -14,6 +14,7 @@ const { Graph } = require('../../util/graph')
 const logger = require('../../util/logger')(__filename)
 const sourceLine = require('../../engine/analyzer/common/source-line')
 const { performanceTracker } = require('../../util/performance-tracker')
+const syntheticEntryPointId = '<__entry_point__>'
 
 /**
  *
@@ -580,7 +581,7 @@ function getAllEntryPointsUsingCallGraph(callGraph: any, analyzer?: any): any[] 
 
   const calledDefinitions = new Set<string>()
   for (const edge of callGraph.edges.values()) {
-    if (edge.sourceNodeId === '<__entry_point__>') continue
+    if (edge.sourceNodeId === syntheticEntryPointId) continue
     const target = callGraph.nodes.get(edge.targetNodeId)
     if (!target) continue
     const { funcDef } = restoreNodeFromReferences(target, astManager)
@@ -836,7 +837,7 @@ function getFclosEntryPointsUsingCallGraphByTargetNode(
         thisNodeAST &&
         targetNodeAST &&
         callGraph.edges.get(ek)?.sourceNodeId &&
-        callGraph.edges.get(ek)?.sourceNodeId !== '<__entry_point__>' &&
+        callGraph.edges.get(ek)?.sourceNodeId !== syntheticEntryPointId &&
         targetNodeAST.loc?.sourcefile &&
         targetNodeAST.loc?.start?.line &&
         targetNodeAST.loc?.end?.line &&

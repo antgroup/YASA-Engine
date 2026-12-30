@@ -41,6 +41,14 @@ describe('call graph entry points', () => {
     assert.deepStrictEqual(getFclosEntryPointsUsingCallGraphByTargetNode(leaf.id, graph, []), [root])
   })
 
+  it('keeps callers whose directory contains the synthetic marker', () => {
+    const graph = new Graph()
+    const owner = graph.addNode('orders/entry_point/report.js', definition('report', 'report.js', 1, 3))
+    const target = graph.addNode('price', definition('price', 'price.js', 5, 8))
+    graph.addEdge(owner, target, {})
+    assert.deepStrictEqual(roots(graph), ['report'])
+  })
+
   it('resolves a shared callee at most once per edge and node', () => {
     const graph = new Graph()
     const { funcDef, funcSymbol } = definition('round', 'math.js', 1, 3)
