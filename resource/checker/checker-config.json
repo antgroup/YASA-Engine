@@ -179,6 +179,11 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "python_ssrf_checker",
+    "checkerPath": "checker/taint/python/python-ssrf-checker.ts",
+    "description": "Python SSRF (Server-Side Request Forgery) checker with URL-context and guard awareness (CWE-918)"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
