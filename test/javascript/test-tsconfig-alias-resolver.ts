@@ -58,6 +58,35 @@ describe('TypeScriptAliasResolver', () => {
     assert.strictEqual(resolver?.resolveScannedModulePath('@app/common/util', modules), path.join(root, 'src/common/util.ts'))
   })
 
+  it('resolves paths under baseUrl even when a matching module exists beside tsconfig', () => {
+    const root = createProject(
+      { compilerOptions: { baseUrl: './app/src', paths: { '@app/*': ['app/*'] } } },
+      { 'app/util.ts': 'export const name = 1', 'app/src/app/util.ts': 'export const name = 2' }
+    )
+    const expected = path.join(root, 'app/src/app/util.ts')
+    const modules = new Map([
+      [path.join(root, 'app/util.ts'), {}],
+      [expected, {}],
+    ])
+    const resolver = TypeScriptAliasResolver.load(root)
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('@app/util', modules), expected)
+    modules.delete(expected)
+    assert.strictEqual(resolver?.resolveScannedModulePath('@app/util', modules), undefined)
+  })
+
+  it('uses the effective baseUrl when paths come from an extended config', () => {
+    const root = createProject(
+      { extends: './configs/base.json', compilerOptions: { baseUrl: './app' } },
+      { 'configs/base.json': JSON.stringify({ compilerOptions: { paths: { '@common': ['common'] } } }) }
+    )
+    const resolver = TypeScriptAliasResolver.load(root)
+    const expected = path.join(root, 'app/common/index.ts')
+    const modules = new Map([[expected, {}]])
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('@common', modules), expected)
+  })
+
   it('uses jsconfig when tsconfig is absent', () => {
     const root = createProject({ compilerOptions: { baseUrl: './app' } }, {}, 'jsconfig.json')
     const module = {}

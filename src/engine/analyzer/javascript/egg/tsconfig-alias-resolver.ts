@@ -53,7 +53,8 @@ export class TypeScriptAliasResolver {
     const baseUrl = options.baseUrl
     if (baseUrl && !this.isWithinProject(resolvedProjectRoot, baseUrl)) return undefined
     const safeBaseUrl = baseUrl
-    const pathsBasePath = options.pathsBasePath || safeBaseUrl || resolvedProjectRoot
+    // TypeScript 优先相对 baseUrl 解析 paths，未设置时才使用声明 paths 的配置目录。
+    const pathsBasePath = safeBaseUrl ?? options.pathsBasePath ?? resolvedProjectRoot
     if (!this.isWithinProject(resolvedProjectRoot, pathsBasePath)) return undefined
     const pathMappings = TypeScriptAliasResolver.readPathMappings(options.paths)
     if (!safeBaseUrl && pathMappings.length === 0) return undefined
