@@ -1796,8 +1796,8 @@ export function loadAnalyzerCache(analyzer: any, cacheId?: string, sourcePath?: 
     yasaLog(`[LOAD CACHE]Analyzer cache loaded successfully from ${cacheBasePath}`)
     return true
   } catch (err: any) {
-    yasaError(`[LOAD CACHE]Failed to load analyzer cache: ${err.message}`)
-    return false
+    // Restoration may already have replaced parts of the analyzer. Only a clean miss can start a fresh scan.
+    throw new Error(`[LOAD CACHE]Failed to load analyzer cache: ${err.message}`)
   }
 }
 

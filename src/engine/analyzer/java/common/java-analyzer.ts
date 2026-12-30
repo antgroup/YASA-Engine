@@ -3657,7 +3657,7 @@ class JavaAnalyzer extends Analyzer {
     await this.scanPackages(dir)
     if (!Config.miniSaveContextEnvironment) {
       this.assembleClassMap(this.topScope.context.packages)
-      if (!Config.loadContextEnvironment) {
+      if (!this.contextEnvironmentLoaded) {
         JavaInitializer.addClassProto(this.classMap, this.topScope.context.packages, this)
       }
     }
