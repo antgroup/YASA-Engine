@@ -120,7 +120,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.change-impact.json",
     "test-change-impact": "npx mocha --require tsx/cjs tools/change-impact/impact-lookup.test.ts",
     "test-entrypoint-deadline-budget": "npx mocha --require tsx/cjs test/entrypoint-deadline-budget.test.ts",
-    "test-entrypoint-deadline-scheduler": "npx mocha --require tsx/cjs test/entrypoint-deadline-scheduler.test.ts"
+    "test-entrypoint-deadline-scheduler": "npx mocha --require tsx/cjs test/entrypoint-deadline-scheduler.test.ts",
+    "test-python-langflow-cve": "npx mocha --require tsx/cjs test/python/test-python-langflow-cve-2025-3248.ts"
   },
   "install": "npm install",
   "files": [

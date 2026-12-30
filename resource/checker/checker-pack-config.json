@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -206,5 +205,12 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "python-langflow-cve-2025-3248",
+    "checkerIds": [
+      "python_langflow_cve_2025_3248_checker"
+    ],
+    "description": "CVE-2025-3248 Langflow validate/code 未认证检查"
   }
 ]

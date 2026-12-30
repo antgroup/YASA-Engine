@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "python_langflow_cve_2025_3248_checker",
+    "checkerPath": "checker/taint/python/python-langflow-cve-2025-3248-checker.ts",
+    "description": "CVE-2025-3248 Langflow validate/code 路由未认证代码执行检查器",
+    "demoRuleConfigPath": ""
   }
 ]
