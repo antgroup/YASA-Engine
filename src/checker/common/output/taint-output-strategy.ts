@@ -2,6 +2,7 @@ import type { IResultManager } from '../../../engine/analyzer/common/result-mana
 import type { IConfig } from '../../../config'
 import type { TaintFinding } from '../../../engine/analyzer/common/common-types'
 import type { SarifLocation } from '../../../engine/analyzer/common/sarif'
+import { resolveCallSiteLocation } from '../../../util/graph'
 
 const _ = require('lodash')
 const path = require('path')
@@ -676,18 +677,14 @@ class TaintOutputStrategy extends OutputStrategy {
           edges: callgraph.getEdgesAsArray().map((node: any) => {
             const res: any = {}
             const { id, sourceNodeId, targetNodeId, opts } = node
-            // 从 callSiteNodehash 还原 callSite
-            let callSite = opts?.callSite
-            if (opts?.callSiteNodehash && (callgraph as any).astManager) {
-              callSite = (callgraph as any).astManager.get(opts.callSiteNodehash)
-            }
-            if (callSite?.loc) {
+            const loc = resolveCallSiteLocation(opts, callgraph.astManager)
+            if (loc) {
               res.location = prepareLocation(
-                callSite.loc.start?.line,
-                callSite.loc.start?.column,
-                callSite.loc.end?.line,
-                callSite.loc.end?.column,
-                callSite.loc.sourcefile
+                loc.start?.line,
+                loc.start?.column,
+                loc.end?.line,
+                loc.end?.column,
+                loc.sourcefile
               )
             }
             res.id = id

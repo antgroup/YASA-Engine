@@ -31,6 +31,15 @@ interface EdgeCallSiteOpts {
   candidateId?: string
 }
 
+/** JSON 与 SARIF 导出共用。AST 缺失或没有位置时沿用建边时保存的位置。 */
+export function resolveCallSiteLocation(
+  opts: EdgeCallSiteOpts | undefined,
+  astManager?: { get(hash: string): { loc?: CallSiteLoc } | null | undefined }
+): CallSiteLoc | undefined {
+  const ast = opts?.callSiteNodehash ? astManager?.get(opts.callSiteNodehash) : undefined
+  return ast?.loc ?? opts?.callSite?.loc
+}
+
 /**
  *
  */
@@ -165,13 +174,9 @@ class GraphClass {
       .reduce(
         (acc, [key, value]) => {
           const { opts, ...otherField } = value
-          // 从 callSiteNodehash 还原 callSite
-          // eslint-disable-next-line prefer-const
-          let { callSite, ...rest } = opts
-          if (opts.callSiteNodehash && astManager) {
-            callSite = astManager.get(opts.callSiteNodehash)
-          }
-          acc[key] = { ...otherField, callSite: { loc: callSite?.loc }, ...rest }
+          const { callSite: _callSite, ...rest } = opts
+          const loc = resolveCallSiteLocation(opts, astManager)
+          acc[key] = { ...otherField, callSite: { loc }, ...rest }
           return acc
         },
         {} as Record<string, any>
