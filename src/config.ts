@@ -24,6 +24,7 @@ export interface IConfig {
   envMode?: string
   fpRate?: string
   error_tolerance_factor?: number
+  failOnFindings?: boolean
 
   // AST Dump
   dumpAST?: boolean
@@ -124,6 +125,7 @@ const configObject: IConfig = {
   //* *****************************  general ***************************
   YASA_MEMORY: 8192,
   envMode: 'debug', // debug|release
+  failOnFindings: false,
   fpRate: 'low', // false positive rate
   error_tolerance_factor: 5, // 0-10, the higher number means greater tolerance (0 for no tolerance, default is 5)
 
