@@ -121,9 +121,8 @@ class QidUnifyUtil {
    * 类的实例会表示成*.<instance_xxx_xxx_..._endtag>.,去掉instance标签
    */
   removeInstance(): QidUnifyUtil {
-    // 匹配以 <instance_ 开头，以 _endtag> 结尾的字符串（中间可能包含 >，但不包含 .）
-    // 使用非贪婪匹配 [^.]*? 来匹配最短的从 <instance_ 到 _endtag> 的内容，排除 .
-    this.value = this.value.replace(/<instance_[^.]*?_endtag>/g, '')
+    // 标签中的实例签名可能包含文件名中的点（如 foo.controller.ts），不能按 [^.] 截断
+    this.value = this.value.replace(/<instance_.*?_endtag>/g, '')
     return this
   }
 
@@ -131,7 +130,7 @@ class QidUnifyUtil {
    * 流敏感给不同符号值制作拷贝时会添加<copied>标签
    */
   removeCopied(): QidUnifyUtil {
-    this.value = this.value.replace(/<copied[^.]*?_endtag>/g, '')
+    this.value = this.value.replace(/<copied.*?_endtag>/g, '')
     return this
   }
 
@@ -139,7 +138,7 @@ class QidUnifyUtil {
    * 统一去掉cloned
    */
   removeCloned(): QidUnifyUtil {
-    this.value = this.value.replace(/<cloned[^.]*?_endtag>/g, '')
+    this.value = this.value.replace(/<cloned.*?_endtag>/g, '')
     return this
   }
 
