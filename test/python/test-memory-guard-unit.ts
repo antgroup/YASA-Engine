@@ -1,72 +1,80 @@
-import { describe, it } from 'mocha'
+import { afterEach, beforeEach, describe, it } from 'mocha'
+import type { IResultManager } from '../../src/engine/analyzer/common/result-manager'
+import * as os from 'os'
 import * as path from 'path'
 import * as fs from 'fs'
 import * as assert from 'assert'
 
 // 单入口内存护栏 flush 单元测试：手工塞入 finding 验证 flushFindingsToReport 正确产出 sarif
-import { flushFindingsToReport, createMemoryGuardState, resetForEntryPoint, probeMemoryAndUpdate } from '../../src/engine/analyzer/common/memory-guard/entrypoint-memory-guard'
+import {
+  flushFindingsToReport,
+  createMemoryGuardState,
+  resetForEntryPoint,
+  probeMemoryAndUpdate,
+} from '../../src/engine/analyzer/common/memory-guard/entrypoint-memory-guard'
+
+const ResultManager = require('../../src/engine/analyzer/common/result-manager') as new () => IResultManager
+const Config = require('../../src/config')
 
 describe('memory-guard unit', function () {
   this.timeout(60000)
 
-  it('flushFindingsToReport writes sarif when resultManager has findings', function () {
-    const reportDir = path.resolve(__dirname, 'report-memory-guard-unit')
-    if (fs.existsSync(reportDir)) {
-      fs.rmSync(reportDir, { recursive: true })
-    }
-    fs.mkdirSync(reportDir, { recursive: true })
+  describe('report flushing', () => {
+    let reportDir: string
+    let previousReportDir: string | undefined
 
-    // 构造极简 ResultManager：findings['taintflow'] = [finding]
-    const fakeFinding = {
-      type: 'taint_flow_test',
-      line: 1,
-      node: { loc: { sourcefile: 'fake.py', start: { line: 1, column: 0 }, end: { line: 1, column: 1 } }, _meta: { nodehash: 'fake' } },
-      issuecause: 'unit-test',
-      entry_fclos: { qid: 'fake.qid' },
-      entrypoint: { attribute: ['test'] },
-      sinkAttribute: ['test'],
-      matchedSanitizerTags: [],
-      argNode: undefined,
-      trace: [{ file: 'fake.py', line: 1, tag: 'TEST', str: 'unit test', affectedNodeName: 'fake' }],
-    }
-    const resultManager = {
-      findings: { taintflow: [fakeFinding] },
-      getFindings() { return this.findings },
-      clearFindings() { this.findings = {} },
-      newFinding(f: any) { (this.findings.taintflow ||= []).push(f) },
-    }
+    beforeEach(() => {
+      previousReportDir = Config.reportDir
+      reportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-memory-guard-'))
+      Config.reportDir = reportDir
+    })
 
-    const Config = require('../../src/config')
-    Config.reportDir = reportDir
-    const total = flushFindingsToReport(resultManager as any, Config)
-    assert.ok(total > 0, `expected flush to write findings, got total=${total}`)
-    const sarifPath = path.join(reportDir, 'report.sarif')
-    assert.ok(fs.existsSync(sarifPath), 'sarif file should exist after flush')
-    const sarif = JSON.parse(fs.readFileSync(sarifPath, 'utf-8'))
-    const results = sarif?.runs?.[0]?.results ?? []
-    assert.ok(results.length > 0, `expected sarif results > 0, got ${results.length}`)
-    console.error(`[unit] flush OK: total=${total}, sarif results=${results.length}`)
-  })
+    afterEach(() => {
+      Config.reportDir = previousReportDir
+      fs.rmSync(reportDir, { recursive: true, force: true })
+    })
 
-  it('flushFindingsToReport returns 0 without writing sarif when resultManager is empty', function () {
-    const reportDir = path.resolve(__dirname, 'report-memory-guard-unit-empty')
-    if (fs.existsSync(reportDir)) {
-      fs.rmSync(reportDir, { recursive: true })
-    }
-    fs.mkdirSync(reportDir, { recursive: true })
-    const resultManager = {
-      findings: {},
-      getFindings() { return this.findings },
-      clearFindings() { this.findings = {} },
-      newFinding() {},
-    }
-    const Config = require('../../src/config')
-    Config.reportDir = reportDir
-    const total = flushFindingsToReport(resultManager as any, Config)
-    assert.strictEqual(total, 0)
-    const sarifPath = path.join(reportDir, 'report.sarif')
-    assert.ok(!fs.existsSync(sarifPath), 'no sarif should be written for empty findings')
-    console.error('[unit] empty-flush OK: total=0, no sarif')
+    it('flushFindingsToReport writes sarif when resultManager has findings', function () {
+      const fakeFinding = {
+        type: 'taint_flow_test',
+        line: 1,
+        node: {
+          loc: { sourcefile: 'fake.py', start: { line: 1, column: 0 }, end: { line: 1, column: 1 } },
+          _meta: { nodehash: 'fake' },
+        },
+        issuecause: 'unit-test',
+        entry_fclos: { qid: 'fake.qid' },
+        entrypoint: { attribute: ['test'] },
+        sinkAttribute: ['test'],
+        matchedSanitizerTags: [],
+        argNode: undefined,
+        trace: [{ file: 'fake.py', line: 1, tag: 'TEST', str: 'unit test', affectedNodeName: 'fake' }],
+      }
+      const resultManager = new ResultManager()
+      resultManager.newFinding(fakeFinding, 'taintflow')
+      const total = flushFindingsToReport(resultManager, Config)
+      assert.strictEqual(total, 1)
+      assert.deepStrictEqual(resultManager.getFindings(), {})
+      assert.strictEqual(resultManager.dedupIndex.taintflow.length, 1)
+      assert.strictEqual(resultManager.sarifResultsAccumulator.taintflow.runs[0].results.length, 1)
+      const sarifPath = path.join(reportDir, 'report.sarif')
+      assert.ok(fs.existsSync(sarifPath), 'sarif file should exist after flush')
+      const sarif = JSON.parse(fs.readFileSync(sarifPath, 'utf-8'))
+      const results = sarif?.runs?.[0]?.results ?? []
+      assert.strictEqual(results.length, 1)
+      console.error(`[unit] flush OK: total=${total}, sarif results=${results.length}`)
+    })
+
+    it('flushFindingsToReport returns 0 without writing sarif when resultManager is empty', function () {
+      const resultManager = new ResultManager()
+      const total = flushFindingsToReport(resultManager, Config)
+      assert.deepStrictEqual(resultManager.sarifResultsAccumulator, {})
+      assert.deepStrictEqual(resultManager.dedupIndex, {})
+      assert.strictEqual(total, 0)
+      const sarifPath = path.join(reportDir, 'report.sarif')
+      assert.ok(!fs.existsSync(sarifPath), 'no sarif should be written for empty findings')
+      console.error('[unit] empty-flush OK: total=0, no sarif')
+    })
   })
 
   it('probeMemoryAndUpdate respects 200ms throttle and sets exceeded over delta limit', function () {
@@ -110,7 +118,6 @@ describe('memory-guard unit', function () {
   })
 
   it('createMemoryGuardState reads deltaLimitMb from Config', function () {
-    const Config = require('../../src/config')
     const original = Config.entrypointMemoryLimitDeltaMB
     try {
       Config.entrypointMemoryLimitDeltaMB = 999
