@@ -122,6 +122,90 @@
           "values": ["0"],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.args.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.form.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.headers.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.cookies.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.files.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.values.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "request.json.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.args.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.form.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.headers.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.cookies.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.files.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.values.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "flask.request.json.get",
+          "values": ["0"],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
@@ -168,20 +252,8 @@
           "scopeFunc": "all"
         },
         {
-          "fsig": "execute",
-          "args": ["*"],
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
           "fsig": "raw",
           "args": ["*"],
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
-          "fsig": "get",
-          "args": ["0"],
           "scopeFile": "all",
           "scopeFunc": "all"
         },
@@ -195,11 +267,6 @@
       "TaintSource": [
         {
           "path": "debug_port",
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
-          "path": "path",
           "scopeFile": "all",
           "scopeFunc": "all"
         },
@@ -325,11 +392,6 @@
         },
         {
           "path": "headers",
-          "scopeFile": "all",
-          "scopeFunc": "all"
-        },
-        {
-          "path": "value",
           "scopeFile": "all",
           "scopeFunc": "all"
         },
