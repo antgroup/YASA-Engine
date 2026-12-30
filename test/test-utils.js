@@ -93,44 +93,30 @@ function readExpectRes(expectResPath) {
   return res.toString()
 }
 
+// 工作区可能将 .result 转为 CRLF，而运行时的输出使用 LF。
+function splitBenchmarkResult(text) {
+  const chains = text.replace(/\r\n/g, '\n').split(/-+\s+\d+:\s+\w+-+\s/g).slice(1)
+  const last = chains.length - 1
+  if (last < 0) return { chains }
+
+  // 未输出统计段时保留最后一条记录，不把缺失的统计段当作空键。
+  const footer = /^={5,}[ \t]*\n[ \t]*(#[^:\n]+):[ \t]*(\d+)[ \t]*\n={5,}\s*$/m.exec(chains[last])
+  if (!footer) return { chains }
+  chains[last] = chains[last].slice(0, footer.index)
+  return { chains, count: [footer[1], footer[2]] }
+}
+
 function resolveFindingResult(resTxt) {
   let resMap = new Map()
 
   if (!resTxt || typeof resTxt !== 'string' || resTxt === '') return resMap
 
-  // 解析每个链路的开始字符串 形如------------- 1: taint_flow_egg_input-------------
-  const splitRegexStr = '-+\\s+\\d+:\\s+\\w+-+\\s'
-  const splitRegex = new RegExp(splitRegexStr, 'g')
-  let chains = resTxt.split(splitRegex)
-  // 解析entrypoint 形如
-  // entrypoint:
-  // {"filePath":"/sast-java/src/main/java/com/sast/astbenchmark/other_preference/MayTaintKind_001_T.java","functionName":"testcase","attribute":"HTTP","type":"functionCall","packageName":"com.sast.astbenchmark.other_preference.MayTaintKind_001_T","funcReceiverType":""}
-  const entrypointRegexStr = '^entrypoint:\\s*\\{.*\\}'
-  const entrypointRegex = new RegExp(entrypointRegexStr, 'm')
-  // 解析最后的统计结果 形如
-  // ==========================================================
-  //   #taint_flow_egg_input:50
-  // ==========================================================
-  const lastRegexStr = '^={5,}\\s.*\\s={5,}$'
-  const lastRegex = new RegExp(lastRegexStr, 'm')
-
-  // chains的第0个元素无用 最后一个元素包含链路数量信息
-  for (let i = 1; i < chains.length; i++) {
-    let chain = chains[i]
-    if (i === chains.length - 1) {
-      const matches = lastRegex.exec(chain)
-      const lastContent = Array.isArray(matches) ? matches[0] : ''
-      chain = chain.substring(0, chain.search(lastRegex))
-      resMap.set(getEntryPointName(chain, resMap), chain)
-      let chainsNumberArray = lastContent.replaceAll('=', '').trim().split('\n')
-      for (const chainNumber of chainsNumberArray) {
-        let entry = chainNumber.split(':')
-        resMap.set(entry[0], entry[1])
-      }
-    } else {
-      resMap.set(getEntryPointName(chain, resMap), chain)
-    }
+  const entrypointRegex = /^entrypoint:\s*\{.*\}/m
+  const { chains, count } = splitBenchmarkResult(resTxt)
+  for (const chain of chains) {
+    resMap.set(getEntryPointName(chain, resMap), chain)
   }
+  if (count) resMap.set(count[0], count[1])
 
   function getEntryPointName(chain, resMap) {
     const matches = entrypointRegex.exec(chain)
@@ -166,43 +152,13 @@ function resolveTestFindingResult(resTxt) {
 
   if (!resTxt || typeof resTxt !== 'string' || resTxt === '') return resMap
 
-  // 解析每个链路的开始字符串 形如------------- 1: taint_flow_egg_input-------------
-  const splitRegexStr = '-+\\s+\\d+:\\s+\\w+-+\\s'
-  const splitRegex = new RegExp(splitRegexStr, 'g')
-  let chains = resTxt.split(splitRegex)
-
-  // 解析最后的统计结果 形如
-  // ==========================================================
-  //   #taint_flow_egg_input:50
-  // ==========================================================
-  const lastRegexStr = '^={5,}\\s.*\\s={5,}$'
-  const lastRegex = new RegExp(lastRegexStr, 'm')
-
-  // chains的第0个元素无用 最后一个元素包含链路数量信息
-  for (let i = 1; i < chains.length; i++) {
-    let chain = chains[i]
-    if (i === chains.length - 1) {
-      const matches = lastRegex.exec(chain)
-      const lastContent = Array.isArray(matches) ? matches[0] : ''
-      chain = chain.substring(0, chain.search(lastRegex))
-      const testFileName = getTestFileName(chain)
-      if (!resMap.has(testFileName)) {
-        resMap.set(testFileName, [])
-      }
-      resMap.get(testFileName).push(chain)
-      let chainsNumberArray = lastContent.replaceAll('=', '').trim().split('\n')
-      for (const chainNumber of chainsNumberArray) {
-        let entry = chainNumber.split(':')
-        resMap.set(entry[0], entry[1])
-      }
-    } else {
-      const testFileName = getTestFileName(chain)
-      if (!resMap.has(testFileName)) {
-        resMap.set(testFileName, [])
-      }
-      resMap.get(testFileName).push(chain)
-    }
+  const { chains, count } = splitBenchmarkResult(resTxt)
+  for (const chain of chains) {
+    const testFileName = getTestFileName(chain)
+    if (!resMap.has(testFileName)) resMap.set(testFileName, [])
+    resMap.get(testFileName).push(chain)
   }
+  if (count) resMap.set(count[0], count[1])
 
   function getTestFileName(chain) {
     const regex = /File:[^\s]+\.py/g
