@@ -39,6 +39,24 @@ class GraphClass {
 
   edges: Map<string, GraphEdge>
 
+  #definitions?: DefinitionIndex
+
+  /** 索引随本轮建图创建和释放，不进入分析缓存。 */
+  withDefinitionIndex(astManager: AstLookup | undefined, build: () => void): void {
+    if (this.#definitions) return build()
+    this.#definitions = new DefinitionIndex(astManager)
+    try {
+      for (const node of this.nodes.values()) this.#definitions.record(node)
+      build()
+    } finally {
+      this.#definitions = undefined
+    }
+  }
+
+  hasDefinition(loc?: CallSiteLoc): boolean {
+    return this.#definitions?.has(loc) ?? false
+  }
+
   /**
    *
    */
@@ -64,6 +82,7 @@ class GraphClass {
     node_id = this.relativePathsInNodeId(node_id)
     const node: GraphNode = { id: node_id, opts }
     this.nodes.set(node_id, node)
+    this.#definitions?.record(node)
     return node
   }
 
@@ -202,6 +221,45 @@ class GraphClass {
     return {
       nodes: newNodes,
       edges: newEdges,
+    }
+  }
+}
+
+type AstLookup = { get(hash: string): { loc?: CallSiteLoc } | undefined | null }
+
+// 构建完整调用图时，按定义位置判断函数是否已经出现。不同符号可以指向同一位置。
+class DefinitionIndex {
+  private counts = new Map<string, number>()
+
+  private positions = new Map<string, string>()
+
+  constructor(private readonly astManager?: AstLookup) {}
+
+  private key(loc?: CallSiteLoc): string | undefined {
+    if (!loc?.start?.line || !loc.end?.line) return undefined
+    return JSON.stringify([loc.sourcefile, loc.start.line, loc.end.line])
+  }
+
+  has(loc?: CallSiteLoc): boolean {
+    const key = this.key(loc)
+    return key !== undefined && this.counts.has(key)
+  }
+
+  record(node: GraphNode): void {
+    const opts = node.opts
+    const def = opts?.funcDefNodehash && this.astManager ? this.astManager.get(opts.funcDefNodehash) : opts?.funcDef
+    const key = this.key(def?.loc)
+    const previous = this.positions.get(node.id)
+    if (previous === key) return
+    if (previous !== undefined) {
+      const count = this.counts.get(previous)!
+      if (count === 1) this.counts.delete(previous)
+      else this.counts.set(previous, count - 1)
+      this.positions.delete(node.id)
+    }
+    if (key !== undefined) {
+      this.positions.set(node.id, key)
+      this.counts.set(key, (this.counts.get(key) ?? 0) + 1)
     }
   }
 }
