@@ -179,6 +179,11 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_streamlit_input",
+    "checkerPath": "checker/taint/python/streamlit-taint-checker.ts",
+    "description": "python Streamlit框架 source、session_state 与 XSS/URL 汇点污点分析"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
