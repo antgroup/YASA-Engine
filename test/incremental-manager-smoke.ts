@@ -970,6 +970,75 @@ function testMultilineReplacementDiff(): void {
   assert.deepStrictEqual(ranges, [{ file: 'src/a.ts', startLine: 10, endLine: 11, kind: 'modified', oldStartLine: 10, oldEndLine: 11 }])
 }
 
+function testGitDiffPaths(): void {
+  const root = makeTempDir('cia-diff-paths')
+  try {
+    const diffFile = path.join(root, 'change.diff')
+    fs.writeFileSync(diffFile, [
+      '--- a/b/my file.ts\t2026-01-01 00:00:00 +0000',
+      '+++ b/b/my file.ts\t2026-01-02 00:00:00 +0000',
+      '@@ -1 +1 @@',
+      '-old',
+      '+new',
+      '--- /dev/null',
+      '+++ "b/src/\\344\\270\\255\\346\\226\\207\\t\\"test\\".ts"',
+      '@@ -0,0 +1 @@',
+      '+added',
+      '--- a/src/中文 test.ts\t',
+      '+++ /dev/null',
+      '@@ -2 +1,0 @@',
+      '-deleted',
+      '',
+    ].join('\r\n'))
+
+    assert.deepStrictEqual(parseUnifiedDiff(diffFile), [
+      { file: 'b/my file.ts', startLine: 1, endLine: 1, kind: 'modified', oldStartLine: 1, oldEndLine: 1 },
+      { file: 'src/中文\t"test".ts', startLine: 1, endLine: 1, kind: 'added' },
+      { file: 'src/中文 test.ts', startLine: 2, endLine: 2, kind: 'deleted' },
+    ])
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+function testQuotedGitPathSelectsImpactedCaller(): void {
+  const root = makeTempDir('cia-quoted-path')
+  try {
+    const cacheDir = path.join(root, 'cache')
+    const baseDir = path.join(cacheDir, 'base-report')
+    const sourcePath = path.join(root, 'src')
+    const diffFile = path.join(root, 'change.diff')
+    const dbPath = path.join(baseDir, 'dataflow.db')
+    fs.writeFileSync(diffFile, [
+      '--- "a/src/a b/\\344\\270\\255\\346\\226\\207.ts"\t',
+      '+++ "b/src/a b/\\344\\270\\255\\346\\226\\207.ts"\t',
+      '@@ -12 +12 @@',
+      '-old()',
+      '+new()',
+      '',
+    ].join('\n'))
+    writeBaseIncrementalIndex(cacheDir, sourcePath, baseDir)
+    writeEmptyDataflowDb(dbPath)
+    const db = new Database(dbPath)
+    try {
+      db.exec(`
+        INSERT INTO entrypoints VALUES (1, 'ep-a', 'src/a.ts', 'handlerA', 10, 20, 'http', 'express', 'GET');
+        INSERT INTO entrypoints VALUES (2, 'ep-b', 'src/b.ts', 'handlerB', 10, 20, 'http', 'express', 'GET');
+        INSERT INTO callgraph (ep_id, call_site_file, call_site_line) VALUES (1, 'src/a b/中文.ts', 12);
+        INSERT INTO callgraph (ep_id, call_site_file, call_site_line) VALUES (2, 'src/a b/other.ts', 12);
+      `)
+    } finally {
+      db.close()
+    }
+
+    const entryPoints = [makeEntryPoint('src/a.ts', 'handlerA', 10, 20), makeEntryPoint('src/b.ts', 'handlerB', 10, 20)]
+    const selected = applyIncrementalEntrypointAllowlist(entryPoints, { cacheDir, diffFile, mode: 'ep-only' }, sourcePath, path.join(root, 'report'))
+    assert.deepStrictEqual(selected.map((ep) => ep.functionName), ['handlerA'])
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
 function main(): void {
   testImpactFileFullHeadReturnsAllEntrypoints()
   testFallbackFullHeadReturnsAllEntrypoints()
@@ -997,6 +1066,8 @@ function main(): void {
   testFullFallbackMergedSarifUsesHeadReport()
   testCallchainJsonPlaceholderIsNotPublishedAsSarif()
   testMultilineReplacementDiff()
+  testQuotedGitPathSelectsImpactedCaller()
+  testGitDiffPaths()
   console.log('incremental-manager smoke passed')
 }
 
