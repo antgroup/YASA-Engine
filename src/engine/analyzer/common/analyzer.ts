@@ -1244,6 +1244,7 @@ class Analyzer extends BaseAnalyzer {
       const outPath = path.join(Config.reportDir, 'entrypoints.json')
       fs.writeFileSync(outPath, JSON.stringify(entryPointData, null, 2))
       logger.info(`EntryPoints dumped to ${outPath} (${entryPointData.entryPoints.length} entries)`)
+      this.dumpFrameworkMetadata(Config.reportDir, sourceRoot)
     }
 
     // dumpEntrypoint 模式跳过符号解释，但保留 endAnalyze 以兼容 dumpAllCG 等输出
@@ -1419,6 +1420,13 @@ class Analyzer extends BaseAnalyzer {
       this.checkerManager.checkAtStartOfAnalyze(this, null, null, null, null)
     }
   }
+
+  /**
+   * Optional diagnostic hook. Normal analysis and other analyzers remain unchanged.
+   * @param _reportDir Diagnostic output directory.
+   * @param _sourceRoot Analysis root.
+   */
+  protected dumpFrameworkMetadata(_reportDir: string, _sourceRoot: string): void {}
 
   /**
    *
