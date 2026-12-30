@@ -40,19 +40,21 @@ function loadDataflowCallHooks(): DataflowCallHooksModule {
  *
  * 不一致会导致同一逻辑 module 出现两份实例（src .ts 与 dist .js），module-scope
  * 变量（如 rules-basic-handler 的 preprocessReady）分裂，taint source mark 失效。
- * @param checkerPath
+ * @param mainFile - 入口文件路径
+ * @param isPkg - 是否为打包环境
+ * @returns {string} 项目根目录
  */
 function resolveProjectRootFromMainFile(mainFile: string | undefined, isPkg: boolean): string {
   if (typeof mainFile !== 'string') {
     return process.cwd()
   }
-  const srcIdx = mainFile.indexOf(`${path.sep}src${path.sep}`)
-  if (srcIdx > 0) {
-    return mainFile.slice(0, srcIdx)
-  }
-  const distIdx = mainFile.indexOf(`${path.sep}dist${path.sep}`)
-  if (distIdx > 0) {
-    return mainFile.slice(0, distIdx)
+  // 上层工作目录也可能叫 src 或 dist，只采用离入口文件最近的目录标记。
+  const entryIdx = Math.max(
+    mainFile.lastIndexOf(`${path.sep}src${path.sep}`),
+    mainFile.lastIndexOf(`${path.sep}dist${path.sep}`)
+  )
+  if (entryIdx > 0) {
+    return mainFile.slice(0, entryIdx)
   }
   if (isPkg) {
     // pkg 二进制路径没有 src/dist 标记时，只能从主文件目录兜底回退。
@@ -82,7 +84,7 @@ function resolveCheckerPath(checkerPath: string): string {
     if (fs.existsSync(srcTsPath)) return srcTsPath
   } else {
     // 开发模式：跟随主入口加载方式，避免 src/dist 双重实例
-    const mainFromDist = typeof mainFile === 'string' && mainFile.includes(`${path.sep}dist${path.sep}`)
+    const mainFromDist = mainFile.startsWith(path.join(projectRoot, 'dist') + path.sep)
     if (mainFromDist) {
       if (fs.existsSync(distJsPath)) return distJsPath
       if (fs.existsSync(srcTsPath)) return srcTsPath
