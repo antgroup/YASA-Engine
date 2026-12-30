@@ -73,7 +73,7 @@ function buildUASTGo(rootDir: string, options: GoAstBuilderOptions, uastOutputPa
  */
 async function parsePackage(rootDir: string, options: GoAstBuilderOptions) {
   const uastFilePath = resolveUastFilePath(options)
-  if (fs.existsSync(uastFilePath)) {
+  if (options.ASTFileOutput && fs.existsSync(uastFilePath)) {
     deleteUAST(uastFilePath)
   }
   try {
@@ -84,11 +84,14 @@ async function parsePackage(rootDir: string, options: GoAstBuilderOptions) {
     } catch (e1) {
       // eslint-disable-next-line prettier/prettier
       handleException(e1, `[go-ast-builder] 解析Go AST时发生错误`, `[go-ast-builder] 解析Go AST时发生错误`)
-      if (fs.existsSync(uastFilePath)) {
+      if (options.ASTFileOutput && fs.existsSync(uastFilePath)) {
         deleteUAST(uastFilePath)
       }
       return null
     }
+  } finally {
+    // 两次尝试共用一个目录，等流式解析完成后再清理。
+    cleanupTemporaryUast(uastFilePath, options)
   }
 }
 
@@ -105,7 +108,7 @@ async function parseLargePackage(rootDir: string, options: GoAstBuilderOptions, 
   if (options.dumpAST || options.dumpAllAST) {
     const { deleteParent } = require('../../../util/ast-util')
     deleteParent(data)
-  } else if (fs.existsSync(uastFilePath)) {
+  } else if (options.ASTFileOutput && fs.existsSync(uastFilePath)) {
     deleteUAST(uastFilePath)
   }
   return { packageInfo: data[0], moduleName: data[1] }
@@ -125,7 +128,7 @@ function parseSinglePackage(rootDir: string, options: GoAstBuilderOptions, uastF
   if (options.dumpAST || options.dumpAllAST) {
     const { deleteParent } = require('../../../util/ast-util')
     deleteParent(obj)
-  } else if (fs.existsSync(uastFilePath)) {
+  } else if (options.ASTFileOutput && fs.existsSync(uastFilePath)) {
     deleteUAST(uastFilePath)
   }
   return obj
@@ -147,6 +150,18 @@ function deleteUAST(uastFilePath: string) {
         )
       }
     })
+  }
+}
+
+// 仅清理由 resolveUastFilePath 创建的临时输出。保留调用方目录和请求导出的 AST。
+function cleanupTemporaryUast(uastFilePath: string, options: GoAstBuilderOptions): void {
+  if (options.ASTFileOutput) return
+  try {
+    fs.rmSync(uastFilePath, { force: true })
+    fs.rmdirSync(path.dirname(uastFilePath))
+  } catch (error) {
+    const message = '[go-ast-builder] 清理临时 UAST 输出时发生错误'
+    handleException(error, message, message)
   }
 }
 
@@ -199,12 +214,17 @@ function parseLargeJsonFile(filePath: string) {
  */
 function parseSingleFile(filepath: string, options?: GoAstBuilderOptions): any {
   const opts = { ...options, single: true }
-  const result = parseSinglePackage(filepath, opts, resolveUastFilePath(opts))
-  // 将数组格式 [packageInfo, moduleName] 转换为对象格式 { packageInfo, moduleName }
-  if (Array.isArray(result)) {
-    return { packageInfo: result[0], moduleName: result[1] }
+  const uastFilePath = resolveUastFilePath(opts)
+  try {
+    const result = parseSinglePackage(filepath, opts, uastFilePath)
+    // 将数组格式 [packageInfo, moduleName] 转换为对象格式 { packageInfo, moduleName }
+    if (Array.isArray(result)) {
+      return { packageInfo: result[0], moduleName: result[1] }
+    }
+    return result
+  } finally {
+    cleanupTemporaryUast(uastFilePath, opts)
   }
-  return result
 }
 
 /**
