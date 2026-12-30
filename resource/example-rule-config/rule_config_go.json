@@ -465,6 +465,483 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "Query",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "DefaultQuery",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetQuery",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "QueryArgs",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PostArgs",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PostForm",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PostFormArray",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "DefaultPostForm",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetPostForm",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetPostFormArray",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "FormValue",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "FormFile",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "MultipartForm",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Param",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetHeader",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Cookie",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Body",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetRawData",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "RequestBodyStream",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetRequest",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Path",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Host",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "URI",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "UserAgent",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "ClientIP",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "FullPath",
+          "calleeType": "*app.RequestContext",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "URI",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Body",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BodyBytes",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PostArgs",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "RequestURI",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Path",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "QueryString",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Method",
+          "calleeType": "*protocol.Request",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Get",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Peek",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Cookie",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "RequestURI",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Header",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "UserAgent",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Method",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "String",
+          "calleeType": "*protocol.RequestHeader",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "QueryArgs",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "QueryString",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Path",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "String",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "RequestURI",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "FullURI",
+          "calleeType": "*protocol.URI",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Peek",
+          "calleeType": "*protocol.Args",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PeekExists",
+          "calleeType": "*protocol.Args",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "PeekAll",
+          "calleeType": "*protocol.Args",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "QueryString",
+          "calleeType": "*protocol.Args",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "String",
+          "calleeType": "*protocol.Args",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
@@ -845,6 +1322,87 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "Bind",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindAndValidate",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindQuery",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindHeader",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindPath",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindForm",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindJSON",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindProtobuf",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "BindByContentType",
+          "calleeType": "*app.RequestContext",
+          "args": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "TaintSource": [
@@ -965,6 +1523,18 @@
         {
           "path": "Args",
           "className": "os",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "*app.RequestContext",
+          "path": "Request",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "*app.RequestContext",
+          "path": "Params",
           "scopeFile": "all",
           "scopeFunc": "all"
         }
