@@ -142,6 +142,15 @@
     "description": "Python Skill Script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-python-xxe",
+    "checkerIds": [
+      "python_xxe_checker",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python XXE (XML External Entity Injection) taint checker pack (CWE-611)"
+  },
+  {
     "checkerPackId": "antql-dataflow-inner",
     "checkerIds": [
       "antql_getbaseclass",
