@@ -274,16 +274,15 @@ class PerformanceTracker {
   }
 
   /**
-   * 计算分位数
-   * @param values - 数值数组
+   * 从已按升序排列的样本中读取分位数
+   * @param sorted - 已排序的数值数组
    * @param percentile - 分位数（0-100）
    * @returns {number} 分位数值
    */
-  private calculatePercentile(values: number[], percentile: number): number {
-    if (values.length === 0) {
+  private percentileFromSorted(sorted: readonly number[], percentile: number): number {
+    if (sorted.length === 0) {
       return 0
     }
-    const sorted = [...values].sort((a, b) => a - b)
     const index = Math.ceil((percentile / 100) * sorted.length) - 1
     return sorted[Math.max(0, Math.min(index, sorted.length - 1))]
   }
@@ -852,6 +851,15 @@ class PerformanceTracker {
   }
 
   /**
+   * 遍历样本求最大值，避免将整个数组展开为函数参数。
+   * @param values - 指令执行耗时
+   * @returns {number} 最大耗时，空数组返回 0
+   */
+  private calculateMax(values: number[]): number {
+    return values.length > 0 ? values.reduce((max, value) => Math.max(max, value)) : 0
+  }
+
+  /**
    * 计算平均净执行时间
    * @returns {{ avgExecutionTimePerInstruction: number; totalNetInstructionCount: number }} 平均执行时间和总净指令数
    */
@@ -902,22 +910,25 @@ class PerformanceTracker {
     const allExecutionTimes: number[] = []
     if (this.enableDetailedInstructionStats) {
       for (const netTimes of this.instructionStats.instructionNetTimes.values()) {
-        allExecutionTimes.push(...netTimes)
+        // 单个位置的样本数可能超过 JavaScript 函数的参数个数上限。
+        for (const time of netTimes) {
+          allExecutionTimes.push(time)
+        }
       }
     }
     allExecutionTimes.sort((a, b) => a - b)
-    const executionTime70Percent = this.calculatePercentile(allExecutionTimes, 70)
-    const executionTime99Percent = this.calculatePercentile(allExecutionTimes, 99)
-    const executionTime100Percent = this.calculatePercentile(allExecutionTimes, 100)
+    const executionTime70Percent = this.percentileFromSorted(allExecutionTimes, 70)
+    const executionTime99Percent = this.percentileFromSorted(allExecutionTimes, 99)
+    const executionTime100Percent = this.percentileFromSorted(allExecutionTimes, 100)
 
     const allExecutionCounts: number[] = []
     for (const count of this.instructionStats.instructionCounts.values()) {
       allExecutionCounts.push(count)
     }
     allExecutionCounts.sort((a, b) => a - b)
-    const executionTimes70Percent = this.calculatePercentile(allExecutionCounts, 70)
-    const executionTimes99Percent = this.calculatePercentile(allExecutionCounts, 99)
-    const executionTimes100Percent = this.calculatePercentile(allExecutionCounts, 100)
+    const executionTimes70Percent = this.percentileFromSorted(allExecutionCounts, 70)
+    const executionTimes99Percent = this.percentileFromSorted(allExecutionCounts, 99)
+    const executionTimes100Percent = this.percentileFromSorted(allExecutionCounts, 100)
 
     return {
       avgExecutionTimePerInstruction,
@@ -994,7 +1005,7 @@ class PerformanceTracker {
         if (netTimes.length === 0) {
           return null
         }
-        const netMaxTime = Math.max(...netTimes)
+        const netMaxTime = this.calculateMax(netTimes)
         const netAvgTime = this.calculateAverage(netTimes)
         return {
           locationKey,
@@ -1021,7 +1032,7 @@ class PerformanceTracker {
           locationKey,
           count,
           avgTime: this.calculateAverage(netTimes),
-          maxTime: netTimes.length > 0 ? Math.max(...netTimes) : 0,
+          maxTime: this.calculateMax(netTimes),
         }
       })
       .sort((a, b) => b.count - a.count)
