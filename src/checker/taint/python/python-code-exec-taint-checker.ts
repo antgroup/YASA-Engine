@@ -308,6 +308,15 @@ function pushAstChildren(rec: UnknownRecord, stack: unknown[]): void {
 }
 
 /**
+ * 判断 AST 节点是否为疑似模块白名单校验标识符
+ * @param rec AST 节点记录
+ * @returns {boolean} 是否匹配白名单命名
+ */
+function isAllowlistIdentifierNode(rec: UnknownRecord): boolean {
+  return rec.type === 'Identifier' && ALLOWLIST_HINT_RE.test(getStringField(rec, 'name') || '')
+}
+
+/**
  * 检查动态导入所在函数内是否存在位于调用前的显式模块白名单校验
  * @param scope 当前作用域
  * @param callLine 当前调用行号
@@ -317,12 +326,9 @@ function hasEnclosingImportAllowlistGuard(scope: unknown, callLine: number): boo
   const fnNode = findEnclosingFunctionNode(scope)
   if (!fnNode) return false
 
-  let hasIfCheck = false
-  let hasAllowlistName = false
+  const flags = { hasIfCheck: false, hasAllowlistName: false }
   const stack: unknown[] = [fnNode.body]
-  let steps = 0
-  while (stack.length > 0 && steps < 300) {
-    steps++
+  for (let steps = 0; stack.length > 0 && steps < 300; steps++) {
     const item = stack.pop()
     if (Array.isArray(item)) {
       stack.push(...item)
@@ -330,12 +336,9 @@ function hasEnclosingImportAllowlistGuard(scope: unknown, callLine: number): boo
     }
     const rec = asRecord(item)
     if (!rec || isAtOrAfterLine(rec, callLine)) continue
-
-    if (rec.type === 'IfStatement') hasIfCheck = true
-    if (rec.type === 'Identifier' && ALLOWLIST_HINT_RE.test(getStringField(rec, 'name') || '')) {
-      hasAllowlistName = true
-    }
-    if (hasIfCheck && hasAllowlistName) return true
+    flags.hasIfCheck = flags.hasIfCheck || rec.type === 'IfStatement'
+    flags.hasAllowlistName = flags.hasAllowlistName || isAllowlistIdentifierNode(rec)
+    if (flags.hasIfCheck && flags.hasAllowlistName) return true
     pushAstChildren(rec, stack)
   }
   return false
