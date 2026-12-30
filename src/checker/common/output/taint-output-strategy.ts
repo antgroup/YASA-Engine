@@ -371,6 +371,85 @@ function dedupBySourceSinkShortestTrace(taintFindings: TaintFinding[]): TaintFin
   return result
 }
 
+const PYTHON_TAINT_FINDING_TYPE = 'taint_flow_python_input'
+const FULL_CALL_GRAPH_MADE_ATTRIBUTE = 'fullCallGraphMade'
+
+/**
+ * 取 trace item 的起始位置键（file + 起始行列）
+ * @param item trace 中的一项（SOURCE / SINK 等）
+ * @returns {string | null} 没有文件 / 行号信息时返回 null
+ */
+function getTraceStartKey(item: TaintTraceItem | undefined): string | null {
+  const file = getTraceFileKey(item)
+  const line = item?.node?.loc?.start?.line ?? item?.line
+  if (!file || line == null) return null
+  const column = item?.node?.loc?.start?.column
+  return Array.isArray(line) ? `${file}:${line.join(',')}` : `${file}:${line}:${column ?? ''}`
+}
+
+/**
+ * 取 finding 的 sink 起始位置键：优先 finding.node 的 loc，否则 trace 末尾 tag=SINK 的 item
+ * @param finding 待取 sink 位置的 finding
+ * @returns {string | null} 没有 sink 位置信息时返回 null
+ */
+function getSinkStartKey(finding: TracePreserveFinding): string | null {
+  const loc = finding?.node?.loc
+  const file = loc?.sourcefile || finding?.sourcefile || ''
+  if (file && loc?.start?.line != null) {
+    return `${file}:${loc.start.line}:${loc.start.column ?? ''}`
+  }
+  const trace = finding?.trace
+  if (Array.isArray(trace)) {
+    for (let i = trace.length - 1; i >= 0; i--) {
+      if (trace[i]?.tag === 'SINK: ') return getTraceStartKey(trace[i])
+    }
+  }
+  return null
+}
+
+/**
+ * 入口函数 + source 起始位置 + sink 起始位置：同一入口函数下同一条 source → sink 的标识
+ * @param finding 待计算标识的 finding
+ * @returns {string | null} 入口函数或 source / sink 位置缺失时返回 null
+ */
+function getEntryFlowKey(finding: TracePreserveFinding): string | null {
+  const trace: TaintTraceItem[] | undefined = finding?.trace
+  if (!Array.isArray(trace)) return null
+  const sourceKey = getTraceStartKey(trace.find((item) => item?.tag === 'SOURCE: '))
+  const sinkKey = getSinkStartKey(finding)
+  if (!sourceKey || !sinkKey) return null
+  const entry = finding.entrypoint
+  const entryKey = `${entry?.filePath ?? ''}|${entry?.functionName ?? ''}|${entry?.funcReceiverType ?? ''}`
+  return `${entryKey}|${sourceKey}|${sinkKey}`
+}
+
+/**
+ * 入口函数已被框架 collector（HTTP / MCPTool / FunctionTool …）或规则文件采到的 Python finding，
+ * 不再以 fullCallGraphMade 兜底入口重复输出同一 source → sink 的流
+ * - 按「入口函数 + source 位置 + sink 位置」折叠，不要求 trace 一致：框架入口常经装饰器 wrapper 执行，trace 比兜底入口多几步
+ * - 只折叠兜底属性 fullCallGraphMade；没有真实入口结果的 fullCallGraphMade finding 原样保留，
+ *   框架入口经 wrapper 执行时可能漏掉兜底入口能找到的流，所以不能在入口层面去重
+ * - 其它语言原样透传
+ * @param taintFindings 输出前的全部 finding
+ * @returns {TaintFinding[]} 去重后的 finding 列表
+ */
+function dedupFullCallGraphMadeOfCollectedEntry(taintFindings: TaintFinding[]): TaintFinding[] {
+  if (!Array.isArray(taintFindings) || taintFindings.length === 0) return taintFindings
+  const isPythonFinding = (finding: TaintFinding): boolean => finding?.type === PYTHON_TAINT_FINDING_TYPE
+  const collectedKeys = new Set<string>()
+  for (const finding of taintFindings) {
+    if (!isPythonFinding(finding) || finding.entrypoint?.attribute === FULL_CALL_GRAPH_MADE_ATTRIBUTE) continue
+    const key = getEntryFlowKey(finding as TracePreserveFinding)
+    if (key) collectedKeys.add(key)
+  }
+  if (collectedKeys.size === 0) return taintFindings
+  return taintFindings.filter((finding) => {
+    if (!isPythonFinding(finding) || finding.entrypoint?.attribute !== FULL_CALL_GRAPH_MADE_ATTRIBUTE) return true
+    const key = getEntryFlowKey(finding as TracePreserveFinding)
+    return !key || !collectedKeys.has(key)
+  })
+}
+
 /**
  *
  */
@@ -402,7 +481,9 @@ class TaintOutputStrategy extends OutputStrategy {
       let callgraphFindings
       if (taintFindings) {
         const dedupStartedAt = Date.now()
-        const deduped = dedupBySourceSinkShortestTrace(taintFindings as TaintFinding[])
+        const deduped = dedupFullCallGraphMadeOfCollectedEntry(
+          dedupBySourceSinkShortestTrace(taintFindings as TaintFinding[])
+        )
         logger.info(`[outputFindings] strategy=taintflow phase=dedup raw=${rawFindingCount} output=${deduped.length} elapsed=${Date.now() - dedupStartedAt}ms`)
         allFindings[TaintOutputStrategy.outputStrategyId] = deduped
         taintFindings = deduped
@@ -706,4 +787,6 @@ registerDedupFunction(TaintOutputStrategy.outputStrategyId, TaintOutputStrategy.
 
 module.exports = TaintOutputStrategy
 module.exports.dedupBySourceSinkShortestTrace = dedupBySourceSinkShortestTrace
+module.exports.dedupFullCallGraphMadeOfCollectedEntry = dedupFullCallGraphMadeOfCollectedEntry
+module.exports.getEntryFlowKey = getEntryFlowKey
 module.exports.isDegenerateSubsequence = isDegenerateSubsequence
