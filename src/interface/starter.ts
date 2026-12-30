@@ -203,14 +203,19 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
     printf = logger.info.bind(logger)
   }
   let allFindings = null
-  const { resultManager } = analyzer.getCheckerManager()
+  const { resultManager, registered_checkers: checkers } = analyzer.getCheckerManager()
   if (resultManager && Config.reportDir) {
     const outputStrategyAutoRegister = new OutputStrategyAutoRegister()
     outputStrategyAutoRegister.autoRegisterAllStrategies()
     allFindings = resultManager.getFindings()
     const { yasaSeparator } = require('../util/format-util')
     yasaSeparator('outputFindings')
-    for (const outputStrategyId in allFindings) {
+    const strategyIds = new Set(Object.keys(allFindings))
+    // 污点检查与调用图等策略可并行启用，其他策略有结果不代表污点报告可以沿用。
+    if (Object.values(checkers ?? {}).some((checker: any) => checker.getStrategyId?.()?.includes('taintflow'))) {
+      strategyIds.add('taintflow')
+    }
+    for (const outputStrategyId of strategyIds) {
       const strategy = outputStrategyAutoRegister.getStrategy(outputStrategyId)
       if (strategy && typeof strategy.outputFindings === 'function') {
         const strategyStartedAt = Date.now()
@@ -218,12 +223,6 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
         const rawFindingCount = Array.isArray(strategyFindings) ? strategyFindings.length : 0
         strategy.outputFindings(resultManager, strategy.getOutputFilePath(), Config, printf)
         logger.info(`[outputFindings] strategy=${outputStrategyId} phase=total raw=${rawFindingCount} elapsed=${Date.now() - strategyStartedAt}ms`)
-      }
-    }
-    if (Object.keys(allFindings).length === 0) {
-      const taintStrategy = outputStrategyAutoRegister.getStrategy('taintflow')
-      if (taintStrategy && typeof taintStrategy.outputFindings === 'function') {
-        taintStrategy.outputFindings(resultManager, taintStrategy.getOutputFilePath(), Config, printf)
       }
     }
     yasaSeparator('')

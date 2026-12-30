@@ -65,6 +65,14 @@ class TaintChecker extends Checker {
   }
 
   /**
+   * 声明当前检查器的输出策略，供空结果扫描使用。
+   * @returns {string[]} 污点分析输出策略
+   */
+  getStrategyId(): string[] {
+    return ['taintflow']
+  }
+
+  /**
    * construct Taint flow finding detail info
    * @param finding
    */
