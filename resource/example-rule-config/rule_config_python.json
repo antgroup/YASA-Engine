@@ -523,12 +523,14 @@
           "fsig": "subprocess.run"
         },
         {
-          "args": ["*"],
+          "args": ["0"],
+          "keywordNames": ["args"],
           "attribute": "PythonCommandInjection",
           "fsig": "subprocess.Popen"
         },
         {
-          "args": ["*"],
+          "args": ["0"],
+          "keywordNames": ["cmd"],
           "attribute": "PythonCommandInjection",
           "fsig": "asyncio.create_subprocess_shell"
         },
