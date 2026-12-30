@@ -1,11 +1,14 @@
 """search_symbol FTS recall, semantic routing and interface expansion tests."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 
 from yasa_mcp.core.cache_status import CacheStatusMask
 from yasa_mcp.core.context import YasaMcpContext
+from yasa_mcp.repository.codegraph_repo import CodeGraphAnalysisRepository
 from yasa_mcp.service import code_search_service
 from yasa_mcp.util.codegraph_param_util import CodeGraphParamUtil
 
@@ -80,7 +83,7 @@ class _SymbolRepository:
     def search_symbol_nodes(self, match_query: str, *, limit: int = 0, offset: int = 0) -> list[dict]:
         self.matches.append(match_query)
         self.call_options.append((limit, offset))
-        return self.rows
+        return self.rows[offset:offset + limit] if limit else self.rows[offset:]
 
     def find_interface_implementations(self, **_kwargs):
         return [self._IMPL_RECORD]
@@ -175,14 +178,203 @@ def test_search_symbol_match_normalizes_fqn_separators_and_fts_operators() -> No
 
 
 @pytest.mark.anyio
-async def test_search_symbol_passes_paging_to_fts_repository(
+async def test_search_symbol_pages_follow_final_ranking(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    repository = _SymbolRepository([_node("file", "file", "foo.py", "foo.py", "foo.py")])
+    # BM25 ranks the prefix first, but the exact name wins in the final ranking.
+    repository = _SymbolRepository([
+        _node("cost", "function", "totalCost", "totalCost", "items.js", score=-10),
+        _node("sum", "function", "total", "total", "items.js", score=-9),
+    ])
     monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repository)
 
-    await code_search_service.search_symbol(
-        _context(tmp_path), "foo.py", "file", offset=3, max_results=2
+    pages = []
+    for offset in range(3):
+        result = await code_search_service.search_symbol(
+            _context(tmp_path), "total", offset=offset, max_results=1
+        )
+        pages.append([item.name for item in result.results])
+
+    assert pages == [["total"], ["totalCost"], []]
+    assert repository.call_options == [(100, 0), (101, 0), (102, 0)]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_offset_counts_unique_matches_after_kind_filter(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    repository = _SymbolRepository([
+        _node("file", "file", "run.py", "run.py", "run.py"),
+        _node("run", "function", "run", "run", "run.py", score=-10),
+        _node("run", "function", "run", "run", "run.py", score=-9),
+        _node("runner", "function", "runner", "runner", "run.py"),
+    ])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repository)
+
+    result = await code_search_service.search_symbol(
+        _context(tmp_path), "run", "function", offset=1, max_results=1
     )
 
-    assert repository.call_options == [(100, 3)]
+    assert [item.name for item in result.results] == ["runner"]
+    assert repository.call_options == [(101, 0)]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize(
+    "offset, limit, expected_call",
+    [
+        (1, 2, (101, 0)),
+        (10, 10, (110, 0)),
+        (99, 2, (199, 0)),
+        (100, 2, (100, 100)),
+        (901, 2, (100, 901)),
+        (149, 30, (299, 0)),
+        (150, 30, (150, 150)),
+    ],
+)
+async def test_search_symbol_bounds_recall_on_deep_pages(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, offset: int, limit: int, expected_call: tuple[int, int]
+) -> None:
+    rows = [_node(str(i), "file", f"foo{i:04}.py", f"foo{i:04}.py", f"foo{i:04}.py") for i in range(1100)]
+    repo = _SymbolRepository(rows)
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    result = await code_search_service.search_symbol(
+        _context(tmp_path), "foo", "file", offset=offset, max_results=limit
+    )
+    assert [item.name for item in result.results] == [row["name"] for row in rows[offset:offset + limit]]
+    assert repo.call_options == [expected_call]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_overlapping_terms_keep_best_score_and_fill_page(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class OverlappingRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query: str, **kwargs) -> list[dict]:
+            if "price" in match_query:
+                return [_node("sum", "function", "sum", "sum", "items.js", score=-12)]
+            return [
+                _node("sum", "function", "sum", "sum", "items.js", score=-10),
+                _node("tax", "function", "tax", "tax", "items.js", score=-11),
+                _node("fee", "function", "fee", "fee", "items.js", score=-9),
+            ]
+
+    repo = OverlappingRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    ctx = _context(tmp_path)
+    terms = ["cost", "price"]
+    page = await code_search_service.search_symbol(ctx, terms, max_results=3)
+    assert [item.name for item in page.results] == ["sum", "tax", "fee"]
+    tail = await code_search_service.search_symbol(ctx, terms, offset=1, max_results=2)
+    assert [item.name for item in tail.results] == ["tax", "fee"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("count, limit", [(11, 10), (99, 10), (100, 10), (101, 21), (150, 30)])
+async def test_search_symbol_pages_match_final_order_within_fts_budget(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, count: int, limit: int
+) -> None:
+    # The last raw hit ranks first. Every page must use the same candidate set.
+    rows = [_node(str(i), "function", f"total{i:03}", f"total{i:03}", "a.js") for i in range(count - 1)]
+    rows.append(_node("exact", "function", "total", "total", "z.js", score=-9))
+    repo = _SymbolRepository(rows)
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    ctx = _context(tmp_path)
+    full = await code_search_service.search_symbol(ctx, "total")
+    assert full.results[0].name == "total"
+    pages = []
+    for offset in range(0, count + limit, limit):
+        page = await code_search_service.search_symbol(ctx, "total", offset=offset, max_results=limit)
+        assert page.results == full.results[offset:offset + limit]
+        pages.extend(page.results)
+    assert pages == full.results
+
+
+@pytest.mark.anyio
+async def test_search_symbol_reranks_sqlite_hits_before_reading_source(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    db = tmp_path / "symbols.db"
+    with closing(sqlite3.connect(db)) as conn:
+        conn.executescript('''
+            CREATE TABLE nodes (
+                id TEXT PRIMARY KEY, kind TEXT, name TEXT, qualified_name TEXT, file_path TEXT,
+                language TEXT, start_line INT, start_column INT, end_line INT, end_column INT, signature TEXT
+            );
+            CREATE VIRTUAL TABLE nodes_fts USING fts5(id UNINDEXED, name, qualified_name, file_path, signature);
+        ''')
+        names = [f"total{i:03}" for i in range(99)] + ["total"]
+        conn.executemany(
+            "INSERT INTO nodes VALUES (?, 'function', ?, ?, ?, 'javascript', 1, 0, 1, 20, ?)",
+            [(name, name, name, name + ".js", "items quantity rate tax shipping" if name == "total" else "")
+             for name in names],
+        )
+        conn.execute("INSERT INTO nodes_fts SELECT id, name, qualified_name, file_path, signature FROM nodes")
+        conn.commit()
+
+    reads = []
+
+    def read_source(_project, location):
+        reads.append(location.file_path)
+        return "source"
+
+    with closing(CodeGraphAnalysisRepository(db)) as repo:
+        monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+        monkeypatch.setattr(code_search_service.file_util, "get_file_content_by_location", read_source)
+        match = CodeGraphParamUtil.build_search_symbol_match("total")
+        assert [row.name for row in repo.search_symbol_nodes(match, limit=1, offset=99)] == ["total"]
+        result = await code_search_service.search_symbol(
+            _context(tmp_path), "total", detail_level="full", offset=1, max_results=1
+        )
+        assert [item.name for item in result.results] == ["total000"]
+        assert reads == [Path("total000.js")]
+
+
+@pytest.mark.anyio
+async def test_search_symbol_pages_include_implementations_from_another_term(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class InterfaceRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query: str, **kwargs) -> list[dict]:
+            if "run" in match_query:
+                return [_node("m", "method", "run", "pkg::IFoo::run", "foo.py", 2)]
+            return [_node("iface", "interface", "IFoo", "pkg::IFoo", "foo.py")]
+
+    repo = InterfaceRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    pages = []
+    for offset in (0, 1, 2):
+        results = await code_search_service.search_symbol(
+            _context(tmp_path), ["run", "IFoo"], "function", offset=offset, max_results=1
+        )
+        pages.extend(item.qualified_name for item in results.results)
+    assert pages == ["pkg::IFoo::run", "pkg::FooImpl::run"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("terms", [["large", "small"], ["small", "large"]])
+async def test_search_symbol_applies_overflow_to_all_terms(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, terms: list[str]
+) -> None:
+    class MixedRepository(_SymbolRepository):
+        def search_symbol_nodes(self, match_query: str, *, limit: int = 0, offset: int = 0) -> list[dict]:
+            if "small" in match_query:
+                return [_node("one", "function", "small", "small", "b.py")][offset:]
+            return super().search_symbol_nodes(match_query, limit=limit, offset=offset)
+
+    rows = [_node(str(i), "function", f"f{i:03}", f"f{i:03}", "a.py") for i in range(101)]
+    repo = MixedRepository(rows)
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    result = await code_search_service.search_symbol(_context(tmp_path), terms, offset=1, max_results=2)
+    assert [item.name for item in result.results] == ["f001", "f002"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("limit, offset, expected", [(0, 1, (0, 1)), (5, -1, (100, 0)), (30, 0, (150, 0))])
+async def test_search_symbol_keeps_existing_recall_for_unpaged_and_first_page_queries(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, limit: int, offset: int, expected: tuple[int, int]
+) -> None:
+    repo = _SymbolRepository([])
+    monkeypatch.setattr(code_search_service, "get_codegraph_repository", lambda _ctx: repo)
+    await code_search_service.search_symbol(_context(tmp_path), "total", offset=offset, max_results=limit)
+    assert repo.call_options == [expected]

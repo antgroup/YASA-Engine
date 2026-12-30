@@ -660,23 +660,32 @@ def search_symbol(
     accepted_kinds = CodeGraphParamUtil.SEARCH_SYMBOL_NODE_KINDS.get(requested_kind) or (
         {requested_kind} if requested_kind else None
     )
-    # 所有召回节点存入 recalled_rows；kind 筛选推迟到最终组装前，避免冗余存储。
-    recalled_rows: set[CodeGraphNodeRow] = set()
-    # —— FTS 召回 ——
-    # 对每个搜索词构建 FTS5 前缀表达式，repository 负责参数化执行和 LIMIT/OFFSET。
-    # 召回不限制 kind，语义筛选在 service 层完成。
-    # 与 codegraph 一致：FTS 先取 max(limit*5, 100) 条候选，再在 service 层做后置筛选和多信号重排。
+    # 每个词最多重排一个 FTS 窗口。窗口内的分页请求额外取回被跳过的前缀，
+    # 以便在所有词都能完整召回时，按最终排名而非 BM25 顺序跳过结果。
     fts_limit = max(max_results * 5, 100) if max_results > 0 else 0
-    query_offset = max(offset, 0)
+    offset = max(offset, 0)
+    page_offset = offset if offset < fts_limit else 0
+    recalled_rows: set[CodeGraphNodeRow] = set()
+    prefix_rows: set[CodeGraphNodeRow] = set()
     for value in searches:
         match_query = CodeGraphParamUtil.build_search_symbol_match(value)
         if not match_query:
             continue
-        for raw_row in repo.search_symbol_nodes(
-            match_query, limit=fts_limit, offset=query_offset
-        ):
+        batch = repo.search_symbol_nodes(
+            match_query, limit=fts_limit + page_offset, offset=offset - page_offset
+        )
+        # 任一词超过预算时，所有词都沿用原来的 FTS 窗口。
+        if page_offset and len(batch) > fts_limit:
+            batch = batch[page_offset:]
+            prefix_rows.clear()
+            page_offset = 0
+        for index, raw_row in enumerate(batch):
             row = raw_row if isinstance(raw_row, CodeGraphNodeRow) else CodeGraphNodeRow.from_mapping(raw_row)
-            recalled_rows.add(row)
+            if index < page_offset:
+                prefix_rows.add(row)
+            else:
+                recalled_rows.add(row)
+    recalled_rows.update(prefix_rows)
 
     # —— 筛选接口类和接口函数 ——
     # 接口类：kind == interface 的节点。
@@ -715,7 +724,7 @@ def search_symbol(
     # 主键保留 codegraph 一致的总分（BM25 + nameMatchBonus + kindBonus）降序。
     # 关键：补稳定、构建无关的 tiebreak——候选取自 recalled_rows（set），其迭代顺序
     # 随 PYTHONHASHSEED 跨进程变化，单纯按总和排序会让同分行回退到 set 顺序，导致
-    # 跨进程结果与 max_results 边界节点漂移。末位 qualified_name 唯一，彻底定序。
+    # 跨进程结果与 max_results 边界节点漂移。用节点 id 区分同名同位置的记录。
     candidates = sorted(
         filtered_rows,
         key=lambda row: (
@@ -730,12 +739,9 @@ def search_symbol(
             row.start_line,
             row.start_column,
             row.qualified_name,
+            row.id,
         ),
     )
-    # 截取到最终 max_results（接口展开的结果不计入 limit）
-    if max_results > 0:
-        candidates = candidates[:max_results]
-
     # —— 读取源码并组装统一响应 ——
     results: list[models.QuerySymbolResult] = []
     seen: set[str] = set()
@@ -745,6 +751,10 @@ def search_symbol(
         if dedup_key in seen:
             continue
         seen.add(dedup_key)
+        if len(seen) <= page_offset:
+            continue
+        if max_results > 0 and len(results) >= max_results:
+            break
         location = safe_symbol_location(context.project_path, row.to_symbol_dict())
         content = ""
         if detail_level == "full" and location is not None:
