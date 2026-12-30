@@ -1,0 +1,18 @@
+[
+  {
+    "checkerIds": ["taint_flow_js_zipslip"],
+    "sources": {
+      "TaintSource": [
+        { "path": "req.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.request.body", "scopeFile": "all", "scopeFunc": "all" }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": []
+    }
+  }
+]
