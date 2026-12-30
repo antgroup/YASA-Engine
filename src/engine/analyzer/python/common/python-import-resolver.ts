@@ -21,6 +21,7 @@ const normalizePath = (filePath: string) => path.normalize(filePath)
  */
 let fileListCache: {
   normalizedFileSet: Set<string>
+  fileList: string[]
   fileListHash: string
   projectRoot: string
   subDirs: Set<string>
@@ -80,12 +81,15 @@ function getNormalizedDir(filePath: string): string {
  * @param fileList
  * @param projectRoot
  */
-function ensureFileListCache(fileList: string[], projectRoot: string): void {
+function ensureFileListCache(fileList: string[], projectRoot?: string): void {
   const hash = getFileListHash(fileList)
 
-  if (fileListCache && fileListCache.fileListHash === hash && fileListCache.projectRoot === projectRoot) {
-    return // 缓存仍然有效
+  // scanModules 每轮都创建新的列表。仅凭首尾和长度无法区分中间文件被替换的两轮扫描。
+  if (fileListCache?.fileList === fileList && fileListCache.fileListHash === hash) {
+    if (!projectRoot || fileListCache.projectRoot === projectRoot) return
   }
+  // 直接解析 from . import x 时，可能还没有调用 buildSearchPaths。
+  projectRoot ||= findProjectRoot(fileList, Config.maindir || process.cwd())
 
   // 重建缓存
   const normalizedFileSet = new Set<string>()
@@ -111,6 +115,7 @@ function ensureFileListCache(fileList: string[], projectRoot: string): void {
 
   fileListCache = {
     normalizedFileSet,
+    fileList,
     fileListHash: hash,
     projectRoot: normalizedProjectRoot,
     subDirs,
@@ -320,7 +325,7 @@ function buildSearchPaths(sourceFile: string, fileList: string[], projectRoot: s
  */
 function findProjectRoot(fileList: string[], startDir: string): string {
   const hash = getFileListHash(fileList || [])
-  if (fileListCache && fileListCache.fileListHash === hash && fileListCache.projectRoot) {
+  if (fileListCache?.fileList === fileList && fileListCache.fileListHash === hash && fileListCache.projectRoot) {
     return fileListCache.projectRoot
   }
   if (!fileList || fileList.length === 0) {
@@ -411,10 +416,7 @@ function getAllAbsoluteImportCandidates(
     return candidates
   }
 
-  if (!fileListCache) {
-    const root = findProjectRoot(fileList, Config.maindir || process.cwd())
-    ensureFileListCache(fileList, root)
-  }
+  ensureFileListCache(fileList)
 
   for (const searchPath of searchPaths) {
     candidates.push(...buildModuleCandidates(searchPath, modulePath, fileList, fieldName))
@@ -521,10 +523,7 @@ function getAllRelativeImportCandidates(
     return candidates
   }
 
-  if (!fileListCache) {
-    const root = findProjectRoot(fileList, Config.maindir || process.cwd())
-    ensureFileListCache(fileList, root)
-  }
+  ensureFileListCache(fileList)
 
   const { targetDir, modulePath: parsedModulePath, invalid } = resolveRelativeTarget(relativePath, currentFile)
   if (invalid || !targetDir) {
@@ -583,6 +582,7 @@ function resolveRelativeImport(
   if (!modulePath) {
     return targetDir
   }
+  ensureFileListCache(fileList)
   const candidates = getRelativeCandidates(targetDir, modulePath, fileList)
   return candidates.length > 0 ? candidates[0] : null
 }
