@@ -660,11 +660,11 @@ def search_symbol(
     accepted_kinds = CodeGraphParamUtil.SEARCH_SYMBOL_NODE_KINDS.get(requested_kind) or (
         {requested_kind} if requested_kind else None
     )
-    # 短结果集可以完整重排后分页。限制补取的前缀，避免查询末页时读取大量已跳过的行。
+    # 每个词最多重排一个 FTS 窗口。窗口内的分页请求额外取回被跳过的前缀，
+    # 以便在所有词都能完整召回时，按最终排名而非 BM25 顺序跳过结果。
     fts_limit = max(max_results * 5, 100) if max_results > 0 else 0
     offset = max(offset, 0)
-    ranked_page_limit = 10
-    page_offset = offset if max_results > 0 and offset < ranked_page_limit else 0
+    page_offset = offset if offset < fts_limit else 0
     recalled_rows: set[CodeGraphNodeRow] = set()
     prefix_rows: set[CodeGraphNodeRow] = set()
     for value in searches:
@@ -674,8 +674,8 @@ def search_symbol(
         batch = repo.search_symbol_nodes(
             match_query, limit=fts_limit + page_offset, offset=offset - page_offset
         )
-        # 任一词超出范围时，所有词都沿用原来的 FTS 窗口。
-        if page_offset and len(batch) > ranked_page_limit:
+        # 任一词超过预算时，所有词都沿用原来的 FTS 窗口。
+        if page_offset and len(batch) > fts_limit:
             batch = batch[page_offset:]
             prefix_rows.clear()
             page_offset = 0
