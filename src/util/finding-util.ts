@@ -140,30 +140,44 @@ function getBwdTrace(root: TraceTaintCarrier | TraceTaintCarrier[] | undefined |
 }
 /**
  * remove the shared prefix of the file paths
- * @param original
- * @returns {*}
+ * @param original - original source file path
+ * @returns {string} shortened source file path
  */
 function shortenSourceFile(original: string): string {
-  const path_prefix = config.maindirPrefix
-  if (path_prefix) {
-    if (original.startsWith(path_prefix)) {
-      return original.substring(path_prefix.length)
-    }
+  const pathPrefix = config.maindirPrefix
+  if (!pathPrefix || !original) {
+    return original
+  }
+  const normalizedOriginal = original.replace(/\\/g, '/')
+  const normalizedPrefix = pathPrefix.replace(/\\/g, '/')
+  if (!normalizedOriginal.startsWith(normalizedPrefix)) {
+    return original
+  }
+  if (
+    normalizedOriginal === normalizedPrefix ||
+    normalizedPrefix.endsWith('/') ||
+    normalizedOriginal[normalizedPrefix.length] === '/'
+  ) {
+    return original.substring(normalizedPrefix.length)
   }
   return original
 }
 
 /**
- * sourceFileURI
- * @param original
+ * convert a source file path to a normalized file URI for SARIF output
+ * @param original - original source file path
+ * @returns {string} normalized file URI, or empty string when input is empty
  */
 function sourceFileURI(original: string): string {
-  if (original) {
-    const filepath = shortenSourceFile(original)
-    if (!filepath.startsWith('/')) return `file:///${filepath}`
-    return `file://${filepath}`
+  if (!original) {
+    return ''
   }
-  return ''
+  const shortened = shortenSourceFile(original)
+  const filepath = shortened.replace(/\\/g, '/')
+  if (/^(?:\\\\|\/\/)[^\\/]+[\\/][^\\/]+/.test(shortened)) {
+    return `file://${filepath.slice(2)}`
+  }
+  return `file:///${filepath.replace(/^\/+/, '')}`
 }
 
 /**
