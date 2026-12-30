@@ -467,11 +467,12 @@ function compareHeadEntrypoints(plan: IncrementalPlan, headEntrypoints: EpIdenti
   const headKeys = new Set(headEntrypoints.map((ep) => ep.epKey))
   const nonDeletedRanges = plan.diffRanges.filter((range) => range.kind !== 'deleted')
   const pairedDriftBaseKeys = new Set<string>()
-  for (const ep of headEntrypoints) {
-    if (baseKeys.has(ep.epKey)) continue
-    const driftedBaseIdentity = baseEntrypoints.find((baseEp) => hasSameEntrypointIdentity(baseEp, ep))
-    if (driftedBaseIdentity) {
-      pairedDriftBaseKeys.add(driftedBaseIdentity.epKey)
+  const unmatched = headEntrypoints.filter((ep) => !baseKeys.has(ep.epKey))
+  const baseKeysByIdentity = indexBaseIdentities(baseEntrypoints, unmatched)
+  for (const ep of unmatched) {
+    const driftedBaseKey = baseKeysByIdentity.get(entrypointIdentity(ep, ep.filePath))
+    if (driftedBaseKey !== undefined) {
+      pairedDriftBaseKeys.add(driftedBaseKey)
       const change = makeEpChange('modified', ep, null, ['head_entrypoint_identity_changed'], true)
       plan.epChanges.push(change)
       addAllowlist(plan, ep.epKey, change.reasons)
@@ -799,11 +800,24 @@ function buildEpKey(filePath: string, functionName: string, type: string, start:
   return [normalizePath(filePath), functionName, type, String(start), String(end), attribute].join('|')
 }
 
-function hasSameEntrypointIdentity(left: EpIdentity, right: EpIdentity): boolean {
-  return normalizePath(left.filePath) === normalizePath(right.filePath)
-    && left.functionName === right.functionName
-    && left.type === right.type
-    && left.attribute === right.attribute
+// 行号发生变化时仍按原来的四个字段匹配，字段本身也可能包含分隔符。
+function entrypointIdentity(ep: EpIdentity, filePath: string): string {
+  return JSON.stringify([filePath, ep.functionName, ep.type, ep.attribute])
+}
+
+function indexBaseIdentities(base: EpIdentity[], unmatched: EpIdentity[]): Map<string, string> {
+  const keys = new Map<string, string>()
+  if (unmatched.length === 0) return keys
+
+  const files = new Set(unmatched.map((ep) => ep.filePath))
+  for (const ep of base) {
+    const filePath = normalizePath(ep.filePath)
+    if (!files.has(filePath)) continue
+    const identity = entrypointIdentity(ep, filePath)
+    // 同一文件中可能存在重名入口，保留原先 find 命中的第一项。
+    if (!keys.has(identity)) keys.set(identity, ep.epKey)
+  }
+  return keys
 }
 
 export function parseUnifiedDiff(diffFile: string): DiffLineRange[] {
