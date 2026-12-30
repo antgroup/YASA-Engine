@@ -137,6 +137,7 @@ async function main(): Promise<void> {
     console.log(`arguments: ${args.join(' ')}`)
     if (!args.includes('--singleCommand')) {
       const analyzer = await initAnalyzer(null, args)
+      if (!analyzer && process.exitCode === ErrorCode.config_error) return
       await analyzer.preProcess(Config.maindir)
       const fullCallGraphFileEntryPoint = require('./checker/common/full-callgraph-file-entrypoint')
       fullCallGraphFileEntryPoint.makeFullCallGraph(analyzer)
