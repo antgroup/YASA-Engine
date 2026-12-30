@@ -552,6 +552,43 @@ function testCoordinateDriftEntrypointStaysModifiedOnly(): void {
   assert.strictEqual(epChanges.epChanges.some((change) => change.status === 'added'), false)
 }
 
+function testBatchCoordinateDriftKeepsFirstIdentity(): void {
+  const root = makeTempDir('cia-batch-drift')
+  try {
+    const cacheDir = path.join(root, 'cache')
+    const baseDir = path.join(cacheDir, 'base-report')
+    const source = path.join(root, 'src')
+    const report = path.join(root, 'report')
+    const diffFile = path.join(root, 'change.diff')
+    fs.writeFileSync(diffFile, '--- a/src/api.ts\n+++ b/src/api.ts\n@@ -1 +1 @@\n-old\n+new\n')
+    writeEmptyDataflowDb(path.join(baseDir, 'dataflow.db'))
+    writeBaseIncrementalIndex(cacheDir, source, baseDir)
+    const base = [
+      { ...makeEntryPoint('\\src\\api.ts', 'handler', 10, 12), epId: 'first' },
+      { ...makeEntryPoint('src/api.ts', 'handler', 20, 22), epId: 'second' },
+      { ...makeEntryPoint('src/api.ts', 'handler', 30, 32), epId: 'post', attribute: 'POST' },
+      { ...makeEntryPoint('src/api.ts', 'handler|http', 40, 42), epId: 'other', type: 'route' },
+      { ...makeEntryPoint('src/api.ts', 'handler', 50, 52), epId: 'route', type: 'http|route' },
+      makeEntryPoint('src/util.ts', 'stable', 1, 3),
+    ]
+    writeJson(path.join(baseDir, 'incremental', 'entrypoints.json'), { schemaVersion: 1, entryPoints: base })
+
+    const moved = makeEntryPoint('src/api.ts', 'handler', 11, 13)
+    const route = { ...makeEntryPoint('src/api.ts', 'handler', 51, 53), type: 'http|route' }
+    const head = [route, makeEntryPoint('src/util.ts', 'stable', 1, 3), moved]
+    const selected = applyIncrementalEntrypointAllowlist(head, { cacheDir, diffFile, mode: 'auto' }, source, report)
+    assert.deepStrictEqual(selected, [route, moved])
+
+    const { epChanges } = readJson<{ epChanges: Array<{ status: string; epIdOld: string; rangeNew: number[] }> }>(
+      path.join(report, 'incremental', 'ep-changes.json')
+    )
+    assert.deepStrictEqual(epChanges.filter(c => c.status === 'modified').map(c => c.rangeNew), [[51, 53], [11, 13]])
+    assert.deepStrictEqual(epChanges.filter(c => c.status === 'deleted').map(c => c.epIdOld), ['second', 'post', 'other'])
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
 function testNewEntrypointTouchingAddedRangeStaysAdded(): void {
   const root = makeTempDir('cia-new-ep-added')
   const sourcePath = path.join(root, 'src')
@@ -986,6 +1023,7 @@ function main(): void {
   testDeletedRangeSelectsImpactedCallers()
   testReplacementRangeUsesOldCoordinatesForDbImpact()
   testCoordinateDriftEntrypointStaysModifiedOnly()
+  testBatchCoordinateDriftKeepsFirstIdentity()
   testNewEntrypointTouchingAddedRangeStaysAdded()
   testDeletedEntrypointBodyStaysNonRerunDeleted()
   testPythonClassBridgeSelectsImpactedEntrypoints()
