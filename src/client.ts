@@ -1,6 +1,7 @@
 import type { ResponseObject, PrintFunction } from './engine/analyzer/common/common-types'
 import type { IResultManager } from './engine/analyzer/common/result-manager'
 
+const { readFileSync } = require('fs')
 const readline = require('readline')
 const { initAnalyzer } = require('./interface/starter')
 const { ErrorCode } = require('./util/error-code')
@@ -137,7 +138,12 @@ async function main(): Promise<void> {
     console.log(`arguments: ${args.join(' ')}`)
     if (!args.includes('--singleCommand')) {
       const analyzer = await initAnalyzer(null, args)
-      await analyzer.preProcess(Config.maindir)
+      if (Config.single) {
+        const source = readFileSync(Config.maindir, 'utf8')
+        await analyzer.preProcess4SingleFile(source, Config.maindir)
+      } else {
+        await analyzer.preProcess(Config.maindir)
+      }
       const fullCallGraphFileEntryPoint = require('./checker/common/full-callgraph-file-entrypoint')
       fullCallGraphFileEntryPoint.makeFullCallGraph(analyzer)
       BasicRuleHandler.setPreprocessReady(true)
