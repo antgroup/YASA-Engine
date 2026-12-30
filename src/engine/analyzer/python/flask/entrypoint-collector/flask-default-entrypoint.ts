@@ -55,28 +55,72 @@ function isFlaskLifecycleHookDecorator(decoratorObj: any): boolean {
   return FLASK_LIFECYCLE_HOOK_NAMES.has(propName)
 }
 
+// 递归遍历 AST 的最大深度保护，避免病态 AST 导致栈溢出
+const MAX_AST_TRAVERSAL_DEPTH = 64
+
+/**
+ * 从基类 AST 节点提取短类名，兼容裸 Identifier 与模块限定 MemberAccess（如 flask.views.MethodView）
+ * @param superNode 基类节点
+ * @returns {string | null} 基类短名或 null
+ */
+function extractSuperClassShortName(superNode: any): string | null {
+  if (!superNode || typeof superNode !== 'object') return null
+  if (superNode.type === 'Identifier' && typeof superNode.name === 'string') {
+    return superNode.name
+  }
+  if (superNode.type === 'MemberAccess' && superNode.property?.type === 'Identifier' && superNode.property.name) {
+    return superNode.property.name
+  }
+  return null
+}
+
+/**
+ * 将单个 ClassDefinition 的直接基类名登记到继承关系表
+ * @param classNode ClassDefinition 节点
+ * @param inheritanceMap 继承关系映射表
+ */
+function recordClassSupers(classNode: any, inheritanceMap: Map<string, Set<string>>): void {
+  if (classNode.type !== 'ClassDefinition' || !classNode.id?.name || !Array.isArray(classNode.supers)) return
+  const className: string = classNode.id.name
+  if (!inheritanceMap.has(className)) {
+    inheritanceMap.set(className, new Set())
+  }
+  const parents = inheritanceMap.get(className)!
+  for (const s of classNode.supers) {
+    const parentName = extractSuperClassShortName(s)
+    if (parentName) parents.add(parentName)
+  }
+}
+
+/**
+ * 递归收集节点下全部 ClassDefinition 的继承关系
+ * @param node AST 节点或数组
+ * @param inheritanceMap 继承关系映射表
+ * @param depth 当前递归深度
+ */
+function collectClassInheritanceFromNode(node: any, inheritanceMap: Map<string, Set<string>>, depth: number): void {
+  if (!node || depth > MAX_AST_TRAVERSAL_DEPTH) return
+  if (Array.isArray(node)) {
+    for (const item of node) collectClassInheritanceFromNode(item, inheritanceMap, depth + 1)
+    return
+  }
+  if (typeof node !== 'object') return
+  recordClassSupers(node, inheritanceMap)
+  if (node.body) collectClassInheritanceFromNode(node.body, inheritanceMap, depth + 1)
+}
+
 /**
  * 从所有文件的 AST 中收集类继承关系
  * 返回 Map<className, Set<parentClassName>>
+ * @param filenameAstObj 文件名到 AST 的映射
+ * @returns {Map<string, Set<string>>} 类继承关系映射表
  */
 function buildClassInheritanceMap(filenameAstObj: FilenameAstMap): Map<string, Set<string>> {
   const inheritanceMap = new Map<string, Set<string>>()
   for (const filename in filenameAstObj) {
     const body = filenameAstObj[filename]?.body
     if (!body) continue
-    for (const obj of body) {
-      if (obj.type !== 'ClassDefinition' || !obj.id?.name || !Array.isArray(obj.supers)) continue
-      const className: string = obj.id.name
-      if (!inheritanceMap.has(className)) {
-        inheritanceMap.set(className, new Set())
-      }
-      const parents = inheritanceMap.get(className)!
-      for (const s of obj.supers) {
-        if (s.type === 'Identifier' && s.name) {
-          parents.add(s.name)
-        }
-      }
-    }
+    collectClassInheritanceFromNode(body, inheritanceMap, 0)
   }
   return inheritanceMap
 }
@@ -111,9 +155,6 @@ function isClassBasedView(classNode: any, inheritanceMap: Map<string, Set<string
   if (!className) return false
   return isTransitiveClassView(className, inheritanceMap)
 }
-
-// 递归遍历 AST 的最大深度保护，避免病态 AST 导致栈溢出
-const MAX_AST_TRAVERSAL_DEPTH = 64
 
 interface FlaskLifespanAssignment {
   filename: string
