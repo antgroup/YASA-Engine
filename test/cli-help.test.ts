@@ -59,6 +59,7 @@ const EXPECTED_PUBLIC_OPTIONS = [
   '--taintTraceOutputStrategy',
   '--call-summary',
   '--help',
+  '--help-json',
   '--version',
   '--echo',
 ]

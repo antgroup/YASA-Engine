@@ -9,6 +9,7 @@ const path = require('path')
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const _ = require('lodash')
 const { Command } = require('commander')
+const { formatJsonHelp, wantsJsonHelp } = require('./cli-help-json')
 const Config = require('../config')
 const Parser = require('../engine/parser/parser')
 const Stat = require('../util/statistics')
@@ -117,6 +118,8 @@ function isDataflowDbMode(mode: string): mode is DataflowDbMode {
  * @returns {Promise<any>} Analyzer results or undefined
  */
 async function execute(dir: any, args: any[] = [], printf?: any) {
+  if (wantsJsonHelp(args)) return initAnalyzer(dir, args, printf)
+
   // 启动 banner：版本 / heap 限制 / 主入口，放在 Begin execution 之前
   yasaSeparator('Yet Another Static Analyzer (YASA)')
   const heapLimitMb = Math.round(v8.getHeapStatistics().heap_size_limit / 1024 / 1024)
@@ -286,9 +289,6 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // 标记是否显式设置了 --context-environment-dir
   let contextEnvironmentDirExplicitlySet = false
 
-  // load the basic configuration from e.g. 'config.json'
-  resetDataflowCliConfig()
-  loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
   configureCliHelp(program)
@@ -597,11 +597,20 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   program.optionsGroup('帮助与版本')
   program.version(YASA_VERSION, '-V, --version', '显示版本号')
   program.helpOption('-h, --help', '显示帮助信息')
+  program.option('--help-json', '以 JSON 格式列出公开命令行选项并退出')
   program.option('--echo', '致曾同行者', () => {
     printMemorial()
     process.exit(0)
   })
 
+  if (wantsJsonHelp(args)) {
+    process.stdout.write(`${formatJsonHelp(program)}\n`)
+    return null
+  }
+
+  // load the basic configuration from e.g. 'config.json'
+  resetDataflowCliConfig()
+  loadConfig(Config.configFilePath)
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(normalizeHelpText(program.helpInformation()))
     process.exit(0)
