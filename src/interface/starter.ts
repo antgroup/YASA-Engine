@@ -125,7 +125,8 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
   console.log(`main file : ${displayMainFile(require.main?.filename)}`)
   yasaSeparator('')
 
-  // 记录整个程序开始时间（端到端时间）
+  // 同一进程可能多次调用 execute，只在新一轮开始时重置共享计时器。
+  performanceTracker.reset()
   performanceTracker.start()
   let result: any
 
