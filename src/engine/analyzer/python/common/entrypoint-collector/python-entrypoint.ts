@@ -119,7 +119,10 @@ const { tornadoEntryPointArray, tornadoEntryPointSourceArray } = findTornadoEntr
     pyFcEntryPointSourceArray.push(...gradioEntryPointSourceArray)
   }
 
-  const { streamlitEntryPointArray, streamlitEntryPointSourceArray } = findStreamlitEntryPointAndSource(filenameAstObj, dir)
+  const { streamlitEntryPointArray, streamlitEntryPointSourceArray } = findStreamlitEntryPointAndSource(
+    filenameAstObj,
+    dir
+  )
   if (streamlitEntryPointArray) {
     pyFcEntryPointArray.push(...streamlitEntryPointArray)
   }
