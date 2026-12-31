@@ -8,6 +8,7 @@
  */
 
 import * as assert from 'assert'
+import { spawnSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -281,6 +282,60 @@ describe('ManualChangeImpactCases', () => {
 
   afterEach(() => {
     rmTmpDb(dbPath)
+  })
+
+  describe('impact-lookup CLI', function () {
+    this.timeout(30000)
+
+    function runCli(changes: string) {
+      const result = spawnSync(
+        process.execPath,
+        ['--require', require.resolve('tsx/cjs'), require.resolve('./impact-lookup'), '--db', dbPath, '--changes', changes],
+        { encoding: 'utf8', timeout: 10000 },
+      )
+      if (result.error) throw result.error
+      return result
+    }
+
+    it('returns the same JSON for inline changes and an @file path with spaces', () => {
+      const changes = JSON.stringify([
+        { file: 'src/routes/a.ts', startLine: 15, endLine: 15 },
+        { file: 'src/routes/b.ts', startLine: 22, endLine: 22 },
+      ])
+      const file = path.join(path.dirname(dbPath), '变更 范围.json')
+      try {
+        fs.writeFileSync(file, changes, 'utf8')
+        const inline = runCli(changes)
+        const fromFile = runCli('@' + file)
+        assert.strictEqual(inline.status, 0, inline.stderr)
+        assert.strictEqual(fromFile.status, 0, fromFile.stderr)
+        const result: LookupResult = JSON.parse(inline.stdout)
+        assert.deepStrictEqual(sortedEpIds(result), ['EP_A', 'EP_B'])
+        assert.strictEqual(result.stats.reachable_entrypoints, 2)
+        assert.deepStrictEqual(JSON.parse(fromFile.stdout), result)
+      } finally {
+        fs.rmSync(file, { force: true })
+      }
+    })
+
+    function assertRejected(changes: unknown, diagnostic: RegExp): void {
+      const result = runCli(JSON.stringify(changes))
+      assert.strictEqual(result.status, 1, result.stderr)
+      assert.strictEqual(result.stdout, '')
+      assert.match(result.stderr, diagnostic)
+    }
+
+    it('rejects a non-array changes argument', () => {
+      assertRejected({}, /^Error: --changes must be a JSON array/m)
+    })
+
+    it('rejects a null change item', () => {
+      assertRejected([null], /^Error: change item must be object/m)
+    })
+
+    it('rejects a string line number', () => {
+      assertRejected([{ file: 'src/routes/a.ts', startLine: '15', endLine: 15 }], /^Error: change item must have /m)
+    })
   })
 
   function assertCase(changes: Change[], expectedEps: string[], reasonPrefix: string): void {
