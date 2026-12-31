@@ -1,3 +1,4 @@
+import PackageImports from './package-imports'
 import { INTERNAL_CALL } from '../../common/call-args'
 import { describeEntryPointForLog } from '../../../../util/entrypoint-metrics'
 const path = require('path')
@@ -53,6 +54,8 @@ const config = require('../../../../config')
  *
  */
 class JsAnalyzer extends Analyzer {
+  private packageImports?: PackageImports
+
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = jsCallSummaryPolicy
 
   /**
@@ -301,6 +304,7 @@ class JsAnalyzer extends Analyzer {
    * @param dir - 项目目录
    */
   async scanModules(dir: any) {
+    this.packageImports = undefined
     const PARSE_CODE_STAGE = 'preProcess.parseCode'
     const PROCESS_MODULE_STAGE = 'preProcess.processModule'
 
@@ -331,6 +335,7 @@ class JsAnalyzer extends Analyzer {
       return
     }
 
+    this.packageImports = new PackageImports(dir, astMap)
     // 开始 ProcessModule 阶段：处理所有模块（分析 AST）
     this.performanceTracker.start(PROCESS_MODULE_STAGE)
     this.beginPrimaryCallSummarySession('JavaScript')
@@ -888,6 +893,18 @@ class JsAnalyzer extends Analyzer {
    * @returns {*}
    */
   processImportDirect(scope: Scope, node: any, state: State): Value {
+    const local = this.packageImports?.resolveLiteral(node)
+    if (local) {
+      const entry = this.entry_fclos
+      const current = this.thisFClos
+      try {
+        return this.processModule(local.ast, local.file)
+      } finally {
+        // A first visit to another module sets its own closures. Resume in the caller's scope.
+        this.entry_fclos = entry
+        this.thisFClos = current
+      }
+    }
     if (node?.from) {
       node = node.from
     }
