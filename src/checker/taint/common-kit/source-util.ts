@@ -8,6 +8,9 @@ const BasicRuleHandler = require('../../common/rules-basic-handler')
 const Scope = require('../../../engine/analyzer/common/scope')
 const QidUnifyUtil = require('../../../util/qid-unify-util')
 const entryPointConfig = require('../../../engine/analyzer/common/entrypoint/current-entrypoint')
+const Config = require('../../../config')
+
+const SOURCE_PACKAGE_QID_MARKER = 'packageManager.'
 
 import type { TraceItem } from '../../../util/finding-util'
 import { SymbolValue } from '../../../engine/analyzer/common/value/symbolic'
@@ -134,6 +137,106 @@ function matchReturnSourceCalleeType(scope: any, fclos: any, expectedType: strin
 }
 
 /**
+ * source calleeType 匹配，兼容 Go 嵌入类型
+ * 优先直接匹配 scope.rtype，失败后检查 fclos._base（嵌入基类）
+ */
+function matchSourceCalleeType(scope: any, fclos: any, expectedType: string): boolean {
+  if (!expectedType || expectedType === '*') return true
+
+  // 直接匹配（现有逻辑）
+  const printed = AstUtil.prettyPrint(scope?.rtype)
+  if (printed === expectedType) return true
+
+  // wrapper rtype fallback：rtype 可能是 { type: undefined, definiteType: <AST node> } 形态
+  if (scope?.rtype?.definiteType) {
+    if (AstUtil.prettyPrint(scope.rtype.definiteType) === expectedType) return true
+  }
+
+  // 嵌入类型 fallback：方法继承自基类时，检查基类 logicalQid
+  if (fclos?._base) {
+    const baseQid = fclos._base.logicalQid || fclos._base.qid || ''
+    const baseType = expectedType.replace(/^\*/, '')
+    if (baseQid === baseType || baseQid.endsWith('.' + baseType)) return true
+  }
+
+  return false
+}
+
+/**
+ * 判断当前分析的语言是否为 Go。
+ * @returns {boolean} 是否为 Go 语言
+ */
+function isGoSourceLanguage(): boolean {
+  const language = String(Config.language || '').toLowerCase()
+  return language === 'golang' || language === 'go'
+}
+
+/**
+ * 收集函数闭包所属包的可匹配标识（import path、包名及由 qid 还原的包路径）。
+ * Go 包级函数闭包的 parent 指向 PackageValue；方法闭包不参与包级匹配。
+ * @param fclos 被调函数闭包
+ * @returns {string[]} 包标识列表
+ */
+function collectSourceCalleePackageNames(fclos: any): string[] {
+  const names = new Set<string>()
+  const addName = (value: unknown): void => {
+    if (typeof value !== 'string') return
+    const trimmed = value.trim()
+    if (trimmed) names.add(trimmed)
+  }
+  let scope = fclos?.parent
+  let depth = 0
+  while (scope && scope.vtype !== 'package' && depth < 20) {
+    scope = scope.parent
+    depth += 1
+  }
+  if (!scope || scope.vtype !== 'package') return []
+  const sid = typeof scope.sid === 'string' ? scope.sid : ''
+  if (sid && !sid.startsWith('%dir_')) {
+    addName(sid)
+    addName(sid.split('/').pop())
+  }
+  addName(scope.name)
+  let qid = ''
+  if (typeof scope.qid === 'string') {
+    qid = scope.qid
+  } else if (typeof scope.logicalQid === 'string') {
+    qid = scope.logicalQid
+  }
+  const markerIndex = qid.indexOf(SOURCE_PACKAGE_QID_MARKER)
+  if (markerIndex >= 0) {
+    let packagePath = qid.slice(markerIndex + SOURCE_PACKAGE_QID_MARKER.length)
+    if (packagePath && !packagePath.includes('__single_module__') && !packagePath.startsWith('%dir_')) {
+      packagePath = packagePath.replace(/\.%dir_/g, '/')
+      addName(packagePath)
+      addName(packagePath.split('/').pop())
+    }
+  }
+  return Array.from(names)
+}
+
+/**
+ * 判断 Identifier 裸调用的 calleeType 是否命中。
+ * Go 中裸 Identifier 调用解析到包级函数时闭包不携带 receiver 类型：
+ * - 闭包携带匹配的 receiver/嵌入类型信息（如绑定方法值）时沿用类型匹配；
+ * - 包级函数仅在规则 calleeType 与定义包路径/包名一致时命中；
+ * - 其余无法证明类型匹配的场景不命中，避免接收者类型规则误匹配同名裸函数。
+ * @param fclos 被调函数闭包
+ * @param expectedType rule 中的 calleeType
+ * @returns {boolean} 是否命中
+ */
+function matchIdentifierSourceCalleeType(fclos: any, expectedType: string): boolean {
+  if (!expectedType || expectedType === '*') return true
+  // 非 Go 语言保持原有仅按函数名匹配的行为；Go 无法解析闭包时不命中，避免误报
+  if (!isGoSourceLanguage()) return true
+  if (!fclos) return false
+  if (matchSourceCalleeType(fclos?.object, fclos, expectedType)) return true
+  if (matchSourceCalleeType(fclos, fclos, expectedType)) return true
+  if (matchReturnSourceCalleeType(fclos, fclos, expectedType)) return true
+  return collectSourceCalleePackageNames(fclos).includes(expectedType)
+}
+
+/**
  *
  * @param scope
  * @param node
@@ -169,39 +272,13 @@ function introduceTaintAtFuncCallReturnValue(
           break
         }
       } else if (call.callee?.type === 'Identifier') {
-        if (call.callee.name === tspec.fsig) {
+        if (call.callee.name === tspec.fsig && matchIdentifierSourceCalleeType(scope, tspec.calleeType)) {
           markTaintSource(res, { path: node, kind: tspec.kind, replaceInheritedSource: true })
           break
         }
       }
     }
   }
-}
-
-/**
- * source calleeType 匹配，兼容 Go 嵌入类型
- * 优先直接匹配 scope.rtype，失败后检查 fclos._base（嵌入基类）
- */
-function matchSourceCalleeType(scope: any, fclos: any, expectedType: string): boolean {
-  if (!expectedType || expectedType === '*') return true
-
-  // 直接匹配（现有逻辑）
-  const printed = AstUtil.prettyPrint(scope?.rtype)
-  if (printed === expectedType) return true
-
-  // wrapper rtype fallback：rtype 可能是 { type: undefined, definiteType: <AST node> } 形态
-  if (scope?.rtype?.definiteType) {
-    if (AstUtil.prettyPrint(scope.rtype.definiteType) === expectedType) return true
-  }
-
-  // 嵌入类型 fallback：方法继承自基类时，检查基类 logicalQid
-  if (fclos?._base) {
-    const baseQid = fclos._base.logicalQid || fclos._base.qid || ''
-    const baseType = expectedType.replace(/^\*/, '')
-    if (baseQid === baseType || baseQid.endsWith('.' + baseType)) return true
-  }
-
-  return false
 }
 
 /**
@@ -235,7 +312,7 @@ function introduceFuncArgTaintByRuleConfig(scope: any, node: any, callInfo: Call
             }
           }
         } else if (call.callee?.type === 'Identifier') {
-          if (call.callee.name === tspec.fsig) {
+          if (call.callee.name === tspec.fsig && matchIdentifierSourceCalleeType(fclos, tspec.calleeType)) {
             const args = prepareArgs(callInfo, undefined, tspec)
             for (let i = 0; i < args.length; i++) {
               markTaintSource(args[i], { path: node, kind: tspec.kind })
