@@ -1,13 +1,12 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* eslint-disable @typescript-eslint/no-use-before-define */
 const { LanguageType } = require('@ant-yasa/uast-parser-java-js')
-const ChildProcess = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
 const JSONStream = require('JSONStream')
 const { handleException } = require('../../analyzer/common/exception-handler')
-const { resolveUastBinaryPath } = require('../../../util/file-util')
+const { resolveUastBinaryPath, execUastBinary } = require('../../../util/file-util')
 
 interface GoAstBuilderOptions {
   language?: string
@@ -30,11 +29,6 @@ function buildUASTGo(rootDir: string, options: GoAstBuilderOptions, uastOutputPa
     throw new Error(`Go AST Builder received wrong language type: ${options.language}`)
   }
 
-  let isSingle = ''
-  if (options.single) {
-    isSingle = '-single'
-  }
-
   // 使用统一的路径解析函数
   const devPath = path.join(__dirname, '../../../../deps/uast4go/uast4go')
   // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -50,14 +44,14 @@ function buildUASTGo(rootDir: string, options: GoAstBuilderOptions, uastOutputPa
   }
 
   fs.mkdirSync(path.dirname(uastOutputPath), { recursive: true })
-  const command = `${quoteShellArg(uast4go_path)} ${isSingle} -rootDir=${quoteShellArg(rootDir)} -output=${quoteShellArg(uastOutputPath)}`
+  const args: string[] = []
+  if (options.single) {
+    args.push('-single')
+  }
+  args.push(`-rootDir=${rootDir}`, `-output=${uastOutputPath}`)
 
   try {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
-    const options_for_command = {
-      maxBuffer: 5 * 1024 * 1024 * 1024, // 5GB
-    }
-    ChildProcess.execSync(command, options_for_command)
+    execUastBinary(uast4go_path, args, 5 * 1024 * 1024 * 1024)
   } catch (e) {
     // eslint-disable-next-line prettier/prettier
     handleException(e, 'Error occurred in go-ast-builder.buildUAST', 'Error occurred in go-ast-builder.buildUAST')
@@ -157,10 +151,6 @@ function resolveUastFilePath(options: GoAstBuilderOptions): string {
       : path.resolve(process.cwd(), options.ASTFileOutput)
   }
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'yasa-uast-go-')), 'uast.json')
-}
-
-function quoteShellArg(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`
 }
 
 /**
