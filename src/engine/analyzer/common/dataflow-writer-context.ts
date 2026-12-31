@@ -76,8 +76,4 @@ export class DataflowWriterContext {
  * 获取当前 executor context 中的 DataflowWriterContext。
  * 无 executor context 时返回 undefined，调用方 fallback 到 module-global。
  */
-export function getCurrentWriterContext(): DataflowWriterContext | undefined {
-  // 延迟 require 避免循环依赖
-  const { getCurrentExecutorWriterContext } = require('./entrypoint/entrypoint-executor')
-  return getCurrentExecutorWriterContext()
-}
+export { getCurrentExecutorWriterContext as getCurrentWriterContext } from './entrypoint/executor-context'

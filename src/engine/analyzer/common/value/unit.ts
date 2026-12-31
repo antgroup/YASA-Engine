@@ -11,6 +11,9 @@ const { getGlobalSymbolTable, getGlobalASTManager } = require('../../../../util/
 const { yasaWarning } = require('../../../../util/format-util')
 const QidUnifyUtil = require('../../../../util/qid-unify-util')
 const Config = require('../../../../config')
+const { getCurrentCallsiteId } = require('../entrypoint/current-entrypoint') as {
+  getCurrentCallsiteId(): string | null
+}
 
 function isDataflowInstrumentationEnabled(): boolean {
   return Config.dataflowDb
@@ -154,7 +157,6 @@ class Unit {
     if ('_callsite' in opts) {
       this._callsite = opts._callsite
     } else if (isDataflowInstrumentationEnabled()) {
-      const { getCurrentCallsiteId } = require('../entrypoint/current-entrypoint')
       this._callsite = getCurrentCallsiteId()
     }
 
