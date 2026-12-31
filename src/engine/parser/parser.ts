@@ -43,6 +43,8 @@ interface LanguageParserConfig {
   filePatterns: string[]
   /** 单文件解析回调 */
   parseSingleFile?: (code: string, options: Record<string, any>) => any
+  /** Initialize asynchronous parser dependencies before synchronous parsing. */
+  ensureInitialized?: () => Promise<void>
   /** 项目解析回调 */
   parseProject?: (rootDir: string, options: Record<string, any>) => Promise<any>
 
@@ -702,6 +704,10 @@ class BaseParser {
       supportsIncremental: false,
       parseAsFiles: true,
       filePatterns: ['**/*.php'],
+      ensureInitialized: async () => {
+        const PhpParser = require('./php/php-ast-builder')
+        await PhpParser.ensureInitialized()
+      },
       parseSingleFile: (code, options) => {
         const PhpParser = require('./php/php-ast-builder')
         return PhpParser.parseSingleFile(code, options)
@@ -713,6 +719,17 @@ class BaseParser {
       },
       needsSourcefile: true,
     })
+  }
+
+  /**
+   * Initialize any asynchronous dependencies of the selected parser.
+   * @param language - Language identifier.
+   * @returns {Promise<void>} Resolves when synchronous parsing is ready.
+   */
+  async ensureParserInitialized(language?: string): Promise<void> {
+    if (language) {
+      await this.registry.get(language)?.ensureInitialized?.()
+    }
   }
 
   /**
@@ -1364,6 +1381,15 @@ class BaseParser {
 const parser = new BaseParser()
 
 /**
+ * Initialize asynchronous dependencies before calling the synchronous single-file API.
+ * @param language - Language identifier; parsers without an initialization hook are ready immediately.
+ * @returns {Promise<void>} Resolves when synchronous parsing is ready.
+ */
+async function ensureParserInitialized(language?: string): Promise<void> {
+  await parser.ensureParserInitialized(language)
+}
+
+/**
  * 解析单个文件（用户操作接口）
  * @param filepath - 文件路径
  * @param options - 解析选项，必须包含 language
@@ -1415,6 +1441,7 @@ async function dumpAllAST(
 // ================== 导出接口 ====================
 
 module.exports = {
+  ensureParserInitialized,
   parseSingleFile,
   parseProject,
   dumpAllAST,
