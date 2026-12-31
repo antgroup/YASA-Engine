@@ -4,7 +4,7 @@ const { entryPointAndSourceAtSameTime } = require('../../../../../config')
 
 export {}
 
-const defaultSpringAnnotations = [
+const defaultSpringAnnotations = new Set([
   'RequestMapping',
   'GetMapping',
   'PostMapping',
@@ -14,7 +14,14 @@ const defaultSpringAnnotations = [
   'Path',
   'Tool',
   'McpTool',
-]
+])
+
+function isEntryPointAnnotation(modifier: string): boolean {
+  if (!modifier.startsWith('@')) return false
+  const args = modifier.indexOf('(')
+  const name = modifier.slice(1, args === -1 ? undefined : args).trim()
+  return defaultSpringAnnotations.has(name.slice(name.lastIndexOf('.') + 1).trim())
+}
 
 /**
  *
@@ -41,18 +48,8 @@ function getSpringEntryPointAndSource(packageManager: any) {
         ) {
           continue
         }
-        for (const modifier of item.ast.node._meta.modifiers) {
-          let found = false
-          for (const springAnnotation of defaultSpringAnnotations) {
-            if (modifier.includes(springAnnotation)) {
-              found = true
-              break
-            }
-          }
-          if (found) {
-            entryPoints.push(item)
-            break
-          }
+        if (item.ast.node._meta.modifiers.some(isEntryPointAnnotation)) {
+          entryPoints.push(item)
         }
       } else if (item.vtype === 'class' || item.vtype === 'package') {
         if (item.members?.size > 0) {
