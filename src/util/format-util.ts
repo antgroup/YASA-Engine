@@ -17,17 +17,14 @@ export interface ColorFunctions {
 
 /**
  * 检测终端是否支持颜色输出
+ * @param stream 实际输出流，默认使用标准输出
  * @returns {boolean} 如果支持颜色返回 true，否则返回 false
  */
-export function supportsColor(): boolean {
-  if (!process.stdout.isTTY) return false
+export function supportsColor(stream: NodeJS.WriteStream = process.stdout): boolean {
+  if (!stream.isTTY) return false
   if (process.env.NO_COLOR) return false
   if (process.env.TERM === 'dumb') return false
-  if (process.platform === 'win32') {
-    const tty = require('tty')
-    return tty.WriteStream.prototype.hasColors && process.stdout.hasColors()
-  }
-  return true
+  return typeof stream.hasColors === 'function' ? stream.hasColors() : process.platform !== 'win32'
 }
 
 /**
@@ -80,6 +77,7 @@ export function createColorFunctions(enableColor: boolean = supportsColor()): Co
 }
 
 export const color: ColorFunctions = createColorFunctions()
+const stderrColor = createColorFunctions(supportsColor(process.stderr))
 
 /**
  * 构建 YASA 日志前缀
@@ -140,7 +138,7 @@ export function yasaLog(message: string, stages?: string | string[]): void {
  * @param stages - 阶段名称数组或点号分隔的层级字符串（如 'preProcess.parseCode'）
  */
 export function yasaError(message: string, stages?: string | string[]): void {
-  yasaLogInternal(message, stages, 'error', color.red, process.stderr)
+  yasaLogInternal(message, stages, 'error', stderrColor.red, process.stderr)
 }
 
 /**
@@ -149,7 +147,7 @@ export function yasaError(message: string, stages?: string | string[]): void {
  * @param stages - 阶段名称数组或点号分隔的层级字符串（如 'preProcess.parseCode'）
  */
 export function yasaWarning(message: string, stages?: string | string[]): void {
-  yasaLogInternal(message, stages, 'warn', color.yellow, process.stderr)
+  yasaLogInternal(message, stages, 'warn', stderrColor.yellow, process.stderr)
 }
 
 /**
