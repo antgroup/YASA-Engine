@@ -593,17 +593,19 @@
           "fsig": "smtplib.SMTP.sendmail"
         },
         {
-          "args": ["*"],
+          "args": [],
+          "includeReceiver": true,
           "attribute": "PythonTemplateInjection",
           "fsig": "Template.render"
         },
         {
-          "args": ["*"],
+          "args": ["1"],
           "attribute": "PythonTemplateInjection",
           "fsig": "django.shortcuts.render"
         },
         {
-          "args": ["*"],
+          "args": [],
+          "includeReceiver": true,
           "attribute": "PythonTemplateInjection",
           "fsig": "Template.render"
         },
