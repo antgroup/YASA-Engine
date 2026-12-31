@@ -21,6 +21,7 @@ const OutputStrategyAutoRegister = require('../engine/analyzer/common/output-str
 const { yasaWarning } = require('../util/format-util')
 const { logScanSummary, logScanInit } = require('../util/diagnostics-log-util')
 const { performanceTracker } = require('../util/performance-tracker')
+const { flowLocationSourceFile } = require('../util/source-location')
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { YASA_VERSION } = require('../util/constant')
 type IncrementalManagerModule = typeof import('../incremental/incremental-manager')
@@ -433,7 +434,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       const sourceLocs = locations.split(',')
       for (const sourceLoc of sourceLocs) {
         Config.FlowConfig.source.push(sourceLoc)
-        const sourcefile = sourceLoc.split(':')[0]
+        const sourcefile = flowLocationSourceFile(sourceLoc)
         Config.FlowConfig.sourcefiles[sourcefile] = 0
       }
     })
@@ -449,7 +450,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       const sinkLocs = locations.split(',')
       for (const sinkLoc of sinkLocs) {
         Config.FlowConfig.sink.push(sinkLoc)
-        const sinkFile = sinkLoc.split(':')[0]
+        const sinkFile = flowLocationSourceFile(sinkLoc)
         Config.FlowConfig.sinkfiles[sinkFile] = 0
       }
     })

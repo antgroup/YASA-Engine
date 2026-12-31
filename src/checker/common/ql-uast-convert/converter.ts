@@ -3,6 +3,7 @@
 const _ = require('lodash')
 const { AstUtil: AstUtilConverter } = require('../checker-kit')
 const logger = require('../../../util/logger')(__filename)
+const { parseFlowLocation } = require('../../../util/source-location')
 
 /**
  *
@@ -211,6 +212,7 @@ function findClosestNode(ast: any, loc: any, flag: string): any {
  */
 function convertToUAST(ast: any, location: string, flag: string): any {
   const sourceLoc = convertToSourceLocation(location)
+  if (!sourceLoc) return null
   return findClosestNode(ast, sourceLoc, flag)
 }
 
@@ -219,11 +221,9 @@ function convertToUAST(ast: any, location: string, flag: string): any {
  * @param location
  */
 function convertToSourceLocation(location: string): SourceLocation | null {
-  const locs = location.split(':')
-  if (locs.length !== 5) {
-    return null
-  }
-  return new SourceLocation(locs[0], parseInt(locs[1]), parseInt(locs[2]), parseInt(locs[3]), parseInt(locs[4]))
+  const loc = parseFlowLocation(location)
+  if (!loc) return null
+  return new SourceLocation(loc.sourcefile, loc.startLine, loc.startColumn, loc.endLine, loc.endColumn)
 }
 
 /**
@@ -240,17 +240,15 @@ function introduceFlowConfig(options: any, ast: any, filename: string): void {
   // 考虑绝对路径和相对路径,采用endswith判断
   if (options?.FlowConfig?.source && options?.FlowConfig?.sink) {
     for (const sourceLoc of options.FlowConfig.source) {
-      const sourcepos = sourceLoc.split(':')
-      const sourcefile = sourcepos[0]
-      if (filename.endsWith(sourcefile)) {
+      const sourceLocParts = parseFlowLocation(sourceLoc)
+      if (sourceLocParts && filename.endsWith(sourceLocParts.sourcefile)) {
         convertToUAST(ast, sourceLoc, 'source')
       }
     }
 
     for (const sinkLoc of options.FlowConfig.sink) {
-      const sinkpos = sinkLoc.split(':')
-      const sinkfile = sinkpos[0]
-      if (filename.endsWith(sinkfile)) {
+      const sinkLocParts = parseFlowLocation(sinkLoc)
+      if (sinkLocParts && filename.endsWith(sinkLocParts.sourcefile)) {
         convertToUAST(ast, sinkLoc, 'sink')
       }
     }
