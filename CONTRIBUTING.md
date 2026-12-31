@@ -18,4 +18,5 @@ If you wish to contribute to the detection checker or enhance the analysis capab
 - Firstly, you need to develop the local YASA code. During the development process, you must adhere to the ["YASA Code Standards"](https://www.yuque.com/u22090306/bebf6g/xi7ovzalukpgbkra).
 - Your function or change has been tested locally and meets the expected results.
 - Next, conduct the verification of the regression testing capability of YASA. Refer to ["YASA Automated Regression Testing"](https://www.yuque.com/u22090306/bebf6g/zd5xmfpzhlt4wsho) for details. Ensure that it does not affect the existing capabilities.
+  For performance-sensitive changes, [compare two scans or review their timing history](tools/scan-timings/README.md) using saved `scan_summary.json` files.
 - Submit your changes as a pull request through a fork. The maintainers and owners of the community will review them, and once approved, they will be merged.
