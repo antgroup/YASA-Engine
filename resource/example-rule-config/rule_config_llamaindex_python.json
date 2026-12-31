@@ -1,0 +1,293 @@
+[
+  {
+    "checkerIds": ["taint_flow_python_llamaindex_input"],
+    "sources": {},
+    "sanitizers": [
+      {
+        "id": "SANITIZER_SHLEX_QUOTE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "shlex.quote",
+        "args": ["0"]
+      },
+      {
+        "id": "SANITIZER_SHLEX_QUOTE_SHORT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "quote",
+        "args": ["0"]
+      },
+      {
+        "id": "SANITIZER_INT_CAST",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "int",
+        "args": ["0"]
+      },
+      {
+        "id": "SANITIZER_PATH_BASENAME",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "os.path.basename",
+        "args": ["0"]
+      },
+      {
+        "id": "SANITIZER_PATH_BASENAME_SHORT",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "fsig": "basename",
+        "args": ["0"]
+      }
+    ],
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "PandasQueryEngine.query",
+          "args": ["0"],
+          "attribute": "PythonCodeInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "PandasQueryEngine.aquery",
+          "args": ["0"],
+          "attribute": "PythonCodeInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "default_output_processor",
+          "args": ["0"],
+          "attribute": "PythonCodeInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "NLSQLTableQueryEngine.query",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "NLSQLTableQueryEngine.aquery",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "SQLTableRetrieverQueryEngine.query",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "SQLTableRetrieverQueryEngine.aquery",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "SimpleWebPageReader.load_data",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "TrafilaturaWebReader.load_data",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "BeautifulSoupWebReader.load_data",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "SimpleDirectoryReader",
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "sanitizerIds": ["SANITIZER_PATH_BASENAME", "SANITIZER_PATH_BASENAME_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "os.system",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "os.popen",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "subprocess.Popen",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "subprocess.run",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "subprocess.call",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "subprocess.check_output",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "asyncio.create_subprocess_shell",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "asyncio.create_subprocess_exec",
+          "args": ["0"],
+          "attribute": "PythonCommandInjection",
+          "sanitizerIds": ["SANITIZER_SHLEX_QUOTE", "SANITIZER_SHLEX_QUOTE_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "eval",
+          "args": ["0"],
+          "attribute": "PythonCodeInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "exec",
+          "args": ["0"],
+          "attribute": "PythonCodeInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "pickle.loads",
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "yaml.load",
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "open",
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "sanitizerIds": ["SANITIZER_PATH_BASENAME", "SANITIZER_PATH_BASENAME_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "aiofiles.open",
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "sanitizerIds": ["SANITIZER_PATH_BASENAME", "SANITIZER_PATH_BASENAME_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "shutil.rmtree",
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "sanitizerIds": ["SANITIZER_PATH_BASENAME", "SANITIZER_PATH_BASENAME_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "os.remove",
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "sanitizerIds": ["SANITIZER_PATH_BASENAME", "SANITIZER_PATH_BASENAME_SHORT", "SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "requests.get",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "requests.post",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "requests.request",
+          "args": ["1"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "httpx.get",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "httpx.post",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "httpx.AsyncClient.get",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "httpx.AsyncClient.post",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "urllib.request.urlopen",
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "sqlite3.connect.cursor.execute",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "sqlite3.connect.execute",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "sqlite3.connect.cursor.executescript",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "sqlite3.connect.executescript",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "Cursor.execute",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        },
+        {
+          "fsig": "Connection.execute",
+          "args": ["0"],
+          "attribute": "PythonSQLInjection",
+          "sanitizerIds": ["SANITIZER_INT_CAST"]
+        }
+      ]
+    }
+  }
+]

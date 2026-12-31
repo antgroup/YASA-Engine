@@ -239,5 +239,11 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "taint_flow_python_llamaindex_input",
+    "checkerPath": "checker/taint/python/llamaindex-taint-checker.ts",
+    "description": "Python LlamaIndex (llama_index / llama_index.core) 框架 entrypoint 采集以及污点分析 checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_llamaindex_python.json"
   }
 ]
