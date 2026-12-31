@@ -545,6 +545,36 @@
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.read_text"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.read_bytes"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.write_bytes"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.unlink"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.mkdir"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.rmdir"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
           "fsig": "shutil.move"
         },
         {
