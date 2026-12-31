@@ -446,3 +446,222 @@ func main() {
     assertReportsAll(sinkRules, ['QueryContext', 'QueryRowContext', 'ExecContext', 'PrepareContext'])
   })
 })
+
+const REAL_SINKS_RULE_CONFIG_PATH = path.join(
+  __dirname,
+  '../resource/example-rule-config/rule_config_go_for_real_sinks.json'
+)
+
+interface RuleConfigEntry {
+  checkerIds?: string[]
+  sinks?: { FuncCallTaintSink?: SinkRule[] }
+}
+
+const realSinksRuleConfig = JSON.parse(fs.readFileSync(REAL_SINKS_RULE_CONFIG_PATH, 'utf8')) as RuleConfigEntry[]
+const realSinksRuleEntries = realSinksRuleConfig.filter(
+  (entry) =>
+    Array.isArray(entry.checkerIds) &&
+    entry.checkerIds.some((checkerId) => checkerId === 'taint_flow_go_input' || checkerId === 'taint_flow_gin_input')
+)
+const realSinksSinkRules = realSinksRuleEntries.flatMap((entry) => entry.sinks?.FuncCallTaintSink ?? [])
+
+function findSqlRuleIn(rules: SinkRule[], calleeType: string, method: string): SinkRule | undefined {
+  return rules.find(
+    (rule) => rule.attribute === 'GoSqlInjection' && rule.calleeType === calleeType && rule.fsig === method
+  )
+}
+
+function detectGoSqlSinkWithRules(
+  rules: SinkRule[],
+  calleeType: string,
+  method: string,
+  argumentSpecs: ArgumentSpec[]
+) {
+  const node = callExpression(memberAccess(identifier('db'), method))
+  const receiver = { rtype: { definiteType: identifier(calleeType), vagueType: identifier('db') } }
+  const fclos = { object: receiver, property: identifier(method), rtype: {} }
+  const callInfo = {
+    callArgs: {
+      receiver,
+      args: argumentSpecs.map((spec, index) => ({
+        index,
+        value: spec.value,
+        kind: spec.kind ?? 'positional',
+      })),
+    },
+  }
+
+  const matchedRules = matchSinkAtFuncCallWithCalleeType(node, fclos, rules, null, callInfo) as SinkRule[]
+  const rule = matchedRules.find(
+    (candidate) =>
+      candidate.attribute === 'GoSqlInjection' && candidate.calleeType === calleeType && candidate.fsig === method
+  )
+  assert.ok(rule, `expected a GoSqlInjection sink rule for ${calleeType}.${method}`)
+
+  const selectedArgs = prepareArgs(callInfo, fclos, rule) as unknown[]
+  const matchedTaint = SanitizerChecker.findTagAndMatchedSanitizer(
+    node,
+    fclos,
+    selectedArgs,
+    null,
+    'GO_INPUT',
+    true,
+    []
+  ) as unknown[]
+  return { matchedTaint: Array.isArray(matchedTaint) && matchedTaint.length > 0, selectedArgs }
+}
+
+describe('Go database/sql sink argument selectors (go_for_real_sinks example)', () => {
+  describe('rule config', () => {
+    it('loads taint_flow_go_input / taint_flow_gin_input entries', () => {
+      assert.ok(realSinksRuleEntries.length > 0, 'expected at least one Go taint rule config entry')
+      assert.ok(realSinksSinkRules.length > 0, 'expected GoSqlInjection sink rules in the entry')
+    })
+
+    it('selects only the SQL text argument for *sql.DB methods', () => {
+      for (const method of ['QueryContext', 'QueryRowContext', 'ExecContext', 'PrepareContext']) {
+        const rule = findSqlRuleIn(realSinksSinkRules, '*sql.DB', method)
+        assert.ok(rule, `missing *sql.DB.${method} sink rule`)
+        assert.deepEqual(rule.args, ['1'], `*sql.DB.${method} should check SQL text at argument 1`)
+      }
+      for (const method of ['Query', 'QueryRow', 'Exec', 'Prepare']) {
+        const rule = findSqlRuleIn(realSinksSinkRules, '*sql.DB', method)
+        assert.ok(rule, `missing *sql.DB.${method} sink rule`)
+        assert.deepEqual(rule.args, ['0'], `*sql.DB.${method} should check SQL text at argument 0`)
+      }
+    })
+
+    it('does not define contradictory args for the same calleeType/fsig pair', () => {
+      const argsBySignature = new Map<string, Set<string>>()
+      for (const rule of realSinksSinkRules) {
+        if (rule.attribute !== 'GoSqlInjection') continue
+        const key = `${rule.calleeType}.${rule.fsig}`
+        const argsKey = JSON.stringify(rule.args ?? null)
+        if (!argsBySignature.has(key)) argsBySignature.set(key, new Set())
+        argsBySignature.get(key)!.add(argsKey)
+      }
+      const contradictions = [...argsBySignature.entries()]
+        .filter(([, argsSet]) => argsSet.size > 1)
+        .map(([key, argsSet]) => `${key}: ${[...argsSet].join(' vs ')}`)
+      assert.deepEqual(contradictions, [], `contradictory GoSqlInjection args: ${contradictions.join('; ')}`)
+    })
+  })
+
+  describe('argument selection', () => {
+    for (const method of ['ExecContext', 'PrepareContext']) {
+      it(`*sql.DB.${method} ignores tainted ctx and reports tainted SQL text`, () => {
+        const taintedCtxArgs: ArgumentSpec[] = [
+          { value: taintedStringValue('ctx', 'ctx') },
+          { value: stringValue('query', 'SELECT 1') },
+        ]
+        const taintedCtx = detectGoSqlSinkWithRules(realSinksSinkRules, '*sql.DB', method, taintedCtxArgs)
+        assert.equal(taintedCtx.matchedTaint, false, `*sql.DB.${method} should not report a tainted ctx argument`)
+
+        const taintedSqlArgs: ArgumentSpec[] = [
+          { value: stringValue('ctx', 'ctx') },
+          { value: taintedStringValue('query', 'SELECT 1') },
+        ]
+        const taintedSql = detectGoSqlSinkWithRules(realSinksSinkRules, '*sql.DB', method, taintedSqlArgs)
+        assert.equal(taintedSql.matchedTaint, true, `*sql.DB.${method} should report tainted SQL text`)
+      })
+    }
+  })
+})
+
+async function analyzeGoSqlFindingsWithRuleConfig(code: string, ruleConfigPath: string): Promise<string[]> {
+  const config = require('../src/config')
+  const Analyzer = require('../src/engine/analyzer/golang/common/go-analyzer')
+  const file = path.join(os.tmpdir(), `yasa-go-sql-sink-args-real-${process.pid}-${Date.now()}.go`)
+
+  config.ruleConfigFile = ruleConfigPath
+  config.checkerIds = ['taint_flow_go_input']
+  config.uastSDKPath = path.join(__dirname, '../deps')
+  config.language = 'golang'
+  config.maindirPrefix = os.tmpdir()
+
+  const analyzer = new Analyzer({
+    language: 'golang',
+    examineIssues: true,
+    checkers: { taint_flow_go_input: true },
+    ...config,
+    mode: { intra: true },
+    sanity: true,
+  })
+
+  fs.writeFileSync(file, code)
+  try {
+    const findings = (await analyzer.analyzeSingleFile(code, file)) as Record<string, unknown[]>
+    const allFindings = Object.values(findings).flatMap((items) =>
+      Array.isArray(items) ? (items as GoSqlFinding[]) : []
+    )
+    return allFindings
+      .filter((finding) => Array.isArray(finding.sinkAttribute) && finding.sinkAttribute.includes('GoSqlInjection'))
+      .map((finding) => String(finding.sinkRule || ''))
+  } finally {
+    try {
+      fs.unlinkSync(file)
+    } catch {
+      // 忽略清理失败
+    }
+  }
+}
+
+describeGoAnalyzer('Go database/sql sink argument integration (go_for_real_sinks example)', function () {
+  this.timeout(180000)
+
+  it('does not report parameterized *sql.DB queries with tainted bound parameters', async () => {
+    const code = `${GO_IMPORT_HEADER}
+func main() {
+	var c *gin.Context
+	db, _ := sql.Open("mysql", "dsn")
+	id := c.Query("id")
+	q := "SELECT * FROM jobs"
+	args := []interface{}{id}
+	if id != "" {
+		q += " WHERE id = ?"
+		args = append(args, id)
+	}
+	_, _ = db.QueryContext(nil, q, args...)
+	_ = db.QueryRowContext(nil, "SELECT * FROM jobs WHERE id = ?", id)
+	_, _ = db.ExecContext(nil, "DELETE FROM jobs WHERE id = ?", id)
+	_, _ = db.PrepareContext(nil, "SELECT * FROM jobs WHERE id = ?")
+	_, _ = db.Query("SELECT * FROM jobs WHERE id = ?", id)
+	_ = db.QueryRow("SELECT * FROM jobs WHERE id = ?", id)
+	_, _ = db.Exec("DELETE FROM jobs WHERE id = ?", id)
+	_, _ = db.Prepare("SELECT * FROM jobs WHERE id = ?")
+}
+`
+    assert.deepEqual(await analyzeGoSqlFindingsWithRuleConfig(code, REAL_SINKS_RULE_CONFIG_PATH), [])
+  })
+
+  it('still reports *sql.DB queries built by concatenation or fmt.Sprintf', async () => {
+    const code = `${GO_IMPORT_HEADER}
+func main() {
+	var c *gin.Context
+	db, _ := sql.Open("mysql", "dsn")
+	id := c.Query("id")
+	name := c.Query("name")
+	_, _ = db.QueryContext(nil, "SELECT * FROM jobs WHERE id = "+id)
+	_, _ = db.QueryContext(nil, fmt.Sprintf("SELECT * FROM jobs WHERE name = '%s'", name))
+	_ = db.QueryRowContext(nil, fmt.Sprintf("SELECT * FROM jobs WHERE name = '%s'", name))
+	_, _ = db.ExecContext(nil, "DELETE FROM jobs WHERE id = "+id)
+	_, _ = db.PrepareContext(nil, fmt.Sprintf("SELECT * FROM jobs WHERE id = '%s'", id))
+	_, _ = db.Query("SELECT * FROM jobs WHERE id = "+id)
+	_ = db.QueryRow("SELECT * FROM jobs WHERE id = "+id)
+	_, _ = db.Exec("DELETE FROM jobs WHERE id = "+id)
+	_, _ = db.Prepare("SELECT * FROM jobs WHERE id = " + id)
+}
+`
+    const sinkRules = await analyzeGoSqlFindingsWithRuleConfig(code, REAL_SINKS_RULE_CONFIG_PATH)
+    assertReportsAll(sinkRules, [
+      'QueryContext',
+      'QueryRowContext',
+      'ExecContext',
+      'PrepareContext',
+      'Query',
+      'QueryRow',
+      'Exec',
+      'Prepare',
+    ])
+  })
+})
