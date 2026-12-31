@@ -34,6 +34,18 @@ function getLogFilePath(): string {
   return path.join(getReportDir(), 'yasa-diagnostics-log.txt')
 }
 
+/** 释放旧的日志句柄，关闭异常时也不再复用该句柄。 */
+function closeLogFile(): void {
+  if (logFileDescriptor === null) return
+  try {
+    fs.closeSync(logFileDescriptor)
+  } catch {
+    // 保留原始写入错误。
+  }
+  logFileDescriptor = null
+  currentReportDir = null
+}
+
 /**
  * 确保文件句柄打开
  * @returns {number} 文件描述符
@@ -44,13 +56,7 @@ function ensureFileOpen(): number {
 
   // 如果 reportDir 改变了，需要关闭旧文件并打开新文件
   if (logFileDescriptor !== null && currentReportDir !== reportDir) {
-    try {
-      fs.closeSync(logFileDescriptor)
-    } catch (e) {
-      // 忽略关闭错误
-    }
-    logFileDescriptor = null
-    currentReportDir = null
+    closeLogFile()
   }
 
   if (logFileDescriptor === null) {
@@ -84,6 +90,46 @@ function ensureFileOpen(): number {
     throw new Error('Failed to open log file: file descriptor is null')
   }
   return logFileDescriptor
+}
+
+/**
+ * 按字节记录写入进度。若只刷新失败，重试时不能再次追加整条记录。
+ * @param bytes 一条完整的 UTF-8 日志，包含结尾换行符
+ */
+function appendLogLine(bytes: Buffer): void {
+  let offset = 0
+  let retried = false
+  try {
+    let fd: number | undefined
+    do {
+      try {
+        fd ??= ensureFileOpen()
+        const n = fs.writeSync(fd, bytes, offset, bytes.length - offset)
+        if (n === 0) throw new Error('Diagnostics write made no progress')
+        offset += n
+      } catch (error) {
+        if (retried) throw error
+        retried = true
+        // 已写出前缀时继续使用同一文件，避免轮转把同一条记录拆开。
+        if (offset === 0) {
+          closeLogFile()
+          fd = undefined
+        }
+      }
+    } while (offset < bytes.length || fd === undefined)
+    try {
+      fs.fsyncSync(fd)
+    } catch {
+      retried = true
+      fs.fsyncSync(fd)
+    }
+  } catch (error) {
+    retried = true
+    throw error
+  } finally {
+    // 重试后释放缓存，下一条记录重新打开当前路径。
+    if (retried) closeLogFile()
+  }
 }
 
 /**
@@ -174,32 +220,7 @@ function logDiagnostics(
     date2,
   }
 
-  // 将日志对象转换为JSON格式（每行一个JSON对象）
-  const logLine = `${JSON.stringify(logEntry)}\n`
-
-  // 写入日志并立即 flush（文件句柄保持打开，提升性能）
-  try {
-    const fd = ensureFileOpen()
-    fs.writeSync(fd, logLine)
-    fs.fsyncSync(fd) // 强制刷新到磁盘，确保即使工具崩溃日志也不会丢失
-    // 不关闭文件句柄，保持打开状态以提升性能
-  } catch (error) {
-    // 如果出错，尝试重新打开文件
-    if (logFileDescriptor !== null) {
-      try {
-        fs.closeSync(logFileDescriptor)
-      } catch (e) {
-        // 忽略关闭错误
-      }
-      logFileDescriptor = null
-      currentReportDir = null // 重置 reportDir，下次会重新打开
-    }
-    // 记录错误并尝试再次写入
-    console.error(`Failed to write diagnostics log: ${error}`)
-    const fd = ensureFileOpen()
-    fs.writeSync(fd, logLine)
-    fs.fsyncSync(fd)
-  }
+  appendLogLine(Buffer.from(`${JSON.stringify(logEntry)}\n`))
 }
 
 /**
