@@ -308,6 +308,27 @@ function buildAdditionalCallSummaryStats(stats: unknown): Record<string, unknown
   }
 }
 
+/**
+ * 内存为采样时的值，峰值和 CPU 为进程启动以来的累计指标，均不包含单独启动的子进程。
+ * @returns {Record<string, number>} 进程资源快照，字段名标注单位
+ */
+function getProcessResources(): Record<string, number> {
+  const { rss, heapUsed, heapTotal } = process.memoryUsage()
+  const memory = { rssBytes: rss, heapUsedBytes: heapUsed, heapTotalBytes: heapTotal }
+  try {
+    const { maxRSS, userCPUTime, systemCPUTime } = process.resourceUsage()
+    return {
+      ...memory,
+      peakRssBytes: maxRSS * 1024,
+      userCpuMicros: userCPUTime,
+      systemCpuMicros: systemCPUTime,
+    }
+  } catch {
+    // 系统计数器不可用时仍保留当前内存数据。
+    return memory
+  }
+}
+
 function buildCallSummaryEffectiveness(analyzer: unknown): Record<string, unknown> {
   const stats = getCallSummarySessionStats(analyzer)
   return {
@@ -428,6 +449,7 @@ function generateScanSummary(
     execTimesP100: analysisData?.executionTimes100Percent || 0,
     callSummaryEffectiveness: buildCallSummaryEffectiveness(analyzer),
   }
+  if (Config.reportResourceUsage === true) scanSummary.processResources = getProcessResources()
 
   // 返回紧凑的 JSON 字符串（无空格）
   return JSON.stringify(scanSummary)

@@ -288,6 +288,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // load the basic configuration from e.g. 'config.json'
   resetDataflowCliConfig()
+  Config.reportResourceUsage = false
   loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
@@ -533,6 +534,9 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     })
     .option('--enablePerformanceLogging', '启用性能监控日志输出', () => {
       Config.enablePerformanceLogging = true
+    })
+    .option('--reportResourceUsage', '在摘要中记录当前内存及进程启动以来的峰值 RSS 和 CPU 用时', () => {
+      Config.reportResourceUsage = true
     })
     .optionsGroup('上下文缓存')
     .option('--contextEnvironmentDir <directory>', '指定上下文环境缓存目录路径', (contextEnvironmentDir: any) => {

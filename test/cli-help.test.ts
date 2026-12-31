@@ -34,6 +34,7 @@ const EXPECTED_PUBLIC_OPTIONS = [
   '--uastSDKPath',
   '--workerCount',
   '--enablePerformanceLogging',
+  '--reportResourceUsage',
   '--dumpAST',
   '--dumpAllAST',
   '--dumpCG',
