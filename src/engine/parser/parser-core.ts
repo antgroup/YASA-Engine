@@ -34,6 +34,7 @@ const parsers: Record<string, ((code: string, options: Record<string, any>) => a
   python: null,
   golang: null,
   php: null,
+  lua: null,
 }
 
 /**
@@ -87,6 +88,20 @@ function getParser(language: string): ((code: string, options: Record<string, an
       const PhpParser = require('./php/php-ast-builder')
       parser = (c: string, opts: Record<string, any>) => PhpParser.parseSingleFile(c, opts)
       parsers.php = parser
+      break
+    }
+    case 'lua': {
+      const LuaParser = require('./lua/lua-ast-builder')
+      parser = (c: string, opts: Record<string, any>) => {
+        try {
+          return LuaParser.parseSingleFile(c, opts)
+        } catch (error) {
+          if (opts.single || !(error instanceof SyntaxError)) throw error
+          logger.warn(`Failed to parse ${opts.sourcefile}: ${error.message}`)
+          return null
+        }
+      }
+      parsers.lua = parser
       break
     }
     default:

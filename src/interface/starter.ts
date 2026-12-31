@@ -318,13 +318,13 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         setExitCode(ErrorCode.config_error)
       }
     })
-    .option('--language <lang>', '指定语言（支持: javascript/typescript/golang/python/java）', (lang: any) => {
-      const supported = ['javascript', 'typescript', 'js', 'ts', 'go', 'golang', 'python', 'java', 'php']
+    .option('--language <lang>', '指定语言（支持: javascript/typescript/golang/python/java/php/lua）', (lang: any) => {
+      const supported = ['javascript', 'typescript', 'js', 'ts', 'go', 'golang', 'python', 'java', 'php', 'lua']
       if (!supported.includes(lang)) {
         handleException(
           null,
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php',
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php'
+          'Unknown language!! Only support javascript/typescript/golang/python/java/php/lua',
+          'Unknown language!! Only support javascript/typescript/golang/python/java/php/lua'
         )
         initError = true
         setExitCode(ErrorCode.config_error)
@@ -686,7 +686,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         Config.language = lang
       } else {
         logger.info(
-          'Unknown command or unknown language!! Note the command using -- , and language support javascript/typescript/golang/python/java.'
+          'Unknown command or unknown language!! Note the command using -- , and language support javascript/typescript/golang/python/java/php/lua.'
         )
         setExitCode(ErrorCode.config_error)
         return null
@@ -791,6 +791,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   const PythonAnalyzer = require('../engine/analyzer/python/common/python-analyzer')
 
   const PhpAnalyzer = require('../engine/analyzer/php/common/php-analyzer')
+  const LuaAnalyzer = require('../engine/analyzer/lua/lua-analyzer')
 
   const analyzerEnum = {
     EggAnalyzer,
@@ -800,6 +801,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     SpringAnalyzer,
     PythonAnalyzer,
     PhpAnalyzer,
+    LuaAnalyzer,
   }
   const analyzerLanguage = {
     EggAnalyzer: 'javascript',
@@ -809,6 +811,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     GoAnalyzer: 'golang',
     PythonAnalyzer: 'python',
     PhpAnalyzer: 'php',
+    LuaAnalyzer: 'lua',
   }
 
   let Analyzer: any
@@ -816,11 +819,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     Analyzer = (analyzerEnum as any)[Config.analyzer]
     Config.language = (analyzerLanguage as any)[Config.analyzer]
     if (!Analyzer || Analyzer === '') {
-      handleException(
-        null,
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
-      )
+      const message = `analyzer set failed,now YASA supported ${Object.keys(analyzerEnum).join('|')}`
+      handleException(null, message, message)
       return
     }
   } else {
@@ -846,6 +846,9 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
           break
         case 'php':
           f = 'PhpAnalyzer'
+          break
+        case 'lua':
+          f = 'LuaAnalyzer'
           break
         default:
           handleException(null, 'default analyzer set failed', 'default analyzer set failed')
@@ -944,6 +947,9 @@ function loadSource(absdirs: any) {
       break
     case 'php':
       fext = ['php']
+      break
+    case 'lua':
+      fext = ['lua']
       break
     default:
       // Keep default .sol extension for unknown languages
@@ -1114,6 +1120,8 @@ function detectFileLanguage(filename: any) {
       return 'python'
     case 'php':
       return 'php'
+    case 'lua':
+      return 'lua'
     default:
       return null
   }

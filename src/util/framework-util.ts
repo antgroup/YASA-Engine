@@ -40,7 +40,7 @@ function eggSanityCheck(appEntryDir: string): boolean {
 
 /**
  * 自动识别YASA目前支持的analyzer
- * YASA support EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer
+ * YASA support EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|LuaAnalyzer
  * @param language
  * @param dir
  */
@@ -98,6 +98,8 @@ function detectAnalyzer(language: string, dir: string): string {
     analyzer = 'GoAnalyzer'
   } else if (language === 'python') {
     analyzer = 'PythonAnalyzer'
+  } else if (language === 'lua') {
+    analyzer = 'LuaAnalyzer'
   }
 
   return analyzer

@@ -32,6 +32,7 @@
     "JSONStream": "^1.3.5",
     "lodash": "^4.17.21",
     "log4js": "^6.3.0",
+    "luaparse": "^0.3.1",
     "node-uuid": "^1.4.8",
     "semver": "^7.3.8",
     "tmp": "^0.2.3",
@@ -47,6 +48,7 @@
     "@types/fs-extra": "^11.0.4",
     "@types/jsonfile": "^6.1.4",
     "@types/lodash": "^4.17.20",
+    "@types/luaparse": "^0.2.13",
     "@types/mocha": "^10.0.10",
     "@types/node": "^22.13.4",
     "@typescript-eslint/eslint-plugin": "^5.62.0",
@@ -86,6 +88,7 @@
     "webpack-obfuscator": "^3.4.1"
   },
   "scripts": {
+    "test-lua": "mocha --require tsx/cjs \"test/lua/*.test.ts\"",
     "test-js": "npx mocha --require tsx/cjs test/javascript/test-js-benchmark.ts",
     "test-java": "npx mocha --require tsx/cjs test/java/test-java-benchmark.ts",
     "test-go": "npx mocha --require tsx/cjs test/go/test-go-benchmark.ts",

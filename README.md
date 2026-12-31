@@ -52,6 +52,8 @@ Provides SDK packages supporting multiple programming languages for traditional 
 
 [Installation and Deployment](https://www.yuque.com/u22090306/bebf6g/gm7b32tcn9vosgll)
 
+[Lua 5.3 example with module resolution, call graphs and duplicate table keys](src/engine/analyzer/lua/README.md)
+
 ## Join Us
 Welcome to submit issues if you encounter any problems!
 
