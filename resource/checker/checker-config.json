@@ -137,6 +137,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_nodejs_cli.json"
   },
   {
+    "checkerId": "taint_flow_js_cmd_option",
+    "checkerPath": "checker/taint/js/js-cmd-option-taint-checker.ts",
+    "description": "JavaScript/TypeScript Shell标志与CLI参数选项注入检查器（CWE-78/CWE-88）",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_js_cmd_option.json"
+  },
+  {
     "checkerId": "taint_flow_python_input",
     "checkerPath": "checker/taint/python/python-default-taint-checker.ts",
     "description": "Python污点分析checker，会使用CallGraph边界制作entrypoint",

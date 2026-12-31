@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -105,6 +104,15 @@
       "sanitizer"
     ],
     "description": "Node.js CLI/script 污点追踪规则包"
+  },
+  {
+    "checkerPackId": "taint-flow-js-cmd-option",
+    "checkerIds": [
+      "taint_flow_js_cmd_option",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "JavaScript/TypeScript Shell标志与CLI参数选项注入污点追踪规则包（CWE-78/CWE-88）"
   },
   {
     "checkerPackId": "taint-flow-python-default",
