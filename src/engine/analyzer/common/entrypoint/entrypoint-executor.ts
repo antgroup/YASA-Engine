@@ -13,6 +13,9 @@ import type { AnalyzerMemoryOverlay } from '../analyzer-memory-overlay'
 import { createAnalyzerMemoryOverlay } from '../analyzer-memory-overlay'
 import type { ISymbolTableManager } from '../symbol-table-interface'
 import type { MonotonicClock } from './deadline-scheduler'
+import { runWithExecutorContext } from './executor-context'
+
+export { getCurrentExecutorResultBuffer, getCurrentExecutorWriterContext } from './executor-context'
 
 export interface EntryPointExecutorOptions {
   readonly monotonicClock?: MonotonicClock
@@ -20,7 +23,6 @@ export interface EntryPointExecutorOptions {
 
 const defaultMonotonicClock: MonotonicClock = (): number => performance.now()
 
-const { AsyncLocalStorage } = require('async_hooks') as typeof import('async_hooks')
 const { getGlobalSymbolTable, setGlobalSymbolTable } = require('../../../../util/global-registry') as {
   getGlobalSymbolTable(): ISymbolTableManager | undefined
   setGlobalSymbolTable(symbolTable: ISymbolTableManager | undefined): void
@@ -87,18 +89,6 @@ export interface EntryPointExecutorContext<TEntryPoint>
   // executor 本地 analyzer memory overlay，当前只承载符号表 overlay。
   memoryOverlay?: AnalyzerMemoryOverlay
   metricsBucket: EntryPointMetricsBucket
-}
-
-// executor context ALS。仅在走 EntryPointExecutor.execute 时绑定；
-// CheckerManager.getResultBufferForCurrentExecutor 通过该 ALS 拿到当前 executor 的 LocalResultBuffer。
-const executorContextStorage = new AsyncLocalStorage<EntryPointExecutorContext<unknown>>()
-
-export function getCurrentExecutorResultBuffer(): LocalResultBuffer | undefined {
-  return executorContextStorage.getStore()?.resultBuffer
-}
-
-export function getCurrentExecutorWriterContext(): DataflowWriterContext | undefined {
-  return executorContextStorage.getStore()?.writerContext
 }
 
 function isAnalyzerWithSymbolTable(value: unknown): value is AnalyzerWithSymbolTable {
@@ -195,7 +185,7 @@ export class EntryPointExecutor<
     const { getBeforeEdgeHook } = require('../dataflow-edge-stats')
     this.context.writerContext.beforeEdgeHook = getBeforeEdgeHook()
     // 进入 executor context ALS scope，CheckerManager 在 scope 内可定位到本 executor 的 LocalResultBuffer。
-    executorContextStorage.run(this.context, () => {
+    runWithExecutorContext(this.context, () => {
       const memorySnapshot = bindAnalyzerMemoryOverlay(this.context)
       try {
         executeIsolatedEntryPoint<TEntryPoint, TContext>(this.context, this.adapter)
