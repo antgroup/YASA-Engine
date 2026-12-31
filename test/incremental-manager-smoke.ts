@@ -299,6 +299,71 @@ function testDbFactGapEmptySelectionDoesNotFullFallback(): void {
 }
 
 
+function assertDbImpactPaths(changed: string, hit: string, miss: string, deleted = false): void {
+  const root = makeTempDir('cia-db-path')
+  const sourcePath = path.join(root, 'src')
+  const reportDir = path.join(root, 'report')
+  const cacheDir = path.join(root, 'cache')
+  const base = path.join(cacheDir, 'base-report')
+  const file = path.join(base, 'dataflow.db')
+  const diffFile = path.join(root, 'change.diff')
+  const entryPoints: EntryPoint[] = []
+  try {
+    const hunk = deleted ? '+++ /dev/null\n@@ -1 +0,0 @@\n-old' : `+++ b/${changed}\n@@ -1 +1 @@\n-old\n+new`
+    fs.writeFileSync(diffFile, `--- a/${changed}\n${hunk}\n`)
+    writeEmptyDataflowDb(file)
+    const db = new Database(file)
+    try {
+      const add = (name: string, filePath = 'handlers.py') => {
+        const id = entryPoints.push(makeEntryPoint(filePath, name, 1, 3))
+        db.prepare('INSERT INTO entrypoints (id, ep_id, file, func_name, start_line, end_line, ep_type, attribute) VALUES (?, ?, ?, ?, 1, 3, ?, ?)')
+          .run(id, name, filePath, name, 'http', 'GET')
+        return id
+      }
+      for (const [prefix, stored] of [['hit', hit], ['miss', miss]]) {
+        if (!deleted) add(prefix + 'Body', stored)
+        db.prepare('INSERT INTO callgraph (ep_id, call_site_file, call_site_line) VALUES (?, ?, 1)').run(add(prefix + 'Caller'), stored)
+        const node = add(prefix + 'Node')
+        db.prepare('INSERT INTO nodes VALUES (?, ?, 1)').run(node, stored)
+        db.prepare('INSERT INTO edges VALUES (?, ?, ?)').run(node, node, node)
+        const sid = prefix + 'Controller'
+        db.prepare("INSERT INTO symbols (symbol_id, sid, vtype, file, start_line, end_line) VALUES (?, ?, 'class', ?, 1, 3)")
+          .run(sid, sid, stored)
+        db.prepare('INSERT INTO callgraph (ep_id, callee_qid) VALUES (?, ?)').run(add(prefix + 'Bridge'), sid)
+      }
+    } finally {
+      db.close()
+    }
+    writeBaseIncrementalIndex(cacheDir, sourcePath, base)
+    writeJson(path.join(base, 'incremental', 'entrypoints.json'), { schemaVersion: 1, entryPoints })
+    const selected = applyIncrementalEntrypointAllowlist(entryPoints, { cacheDir, diffFile, mode: 'auto' }, sourcePath, reportDir)
+    const expected = deleted ? ['hitBridge', 'hitCaller', 'hitNode'] : ['hitBody', 'hitBridge', 'hitCaller', 'hitNode']
+    assert.deepStrictEqual(selected.map((ep) => ep.functionName).sort(), expected)
+    const { epChanges } = readJson<{ epChanges: Array<{ status: string; functionName: string; rerun: boolean }> }>(
+      path.join(reportDir, 'incremental', 'ep-changes.json')
+    )
+    assert.deepStrictEqual(epChanges.map((ep) => ep.functionName).sort(), expected)
+    assert.ok(epChanges.every((ep) => ep.status === 'modified' && ep.rerun))
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+}
+
+function testDbImpactMatchesPathSegments(): void {
+  assertDbImpactPaths('a.ts', 'lib/A.ts', 'beta.ts')
+  assertDbImpactPaths('src/a.ts', 'src/a.ts', 'mysrc/a.ts')
+}
+
+function testDbImpactMatchesLiteralWildcards(): void {
+  assertDbImpactPaths('x_y.ts', 'x_y.ts', 'xay.ts')
+  assertDbImpactPaths('x%y.ts', 'lib/x%y.ts', 'xay.ts')
+  assertDbImpactPaths('x!%_y.ts', 'x!%_y.ts', 'x!ay.ts')
+}
+
+function testDeletedDbImpactKeepsOnlyMatchingPaths(): void {
+  assertDbImpactPaths('a.ts', 'lib\\a.ts', 'beta.ts', true)
+}
+
 function testUnownedImpactFactProducesNoEpImpact(): void {
   const root = makeTempDir('cia-unbound-impact')
   const sourcePath = path.join(root, 'src')
@@ -980,6 +1045,9 @@ function main(): void {
   testAbsoluteRootRemapKeepsLeadingSlashAndSuffix()
   testMergedSarifOutputUsesCompactJson()
   testDbFactGapEmptySelectionDoesNotFullFallback()
+  testDbImpactMatchesPathSegments()
+  testDbImpactMatchesLiteralWildcards()
+  testDeletedDbImpactKeepsOnlyMatchingPaths()
   testUnownedImpactFactProducesNoEpImpact()
   testUnownedNodeImpactFactProducesNoEpImpact()
   testEpOnlyUnownedImpactFactProducesNoEpImpact()

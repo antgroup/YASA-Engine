@@ -578,6 +578,11 @@ function addModifiedChanges(plan: IncrementalPlan, dbPath: string, range: DiffLi
   }
 }
 
+function impactPathPattern(file: string): string {
+  // Prefix both paths with a separator so a suffix starts on a full segment. Only the leading % is a wildcard.
+  return '%/' + normalizePath(file).replace(/[!%_]/g, '!$&')
+}
+
 function readDbImpactedEntrypoints(dbPath: string, range: DiffLineRange): DbEntrypointRow[] {
   const db = createSqliteDatabase(dbPath, { readonly: true })
   try {
@@ -585,17 +590,20 @@ function readDbImpactedEntrypoints(dbPath: string, range: DiffLineRange): DbEntr
       SELECT DISTINCT id, ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute, reason FROM (
         SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'entrypoint_body' AS reason
         FROM entrypoints ep
-        WHERE ltrim(ep.file, '/') LIKE '%' || @file AND ep.start_line <= @endLine AND ep.end_line >= @startLine
+        WHERE ep.start_line <= @endLine AND ep.end_line >= @startLine
+          AND ('/' || replace(ep.file, char(92), '/')) LIKE @file ESCAPE '!'
         UNION
         SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'call_site' AS reason
         FROM callgraph cg JOIN entrypoints ep ON ep.id = cg.ep_id
-        WHERE ltrim(cg.call_site_file, '/') LIKE '%' || @file AND cg.call_site_line BETWEEN @startLine AND @endLine
+        WHERE cg.call_site_line BETWEEN @startLine AND @endLine
+          AND ('/' || replace(cg.call_site_file, char(92), '/')) LIKE @file ESCAPE '!'
         UNION
         SELECT ep.id, ep.ep_id, ep.file, ep.func_name, ep.start_line, ep.end_line, ep.ep_type, ep.framework, ep.attribute, 'edges_one_hop' AS reason
         FROM edges ed JOIN entrypoints ep ON ep.id = ed.ep_id JOIN nodes n ON n.id = ed.from_node_id OR n.id = ed.to_node_id
-        WHERE ltrim(n.file, '/') LIKE '%' || @file AND n.line BETWEEN @startLine AND @endLine
+        WHERE n.line BETWEEN @startLine AND @endLine
+          AND ('/' || replace(n.file, char(92), '/')) LIKE @file ESCAPE '!'
       )
-    `).all({ file: normalizePath(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbEntrypointRow[]
+    `).all({ file: impactPathPattern(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbEntrypointRow[]
     return mergeEntrypointRows(directRows, readPythonClassBridgeEntrypoints(db, range))
   } finally {
     db.close()
@@ -617,10 +625,10 @@ function readPythonClassBridgeEntrypoints(db: Database.Database, range: DiffLine
     WHERE s.vtype = 'class'
       AND coalesce(s.sid, '') != ''
       AND coalesce(cg.ep_id, '') != ''
-      AND ltrim(s.file, '/') LIKE '%' || @file
       AND s.start_line <= @endLine
       AND s.end_line >= @startLine
-  `).all({ file: normalizePath(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbClassBridgeRow[]
+      AND ('/' || replace(s.file, char(92), '/')) LIKE @file ESCAPE '!'
+  `).all({ file: impactPathPattern(range.file), startLine: impactStartLine(range), endLine: impactEndLine(range) }) as DbClassBridgeRow[]
   return bridgeRows
     .filter((row) => !isWeakClassBridgeName(row.class_name))
     .map((row) => ({ ...row, reason: `${row.reason}:${row.class_name}` }))
