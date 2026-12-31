@@ -70,11 +70,11 @@ class GraphClass {
   /**
    * 将 node 名中出现的绝对路径子串统一相对化为项目根相对路径
    * 匹配以 / 开头、由路径字字符（字母数字._-/~）组成的连续子串，逐段相对化
-   * 项目外路径（相对化后仍以 .. 开头）回退原绝对路径，避免破坏唯一性
+   * 项目外路径回退原绝对路径，避免破坏唯一性
    */
   private relativePathsInNodeId(nodeId: string): string {
     let result = nodeId.replace(/(?:^|[^\w./~])(\/[\w./~-]+)/g, (match, p1: string) => {
-      const rel = this.toRelativeSourceFile(p1)
+      const rel = GraphClass.toRelativeSourceFile(p1)
       // 字符串起始的绝对路径直接替换为相对路径；非起始位置保留前导字符再拼 rel
       return match === p1 ? rel : match.charAt(0) + rel
     })
@@ -89,16 +89,27 @@ class GraphClass {
    * 将调用点源码绝对路径转成相对路径，基准取 Config.maindir（CLI 注入的项目根，
    * starter 解析 --sourcePath 时写入）或 Config.sourcePath，取不到时回退绝对路径
    */
-  private toRelativeSourceFile(sourcefile: string): string {
+  private static toRelativeSourceFile(sourcefile: string): string {
     const base: string = (Config && (Config.maindir || Config.sourcePath)) || ''
     if (!base) return sourcefile
     try {
       const rel = path.relative(base, sourcefile)
-      // path.relative 对无共同前缀的路径返回以 .. 开头，此时回退原值保稳定
-      return rel && !rel.startsWith('..') ? rel : sourcefile
+      // '..' 必须是完整的路径分量，不能排除 ..north 这样的项目内目录。
+      if (!rel || rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return sourcefile
+      return rel
     } catch (_e) {
       return sourcefile
     }
+  }
+
+  /** 函数定义位置是节点 ID 的一部分，保留项目内路径以区分不同目录的同名文件。 */
+  static formatDefinitionLocation(loc: CallSiteLoc): string {
+    let file = loc.sourcefile
+    if (file && path.isAbsolute(file)) {
+      const relative = GraphClass.toRelativeSourceFile(file)
+      file = path.isAbsolute(relative) ? path.basename(file) : relative
+    }
+    return ` \\n[${file?.split(path.sep).join('/')} : ${loc.start?.line}_${loc.end?.line}]`
   }
 
   /**
@@ -110,7 +121,7 @@ class GraphClass {
     if (!opts) return ''
     const loc = opts.callSite?.loc
     if (loc && loc.sourcefile && loc.start && typeof loc.start.line === 'number') {
-      const file = this.toRelativeSourceFile(loc.sourcefile)
+      const file = GraphClass.toRelativeSourceFile(loc.sourcefile)
       return `loc:${file}:${loc.start.line}:${loc.start.column ?? 0}`
     }
     if (opts.callSiteNodehash) return `nh:${opts.callSiteNodehash}`
@@ -161,7 +172,7 @@ class GraphClass {
    */
   dumpGraph(astManager?: any, symbolTable?: any): { nodes: Record<string, any>; edges: Record<string, any> } {
     const newEdges = [...this.edges.entries()]
-      .filter(([key, value]) => !key.includes('entry_point'))
+      .filter(([, edge]) => edge.sourceNodeId !== '<__entry_point__>' && edge.targetNodeId !== '<__entry_point__>')
       .reduce(
         (acc, [key, value]) => {
           const { opts, ...otherField } = value
@@ -177,7 +188,7 @@ class GraphClass {
         {} as Record<string, any>
       )
     const newNodes = [...this.nodes.entries()]
-      .filter(([key, value]) => !key.includes('entry_point'))
+      .filter(([key]) => key !== '<__entry_point__>')
       .reduce(
         (acc, [key, value]) => {
           const { opts, ...otherField } = value

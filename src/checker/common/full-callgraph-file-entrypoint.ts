@@ -14,23 +14,7 @@ const { Graph } = require('../../util/graph')
 const logger = require('../../util/logger')(__filename)
 const sourceLine = require('../../engine/analyzer/common/source-line')
 const { performanceTracker } = require('../../util/performance-tracker')
-
-/**
- *
- * @param ast
- */
-function printLoc(ast: any): string {
-  let sourcefile: string
-  sourcefile = ast?.loc?.sourcefile
-  if (sourcefile) {
-    const splits = sourcefile.split('/')
-    sourcefile = splits[splits.length - 1]
-  }
-  const startLine = ast && ast?.loc?.start.line
-  const endLine = ast && ast?.loc?.end.line
-
-  return ` \\n[${sourcefile} : ${startLine}_${endLine}]`
-}
+const syntheticEntryPointId = '<__entry_point__>'
 
 /**
  *
@@ -93,7 +77,7 @@ function prettyPrint(
   }
   // attach loc
   if (fdef && fdef?.loc) {
-    ret += printLoc(fdef)
+    ret += Graph.formatDefinitionLocation(fdef.loc)
   }
   return ret
 }
@@ -590,7 +574,7 @@ function getAllEntryPointsUsingCallGraph(callGraph: any, analyzer?: any): any[] 
     for (const ek of callGraph.edges.keys()) {
       // 需要准确比较ast上的loc，因为函数符号值由于有new等问题不一定是同一个
       const targetNode = callGraph.nodes.get(callGraph.edges.get(ek).targetNodeId)
-      if (thisNode && targetNode && !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point')) {
+      if (thisNode && targetNode && callGraph.edges.get(ek)?.sourceNodeId !== syntheticEntryPointId) {
         // 从 nodehash 还原 targetNode 的 funcDef
         const targetNodeFuncDef =
           targetNode.opts?.funcDefNodehash && astManager
@@ -854,7 +838,7 @@ function getFclosEntryPointsUsingCallGraphByTargetNode(
         thisNodeAST &&
         targetNodeAST &&
         callGraph.edges.get(ek)?.sourceNodeId &&
-        !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point') &&
+        callGraph.edges.get(ek)?.sourceNodeId !== syntheticEntryPointId &&
         targetNodeAST.loc?.sourcefile &&
         targetNodeAST.loc?.start?.line &&
         targetNodeAST.loc?.end?.line &&
