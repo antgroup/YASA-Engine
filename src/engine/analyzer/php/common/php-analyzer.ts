@@ -1138,6 +1138,68 @@ class PhpAnalyzer extends Analyzer {
     return null
   }
 
+  private instanceDefaults?: WeakMap<object, Map<string, unknown>>
+
+  // 旧版解析器也会将 $obj->$key 表示为非 computed 的 Identifier。
+  private indirectProperty(node: any): boolean {
+    if (node.computed) return true
+    const loc = node.property?.loc
+    if (!loc?.start) return false
+    return this.sourceCodeCache.get(loc.sourcefile)?.[loc.start.line - 1]?.[loc.start.column - 1] === '$'
+  }
+
+  private mayWriteProperty(scope: any, node: any): boolean {
+    const parent = node.parent
+    if (parent?.type === 'UnaryExpression') return ['++', '--'].includes(parent.operator)
+    if (parent?.type === 'AssignmentExpression') return !!parent._meta?.byref
+    if (parent?.type !== 'CallExpression') return false
+    const index = parent.arguments?.indexOf(node) ?? -1
+    if (index < 0) return false
+    if (parent.callee?.name?.toLowerCase() === 'unset') return true
+    const def = parent.callee?.type === 'Identifier'
+      ? this.findFunctionDef(scope, parent.callee.name)
+      : this.findMethodDefStatic(scope, parent)?.fdef
+    return !!def?.parameters?.[index]?._meta?.byref
+  }
+
+  // 未建模的写入可能改变初值，只放弃尚未被显式赋值替换的字段。
+  private invalidateDefaults(obj: any, key?: string): void {
+    const defaults = this.instanceDefaults?.get(obj)
+    if (!defaults) return
+    for (const [name, value] of defaults) {
+      if ((key === undefined || name === key) && obj.value[name] === value) {
+        obj.value[name] = new UndefinedValue()
+      }
+    }
+  }
+
+  // 类作用域已合并继承与重声明。通用克隆会把标量的空字段表当成值，空字符串还可能没有 qid。
+  protected override initializeInstanceProperties(obj: any, cls: any): void {
+    if (cls.vtype !== 'class') return
+    const defaults = new Map<string, unknown>()
+    for (const name of cls.ast.declKeys) {
+      const decl = cls.ast.getDecl(name)?.parent
+      if (decl?.type !== 'VariableDeclaration' || decl._meta?.isStatic !== false) continue
+      const visibility = decl._meta.visibility
+      if (visibility !== 'public' && visibility !== null) continue
+
+      const init = decl.init
+      const value = cls.value[name]
+      if (init?.type !== 'Literal' || value?.vtype !== 'primitive') continue
+      if (value.value !== init.value || value.taint?.isTaintedRec) continue
+      if (init.value !== null && !['boolean', 'number', 'string'].includes(typeof init.value)) continue
+
+      const field = new PrimitiveValue(obj.qid, name, init.value, init.literalType, 'Literal', init.loc, init)
+      field.parent = field._this = obj
+      obj.value[name] = field
+      defaults.set(name, field)
+    }
+    if (defaults.size) {
+      this.instanceDefaults ??= new WeakMap()
+      this.instanceDefaults.set(obj, defaults)
+    }
+  }
+
   /**
    * PHP 跨文件类名解析：new ClassName() 时先在当前 scope 查找，找不到则搜索 moduleScopes
    * 模拟 PHP autoload 机制——项目内所有类定义在分析阶段全局可见
@@ -1173,6 +1235,9 @@ class PhpAnalyzer extends Analyzer {
   override processCallExpression(scope: any, node: any, state: any) {
     try {
       const calleeName = node.callee?.name
+      if (node.callee?._meta?.isStatic && node.callee.object?.name?.toLowerCase() === 'parent') {
+        this.invalidateDefaults(this.thisFClos?._this)
+      }
 
       // --- (string) 类型转换：调用 __toString 魔术方法 ---
       // 基类已处理数值类型转换，这里只增强 string 转换
@@ -1514,6 +1579,12 @@ class PhpAnalyzer extends Analyzer {
         resolved_prop = this.processInstruction(scope, prop, state)
       }
     }
+    const defaults = this.instanceDefaults?.get(defscope)
+    if (defaults && this.mayWriteProperty(scope, node)) {
+      const key = prop.type === 'Literal' ? prop.value : this.indirectProperty(node) ? undefined : prop.name
+      this.invalidateDefaults(defscope, key)
+      if (node.parent.callee?.name?.toLowerCase() === 'unset') defaults.delete(key)
+    }
     const res = this.getMemberValue(defscope, resolved_prop, state)
 
     // 数组索引精度：如果计算属性访问得到了从父对象传播的污点，
@@ -1529,7 +1600,9 @@ class PhpAnalyzer extends Analyzer {
     }
 
     // __get 魔术方法：属性不存在时调用
-    if (defscope?.value && (res.vtype === 'undefine' || res.vtype === 'uninitialized' || res.vtype === 'symbol')) {
+    // 已声明字段的值失去精度时，仍不是缺失属性。
+    const declared = defaults?.has(resolved_prop?.name ?? resolved_prop?.value)
+    if (!declared && defscope?.value && (res.vtype === 'undefine' || res.vtype === 'uninitialized' || res.vtype === 'symbol')) {
       const getMethod = defscope.value['__get']
       if (getMethod?.vtype === 'fclos' && getMethod.ast?.fdef) {
         const propName = resolved_prop?.name || resolved_prop?.value || ''
@@ -1608,8 +1681,13 @@ class PhpAnalyzer extends Analyzer {
     if (node.left?.type === 'MemberAccess') {
       const defscope = this.processInstruction(scope, node.left.object, state)
       if (defscope?.value) {
+        const defaults = this.instanceDefaults?.get(defscope)
+        const property = node.left.property
+        const dynamic = defaults && property?.type !== 'Literal' && this.indirectProperty(node.left)
+        if (dynamic) this.invalidateDefaults(defscope)
+        const declared = !dynamic && defaults?.has(property?.name ?? property?.value)
         const setMethod = defscope.value['__set']
-        if (setMethod?.vtype === 'fclos' && setMethod.ast?.fdef) {
+        if (!declared && setMethod?.vtype === 'fclos' && setMethod.ast?.fdef) {
           const rhs = this.processInstruction(scope, node.right, state)
           const propName = node.left.property?.name || node.left.property?.value || ''
           const propArg = new PrimitiveValue(scope.qid, propName, propName, null, 'Literal', node.loc)

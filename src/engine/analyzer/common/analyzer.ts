@@ -5153,6 +5153,8 @@ class Analyzer extends BaseAnalyzer {
     return obj
   }
 
+  protected initializeInstanceProperties?(obj: any, cls: any): void
+
   /**
    * Create a new object. Record the fields and initialize their values
    * @param fdef
@@ -5184,6 +5186,8 @@ class Analyzer extends BaseAnalyzer {
       1,
       { forceVtype: 'object' }
     )
+
+    this.initializeInstanceProperties?.(obj, fclos)
 
     if (_.isFunction(fclos.runtime?.execute)) {
       fclos.runtime!.execute!.call(this, obj, argvalues, state, node, scope)
