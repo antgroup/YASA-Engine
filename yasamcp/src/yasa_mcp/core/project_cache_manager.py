@@ -15,6 +15,7 @@ from pathlib import Path
 from yasa_mcp import __binary_version__
 from yasa_mcp.config import global_config
 from yasa_mcp.core.exceptions import InvalidCacheError
+from yasa_mcp.core.project_config import parse_cached_languages
 from yasa_mcp.layout.cache_layout import CacheLayout, PROJECT_CONFIG_FILENAME
 from yasa_mcp.util import json_util
 
@@ -81,14 +82,15 @@ class ProjectCacheManager:
         return self.cache_layout.get_project_config_json()
 
     def validate_cache(self) -> CacheValidationResult:
-        """校验缓存是否可用，判定顺序：先存在性、再完整性、最后版本。
+        """校验缓存是否可用，依次检查存在性、完整性、版本和语言兼容性。
 
           1. .yasa 目录不存在 → 缓存不存在（NONE / 无分析结果）
           2. project_config.json 不存在 / 解析失败 / 缺少非空 version 字段
              → 数据不完整（INCOMPLETE / 分析数据不完整）
           3. codegraph.db / yasa.db 任一缺失 → 数据不完整，detail 说明缺哪个（INCOMPLETE）
           4. 缓存 version != __binary_version__ → 已过期（OUTDATED / 分析已过期）
-          5. 以上校验全部通过即认为缓存就绪（COMPLETE / 分析已完成）
+          5. 语言列表格式错误或包含未知语言 → 数据不完整（INCOMPLETE）
+          6. 以上校验全部通过即认为缓存就绪（COMPLETE / 分析已完成）
         """
         yasa_dir = self.project_path / ".yasa"
         if not yasa_dir.exists():
@@ -127,6 +129,10 @@ class ProjectCacheManager:
             return CacheValidationResult(
                 CacheState.OUTDATED,
                 f"缓存版本 {cache_version} 与当前版本 {__binary_version__} 不一致",
+            )
+        if parse_cached_languages(cfg.get("languages")) is None:
+            return CacheValidationResult(
+                CacheState.INCOMPLETE, f"{PROJECT_CONFIG_FILENAME} 语言配置无效或不受支持"
             )
         return CacheValidationResult(CacheState.COMPLETE)
 
