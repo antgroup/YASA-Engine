@@ -1849,7 +1849,12 @@ class PhpAnalyzer extends Analyzer {
   }
 
   override processContinueStatement(scope: any, node: any, state: any): any {
-    this._continueSignal = true
+    // PHP 的单层 continue 在 switch 中等价于 break，continue 2 仍交由外层循环处理。
+    const target = AstUtil.getAncestor(node, (n: any) =>
+      ['SwitchStatement', 'WhileStatement', 'ForStatement', 'RangeStatement', 'FunctionDefinition'].includes(n.type)
+    )
+    if (target?.type === 'SwitchStatement' && (node._meta?.level ?? 1) === 1) this._breakSignal = true
+    else this._continueSignal = true
     return new UndefinedValue()
   }
 
@@ -1876,6 +1881,8 @@ class PhpAnalyzer extends Analyzer {
       scopeName = `<block_${Uuid.v4()}>`
     }
     const block_scope = Scope.createSubScope(scopeName, scope, 'scope')
+    // 只停止本块内返回后的语句。随后进入的 finally 仍需执行。
+    const entryReturns = this.switchReturns.get(state)
     node.body
       .filter((n: any) => needCompileFirst(n.type))
       .forEach((s: any) => this.processInstruction(block_scope, s, state))
@@ -1883,6 +1890,7 @@ class PhpAnalyzer extends Analyzer {
       .filter((n: any) => !needCompileFirst(n.type))
       .forEach((s: any) => {
         if (this._breakSignal || this._throwSignal || this._continueSignal) return
+        if (entryReturns !== this.switchReturns.get(state)) return
         this.processInstruction(block_scope, s, state)
       })
 
@@ -1892,36 +1900,135 @@ class PhpAnalyzer extends Analyzer {
     return new VoidValue()
   }
 
-  /** switch 语句：break 消费，throw 退出 */
-  override processSwitchStatement(scope: any, node: any, state: any): any {
-    const test = this.processInstruction(scope, node.discriminant, state)
-    if (test && test.type === 'Literal') {
-      const testValue = test.value
-      for (const caseClause of node.cases) {
-        if (
-          !caseClause.test ||
-          (caseClause.test.type === 'Literal' && caseClause.test.value === testValue)
-        ) {
-          const result = this.processInstruction(scope, caseClause.body, state)
-          this._breakSignal = false
-          return result
+  // undefined 表示无法确定入口，-1 表示确定没有匹配项。
+  private switchStart(node: any, test: any): number | undefined {
+    if (test?.vtype !== 'primitive' || test.taint?.isTaintedRec) return
+    const value = test.value
+    const lines = this.sourceCodeCache.get(node.loc?.sourcefile)
+    // 动态变量可能只保留内部字面量，goto 也可能绕过正常的分支顺序。
+    if (lines && lines.slice(node.loc.start.line - 1, node.loc.end.line).some(line => /\$\s*[{$]|\bgoto\b/i.test(line))) return
+    if ((typeof value === 'boolean' || value === null) && lines?.some(line => /\buse\b/i.test(line))) return
+
+    const comparable = (literal: any) => {
+      const v = literal.value
+      if (literal.type !== 'Literal' || typeof v !== typeof value) return false
+      if (typeof v === 'number') {
+        const start = literal.loc?.start
+        const raw = start && lines?.[start.line - 1]?.slice(start.column - 1)
+        return Number.isSafeInteger(v) && !/^0\d/.test(raw || '')
+      }
+      if (typeof v === 'string') return !v.includes('\\')
+      return v === null || typeof v === 'boolean'
+    }
+    if (!comparable(test)) return
+
+    let fallback = -1
+    for (let i = 0; i < node.cases.length; i++) {
+      const label = node.cases[i].test
+      if (!label) {
+        fallback = i
+        continue
+      }
+      if (!comparable(label)) return
+      if (label.value === value) return i
+      // PHP 宽松比较可能把不同的数字字符串视为相等。
+      if (typeof value === 'string' && !Number.isNaN(Number(value)) && !Number.isNaN(Number(label.value))) {
+        if (![value, label.value].every(s => /^[+-]?\d+$/.test(s) && Number.isSafeInteger(Number(s)))) return
+        if (Number(value) === Number(label.value)) return i
+      }
+    }
+    return fallback
+  }
+
+  private exitsCase(stmt: any): boolean {
+    switch (stmt?.type) {
+      case 'ReturnStatement':
+        return !stmt.isYield
+      case 'BreakStatement':
+      case 'ContinueStatement':
+      case 'ThrowStatement':
+        return true
+      case 'ScopedStatement':
+        return stmt.body.some((s: any) => this.exitsCase(s))
+      case 'IfStatement':
+        return this.exitsCase(stmt.consequent) && this.exitsCase(stmt.alternative)
+      case 'TryStatement':
+        return this.exitsCase(stmt.finalizer) ||
+          (this.exitsCase(stmt.body) && (stmt.handlers ?? []).every((h: any) => this.exitsCase(h.body)))
+      default:
+        return false
+    }
+  }
+
+  // 只有未退出的一侧执行后续语句。先合并再贯穿会覆盖 break 路径上的赋值。
+  private switchBody(block: any, statements: any[]): any {
+    const body = []
+    for (const [i, stmt] of statements.entries()) {
+      if (stmt.type === 'IfStatement') {
+        const left = this.exitsCase(stmt.consequent)
+        const right = this.exitsCase(stmt.alternative)
+        if (left || right) {
+          const branch = (arm: any, exits: boolean) => {
+            const prefix = arm?.type === 'ScopedStatement' ? arm.body : arm ? [arm] : []
+            return this.switchBody(block, exits ? prefix : prefix.concat(statements.slice(i + 1)))
+          }
+          body.push({ ...stmt, consequent: branch(stmt.consequent, left), alternative: branch(stmt.alternative, right) })
+          break
         }
       }
-      return new UndefinedValue()
+      body.push(stmt)
+      if (this.exitsCase(stmt)) break
+    }
+    return { ...block, body }
+  }
+
+  // 分叉与被调函数使用各自的 state，仅在同一路径的嵌套 switch 间传递返回。
+  private readonly switchReturns = new WeakMap<object, number>()
+
+  override processReturnStatement(scope: any, node: any, state: any): any {
+    const result = super.processReturnStatement(scope, node, state)
+    const count = this.switchReturns.get(state)
+    if (!node.isYield && count !== undefined) this.switchReturns.set(state, count + 1)
+    return result
+  }
+
+  override processSwitchStatement(scope: any, node: any, state: any): any {
+    const test = this.processInstruction(scope, node.discriminant, state)
+    const start = this.switchStart(node, test)
+    if (start === -1 || !node.cases.length) return new UndefinedValue()
+    if (start !== undefined) {
+      // 命中后不再求值后续标签，所有贯穿的语句共享一个块作用域。
+      const statements = node.cases.slice(start).flatMap((c: any) => c.body.body)
+      const body = this.switchBody(node.cases[start].body, statements)
+      const nested = this.switchReturns.has(state)
+      if (!nested) this.switchReturns.set(state, 0)
+      try {
+        const result = this.processInstruction(scope, body, state)
+        this._breakSignal = false
+        return result
+      } finally {
+        if (!nested) this.switchReturns.delete(state)
+      }
     }
 
     const scopes: any[] = []
-    const n = node.cases.length
-    const substates = MemState.forkStates(state, n)
-    let i = 0
-    for (const caseClause of node.cases) {
+    const substates = MemState.forkStates(state, node.cases.length)
+    let allThrow = node.cases.some((c: any) => !c.test)
+    let allContinue = allThrow
+    for (const [i, clause] of node.cases.entries()) {
       const scope1 = MemState.cloneScope(scope, state)
       scopes.push(scope1)
-      const st = substates[i++] || substates[0]
-      this.processInstruction(scope1, caseClause.body, st)
+      const st = substates[i] || substates[0]
+      if (clause.test && clause.test.type !== 'Literal') this.processInstruction(scope1, clause.test, st)
+      this.processInstruction(scope1, clause.body, st)
+      allThrow = allThrow && this._throwSignal
+      allContinue = allContinue && this._continueSignal
       this._breakSignal = false
-      if (this._throwSignal) break
+      this._continueSignal = false
+      this._throwSignal = false
     }
+    this._throwSignal = allThrow
+    this._continueSignal = allContinue
     MemState.unionValues(scopes, substates, state.brs)
     return new UndefinedValue()
   }
