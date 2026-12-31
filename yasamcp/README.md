@@ -170,7 +170,10 @@ yasamcp init /path/to/project --no-progress      # Disable the progress bar in C
 
 ```bash
 yasamcp status -p /path/to/project
+yasamcp status --check -p /path/to/project && yasamcp search HttpUtil -p /path/to/project
 ```
+
+Use `--check` in scripts to keep the same JSON on stdout and set the exit code from `valid`: 0 for a valid cache, 1 for a missing project or a missing, incomplete or outdated cache. Without `--check`, an existing project still returns 0 even when its cache is invalid.
 
 ### `search` — Unified symbol search
 
