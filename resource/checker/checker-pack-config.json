@@ -1,5 +1,10 @@
 [
   {
+    "checkerPackId": "taint-flow-hono",
+    "checkerIds": ["taint_flow_hono_input", "callgraph", "sanitizer"],
+    "description": "Hono framework taint analysis"
+  },
+  {
     "checkerPackId": "taint-flow-golang-default",
     "checkerIds": [
       "taint_flow_gin_input",

@@ -178,8 +178,9 @@ class JsAnalyzer extends Analyzer {
               execute: () => {
                 this.checkerManager.checkAtSymbolInterpretOfEntryPointBefore(this, null, null, null, null)
 
-                const argValues: any[] = []
+                const argValues: any[] = [...(entryPoint.argValues || [])]
                 for (const key in entryPoint.entryPointSymVal?.ast?.node?.parameters) {
+                  if (Number(key) < argValues.length) continue
                   argValues.push(
                     this.processInstruction(
                       entryPoint.entryPointSymVal,
@@ -923,7 +924,7 @@ class JsAnalyzer extends Analyzer {
       let filename
 
       cwd = path.join(pathname, '../')
-      filename = pathname.split('/').pop()
+      filename = path.basename(pathname, path.extname(pathname) === '.js' ? '.js' : '')
       const files = [`${filename}.(js|ts|mjs|cjs)`]
       const filepaths = globby.sync(files, { cwd, caseSensitiveMatch: false })
       if (filepaths && filepaths.length !== 0) {
