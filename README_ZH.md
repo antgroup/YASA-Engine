@@ -53,6 +53,8 @@
 
 [安装部署](https://www.yuque.com/u22090306/bebf6g/gm7b32tcn9vosgll)
 
+[Ruby UAST, call graphs and duplicate hash keys](src/engine/analyzer/ruby/README.md)
+
 ## 加入我们
 遇到问题欢迎提交issue！
 

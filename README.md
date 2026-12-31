@@ -52,6 +52,8 @@ Provides SDK packages supporting multiple programming languages for traditional 
 
 [Installation and Deployment](https://www.yuque.com/u22090306/bebf6g/gm7b32tcn9vosgll)
 
+[Ruby UAST, call graphs and duplicate hash keys](src/engine/analyzer/ruby/README.md)
+
 ## Join Us
 Welcome to submit issues if you encounter any problems!
 
