@@ -826,10 +826,17 @@ function resolveProjectRoot(): string {
   return projectRoot
 }
 
+function statBinaryPath(filePath: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(filePath)
+  } catch {
+    return undefined
+  }
+}
+
 function resolveBinaryFromDir(baseDir: string, binaryName: string): string | null {
   const candidate = path.join(baseDir, binaryName, binaryName)
-  if (fs.existsSync(candidate)) return candidate
-  return null
+  return statBinaryPath(candidate)?.isFile() ? candidate : null
 }
 
 /**
@@ -841,10 +848,10 @@ function resolveBinaryFromDir(baseDir: string, binaryName: string): string | nul
  */
 function extractBinaryFromSnapshot(snapshotBinaryPath: string, binaryName: string, execBase: string): string | null {
   try {
-    if (!fs.existsSync(snapshotBinaryPath)) return null
     const targetDir = path.join(execBase, 'deps-runtime', binaryName)
     const targetPath = path.join(targetDir, binaryName)
     if (fs.existsSync(targetPath)) {
+      if (!fs.statSync(targetPath).isFile()) return null
       try {
         fs.chmodSync(targetPath, 0o755)
       } catch (e) {
@@ -880,17 +887,10 @@ function resolveUastBinaryPath(options: {
   const { uastSDKPath, binaryName, devPath } = options
 
   // 优先级1: 用户指定的路径
-  if (uastSDKPath && uastSDKPath !== '') {
-    if (fs.existsSync(uastSDKPath)) {
-      const stats = fs.statSync(uastSDKPath)
-      if (stats.isDirectory()) {
-        const resolvedFromDir = resolveBinaryFromDir(uastSDKPath, binaryName)
-        if (resolvedFromDir) return resolvedFromDir
-      } else {
-        return uastSDKPath
-      }
-    }
-    return null
+  if (uastSDKPath) {
+    const stats = statBinaryPath(uastSDKPath)
+    if (stats?.isDirectory()) return resolveBinaryFromDir(uastSDKPath, binaryName)
+    return stats?.isFile() ? uastSDKPath : null
   }
 
   // 优先级2: pkg 打包环境 - 从 /snapshot 资产解压到运行目录
@@ -910,11 +910,7 @@ function resolveUastBinaryPath(options: {
   }
 
   // 优先级3: 开发环境路径（__dirname 相对，即代码/安装目录）
-  if (fs.existsSync(devPath)) {
-    return devPath
-  }
-
-  return null
+  return statBinaryPath(devPath)?.isFile() ? devPath : null
 }
 
 //* *****************************  exports **************************
