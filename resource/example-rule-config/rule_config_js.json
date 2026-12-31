@@ -850,35 +850,35 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsSSRF",
           "fsig": "axios.get"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsSSRF",
           "fsig": "fetch"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsSSRF",
           "fsig": "node-fetch"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsSSRF",
           "fsig": "request"
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "NodejsSSRF",
           "fsig": "http.request"
