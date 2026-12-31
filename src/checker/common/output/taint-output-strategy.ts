@@ -394,7 +394,24 @@ class TaintOutputStrategy extends OutputStrategy {
    */
   outputFindings(resultManager: IResultManager, outputFilePath: string, config: IConfig, printf: any): any {
     const outputStartedAt = Date.now()
-    let reportFilePath
+    const results = this.prepareSarifBatch(resultManager, printf)
+    if (!results) return undefined
+
+    // 最终输出包含内存护栏已写入的批次。只修改本次生成的报告，重复输出时不会累加末批。
+    const previous = resultManager.sarifResultsAccumulator?.[TaintOutputStrategy.outputStrategyId]?.runs?.[0]?.results
+    if (previous?.length) {
+      results.runs[0].results = previous.concat(results.runs[0].results)
+    }
+    const reportFilePath = path.join(Config.reportDir, outputFilePath)
+    const writeStartedAt = Date.now()
+    FileUtil.writeJSONfile(reportFilePath, results, true)
+    logger.info(`[outputFindings] strategy=taintflow phase=write elapsed=${Date.now() - writeStartedAt}ms total=${Date.now() - outputStartedAt}ms`)
+    logger.info(`report is write to ${reportFilePath}`)
+    return results
+  }
+
+  /** 内存护栏只需要当前批次，由它在合并后写入检查点。 */
+  prepareSarifBatch(resultManager: IResultManager, printf: any): any {
     if (resultManager) {
       const allFindings = resultManager.getFindings()
       let taintFindings = allFindings[TaintOutputStrategy.outputStrategyId]
@@ -428,12 +445,6 @@ class TaintOutputStrategy extends OutputStrategy {
           0
         ) ?? 0
         logger.info(`[outputFindings] strategy=taintflow phase=sarif results=${sarifResults} traceLocations=${sarifLocations} elapsed=${sarifElapsed}ms`)
-        reportFilePath = path.join(Config.reportDir, outputFilePath)
-        const writeStartedAt = Date.now()
-        FileUtil.writeJSONfile(reportFilePath, results, true)
-        logger.info(`[outputFindings] strategy=taintflow phase=write elapsed=${Date.now() - writeStartedAt}ms total=${Date.now() - outputStartedAt}ms`)
-        // for taint flow checker, output result to console at the same time
-        logger.info(`report is write to ${reportFilePath}`)
         return results
       }
     }

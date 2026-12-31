@@ -45,6 +45,8 @@ class ResultManager implements IResultManager {
    */
   clearFindings(): void {
     this.findings = {}
+    this.dedupIndex = {}
+    this.sarifResultsAccumulator = {}
   }
 
   /**
