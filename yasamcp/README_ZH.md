@@ -194,6 +194,10 @@ yasamcp func --name handleRequest -p /path/to/project
 yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 ```
 
+当仓库已就绪、索引尚未完成时（REPO 阶段），Go 项目可以直接查询 `.go` 文件中的定义。`func` 支持按名称、文件或代码片段查找包级函数和方法。例如 `store` 包中接收者为 `(b *Box[T])` 的 `Read` 方法，其限定名为 `store.Box.Read`。使用 `--fqn Box.Read` 可以排除 `MailBox.Read` 等同名方法。
+
+`class` 支持查找包级类型和别名，包括分组声明。`--include-methods` 仅列出同一文件中的接收者方法或接口直接声明的方法。其他文件中的方法可通过 `func --fqn` 查询。Go 实时查询暂不支持调用图和引用解析。
+
 ### `keywords` —— 按关键字搜文件内容
 
 CLI 的 `keywords` 在只有一个关键字时支持 `--use-regex`。传入多个关键字时按普通文本搜索，文件命中任一项即可返回。

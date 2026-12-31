@@ -65,6 +65,9 @@ from yasa_mcp.util.timer_util import timed
 
 logger = logging.getLogger(__name__)
 
+# Definition search can support a language before its call resolution is available.
+_CALL_GRAPH_LANGUAGES = {"java", "python", "javascript"}
+
 
 @dataclass
 class _CallGraphContext:
@@ -1878,6 +1881,9 @@ def realtime_get_call_graph(
         max_callees_per_node: 每节点最多展开 callee 数（0=无限）
         exclude_undefined_function_call: 是否排除未找到定义的 callee
     """
+    if language not in _CALL_GRAPH_LANGUAGES:
+        return []
+
     # ── 阶段 1: 定位目标函数 ──
     stage_start = time.perf_counter()
     target_func = _locate_target_function(
@@ -2068,6 +2074,9 @@ def realtime_get_function_by_call(
         fuzzy_match: 模糊匹配模式
         max_results: 最大返回结果数（0=无限）
     """
+    if language not in _CALL_GRAPH_LANGUAGES:
+        return []
+
     _MAX_CALL_SITES = 100
 
     # ── 设置请求级缓存上下文 ──
@@ -2278,10 +2287,10 @@ def realtime_get_reference_by_function(
     if not search_name:
         return []
 
-    extensions = LANGUAGE_EXTENSIONS.get(language)
-    if not extensions:
+    if language not in _CALL_GRAPH_LANGUAGES:
         logger.warning(f"Unsupported language for realtime reference search: {language}")
         return []
+    extensions = LANGUAGE_EXTENSIONS[language]
 
     client = get_ast_client()
 

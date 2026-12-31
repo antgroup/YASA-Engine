@@ -1,0 +1,7 @@
+name: function_definition
+rule:
+  any:
+    - kind: function_declaration
+    - kind: method_declaration
+  inside:
+    kind: source_file
