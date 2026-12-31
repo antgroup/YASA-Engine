@@ -206,5 +206,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-nosql-ldap",
+    "checkerIds": [
+      "taint_flow_python_nosql_ldap_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python NoSQL与LDAP注入检查器规则包（CWE-943/CWE-90）"
   }
 ]
