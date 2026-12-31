@@ -17,11 +17,23 @@ cp "$STARTER_FILE" "$STARTER_SNAPSHOT"
 
 restore_snapshots() {
   local exit_code=$?
-  set +e
-  cp "$LOGGER_SNAPSHOT" "$LOGGER_FILE"
-  cp "$PACKAGE_SNAPSHOT" "$PACKAGE_FILE"
-  cp "$STARTER_SNAPSHOT" "$STARTER_FILE"
-  rm -rf "$SNAPSHOT_DIR"
+  local failed=0
+  local destination
+  for destination in "$LOGGER_FILE" "$PACKAGE_FILE" "$STARTER_FILE"; do
+    if [ -d "$destination" ] || ! cp "$SNAPSHOT_DIR/${destination##*/}" "$destination"; then
+      printf 'Failed to restore %s\n' "$destination" >&2
+      failed=1
+    fi
+  done
+
+  if [ "$failed" -ne 0 ]; then
+    printf 'Original files retained in %s\n' "$SNAPSHOT_DIR" >&2
+    if [ "$exit_code" -eq 0 ]; then
+      exit_code=1
+    fi
+  else
+    rm -rf "$SNAPSHOT_DIR" || printf 'Failed to remove %s\n' "$SNAPSHOT_DIR" >&2
+  fi
   exit "$exit_code"
 }
 
