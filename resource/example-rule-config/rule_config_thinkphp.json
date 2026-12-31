@@ -1,0 +1,364 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_thinkphp_input"
+    ],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "Db.query",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ]
+        },
+        {
+          "fsig": "Db.execute",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ]
+        },
+        {
+          "fsig": "whereRaw",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ],
+          "calleeType": "*"
+        },
+        {
+          "fsig": "whereExp",
+          "args": [
+            "1"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ],
+          "calleeType": "*"
+        },
+        {
+          "fsig": "orderRaw",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ],
+          "calleeType": "*"
+        },
+        {
+          "fsig": "fieldRaw",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ],
+          "calleeType": "*"
+        },
+        {
+          "fsig": "having",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSQLInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.addslashes"
+          ],
+          "calleeType": "*"
+        },
+        {
+          "fsig": "system",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "exec",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "shell_exec",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "passthru",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "popen",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "proc_open",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCommandInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.escapeshellarg"
+          ]
+        },
+        {
+          "fsig": "eval",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCodeInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval"
+          ]
+        },
+        {
+          "fsig": "assert",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpCodeInjection",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval"
+          ]
+        },
+        {
+          "fsig": "file_get_contents",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "file_put_contents",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "fopen",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "unlink",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "include",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "require",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpFileTraversal",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.basename"
+          ]
+        },
+        {
+          "fsig": "unserialize",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpDeserialization",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval"
+          ]
+        },
+        {
+          "fsig": "curl_exec",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpSSRF",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval"
+          ]
+        },
+        {
+          "fsig": "echo",
+          "args": [
+            "*"
+          ],
+          "attribute": "PhpXSS",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.htmlspecialchars"
+          ]
+        },
+        {
+          "fsig": "View.display",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpXSS",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval",
+            "thinkphp.htmlspecialchars"
+          ]
+        },
+        {
+          "fsig": "redirect",
+          "args": [
+            "0"
+          ],
+          "attribute": "PhpOpenRedirect",
+          "sanitizerIds": [
+            "thinkphp.intval",
+            "thinkphp.floatval"
+          ]
+        }
+      ]
+    },
+    "sanitizers": {
+      "FunctionCallSanitizer": [
+        {
+          "id": "thinkphp.intval",
+          "fsig": "intval",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "thinkphp.floatval",
+          "fsig": "floatval",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "thinkphp.addslashes",
+          "fsig": "addslashes",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "thinkphp.htmlspecialchars",
+          "fsig": "htmlspecialchars",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "thinkphp.escapeshellarg",
+          "fsig": "escapeshellarg",
+          "from": "0",
+          "to": "R"
+        },
+        {
+          "id": "thinkphp.basename",
+          "fsig": "basename",
+          "from": "0",
+          "to": "R"
+        }
+      ]
+    }
+  }
+]

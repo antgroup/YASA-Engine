@@ -185,6 +185,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
   },
   {
+    "checkerId": "taint_flow_thinkphp_input",
+    "checkerPath": "checker/taint/php/thinkphp-taint-checker.ts",
+    "description": "ThinkPHP 5/6/8 controller and route taint analysis",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_thinkphp.json"
+  },
+  {
     "checkerId": "taint_flow_test",
     "checkerPath": "checker/taint/test-taint-checker.ts",
     "description": "taint_flow_test，回归测试使用，不推荐外部使用",
