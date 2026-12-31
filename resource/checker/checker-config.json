@@ -179,6 +179,12 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_cherrypy_input",
+    "checkerPath": "checker/taint/python/cherrypy-taint-checker.ts",
+    "description": "Python CherryPy web framework entrypoint collection and taint analysis",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_python_cherrypy.json"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
