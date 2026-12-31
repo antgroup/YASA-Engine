@@ -1188,20 +1188,23 @@ export class ChangeImpactLookup {
       if (hasPreciseGraph) continue
 
       if (hasSummaryGraph && seedEpIds.size === 1) {
-        const seedNorm = normalizePath(seedFile)
-        // 同 directory（去掉最后一个 `/` 后的 basename）的 EP 集合，参数复用 4 次。
+        const seedNorm = normalizePath(seedFile.replace(/\\/g, '/'))
+        // Include the trailing slash and require a bare filename after it. Two matches are already ambiguous.
+        const prefix = seedNorm.slice(0, seedNorm.lastIndexOf('/') + 1)
         const rows = this.db
           .prepare(
             `SELECT id, file
-             FROM entrypoints
-             WHERE id != ?
-               AND lower(ltrim(file, '/')) LIKE '%.go'
-               AND substr(ltrim(file, '/'), 1, length(ltrim(file, '/')) - length(replace(ltrim(file, '/'), '/', ''))) =
-                   substr(?, 1, length(?) - length(replace(?, '/', '')))`,
+             FROM (
+               SELECT id, file, ltrim(replace(file, char(92), '/'), '/') AS normalized
+               FROM entrypoints
+               WHERE id != @seedEpId AND lower(file) LIKE '%.go'
+             )
+             WHERE substr(normalized, 1, length(@prefix)) = @prefix
+               AND instr(substr(normalized, length(@prefix) + 1), '/') = 0
+             LIMIT 2`,
           )
-          .all(seedEpId, seedNorm, seedNorm, seedNorm) as Array<{ id: number; file: string }>
-        const sameDir = new Set<string>(rows.map((r) => epFileKey([Number(r.id), String(r.file)])))
-        if (sameDir.size === 1) downstream.set(seedEpId, sameDir)
+          .all({ seedEpId, prefix }) as Array<{ id: number; file: string }>
+        if (rows.length === 1) downstream.set(seedEpId, new Set([epFileKey([rows[0].id, rows[0].file])]))
         continue
       }
 
