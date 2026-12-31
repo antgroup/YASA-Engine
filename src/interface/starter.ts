@@ -49,6 +49,9 @@ const DATAFLOW_INTERNAL_OPTION_NAMES = [
   '--dataflowPruneDeadSlots',
 ] as const
 
+const CLI_LANGUAGES = ['javascript', 'typescript', 'golang', 'python', 'java', 'php']
+const CLI_LANGUAGE_LIST = CLI_LANGUAGES.join('/')
+
 const CLI_HELP_COMMON_EXAMPLE = [
   'yasa2 --sourcePath <项目目录> \\',
   '  --checkerPackIds <规则包> \\',
@@ -318,14 +321,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         setExitCode(ErrorCode.config_error)
       }
     })
-    .option('--language <lang>', '指定语言（支持: javascript/typescript/golang/python/java）', (lang: any) => {
-      const supported = ['javascript', 'typescript', 'js', 'ts', 'go', 'golang', 'python', 'java', 'php']
+    .option('--language <lang>', `指定语言（支持: ${CLI_LANGUAGE_LIST}）`, (lang: any) => {
+      const supported = [...CLI_LANGUAGES, 'js', 'ts', 'go']
       if (!supported.includes(lang)) {
-        handleException(
-          null,
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php',
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php'
-        )
+        const message = `Unknown language!! Only support ${CLI_LANGUAGE_LIST}`
+        handleException(null, message, message)
         initError = true
         setExitCode(ErrorCode.config_error)
         return
@@ -686,7 +686,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         Config.language = lang
       } else {
         logger.info(
-          'Unknown command or unknown language!! Note the command using -- , and language support javascript/typescript/golang/python/java.'
+          `Unknown command or unknown language!! Note the command using -- , and language support ${CLI_LANGUAGE_LIST}.`
         )
         setExitCode(ErrorCode.config_error)
         return null
