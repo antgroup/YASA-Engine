@@ -301,6 +301,45 @@ describe('ManualChangeImpactCases', () => {
     )
   })
 
+  it('rejects empty file suffixes instead of matching unrelated entrypoints', () => {
+    for (const file of ['', '///']) {
+      assert.throws(
+        () => runLookup(dbPath, [{ file, startLine: 15, endLine: 15 }]),
+        /changes\[0\]\.file/,
+      )
+    }
+  })
+
+  it('rejects a reversed range even when both lines fall inside an entrypoint', () => {
+    assert.throws(
+      () => runLookup(dbPath, [{ file: 'src/routes/a.ts', startLine: 20, endLine: 15 }]),
+      /changes\[0\].*startLine.*endLine/,
+    )
+  })
+
+  it('identifies invalid line numbers in a batch', () => {
+    const valid = { file: 'src/routes/a.ts', startLine: 15, endLine: 15 }
+    const invalidRanges = [
+      [0, 15],
+      [-1, 15],
+      [1.5, 15],
+      [1, 2.5],
+      [1, Infinity],
+      [1, 2 ** 53],
+    ]
+    for (const [startLine, endLine] of invalidRanges) {
+      assert.throws(
+        () => runLookup(dbPath, [valid, { ...valid, startLine, endLine }]),
+        /changes\[1\].*startLine.*endLine/,
+      )
+    }
+  })
+
+  it('accepts an empty batch and inclusive ranges starting at line one', () => {
+    assert.deepStrictEqual(epIds(runLookup(dbPath, [])), [])
+    assertCase([{ file: '/src/routes/a.ts', startLine: 1, endLine: 10 }], ['EP_A'], 'entrypoint_body:')
+  })
+
   it('call site change → only EP_B', () => {
     assertCase(
       [{ file: 'src/routes/b.ts', startLine: 22, endLine: 22 }],

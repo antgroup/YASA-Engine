@@ -217,6 +217,21 @@ export class ChangeImpactLookup {
 
   /** 主入口：5 类 evidence 一跳并集 + provenance fact + Go downstream EP 回补。 */
   lookup(changes: Change[]): LookupResult {
+    // 先校验整批变更。空路径会让后缀匹配命中所有文件，倒序区间也可能满足相交条件。
+    for (const [index, change] of changes.entries()) {
+      if (!normalizedChangeFile(change)) {
+        throw new TypeError(`changes[${index}].file must be non-empty after removing leading slashes`)
+      }
+      const { startLine, endLine } = change
+      if (
+        !Number.isSafeInteger(startLine) ||
+        !Number.isSafeInteger(endLine) ||
+        startLine < 1 ||
+        endLine < startLine
+      ) {
+        throw new RangeError(`changes[${index}] requires positive safe integers with startLine <= endLine`)
+      }
+    }
     return this.findAffectedEntrypoints(changes)
   }
 
