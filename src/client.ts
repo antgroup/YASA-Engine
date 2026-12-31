@@ -2,14 +2,13 @@ import type { ResponseObject, PrintFunction } from './engine/analyzer/common/com
 import type { IResultManager } from './engine/analyzer/common/result-manager'
 
 const readline = require('readline')
-const { initAnalyzer } = require('./interface/starter')
+const { execute, initAnalyzer, printJsonHelpIfRequested } = require('./interface/starter')
 const { ErrorCode } = require('./util/error-code')
 const Config = require('./config')
 const logger = require('./util/logger')(__filename)
 const BasicRuleHandler = require('./checker/common/rules-basic-handler')
 const OutputStrategyAutoRegister = require('./engine/analyzer/common/output-strategy-auto-register')
 const { outputTotalErrors, clearTotalErrors } = require('./engine/analyzer/common/exception-handler')
-const { execute } = require('./interface/starter')
 
 /**
  *
@@ -131,9 +130,10 @@ class IoSession {
  * client的主入口
  */
 async function main(): Promise<void> {
-  logger.info(`main file:${require.main?.filename || 'unknown'}`)
   try {
     const args = process.argv.slice(2)
+    if (printJsonHelpIfRequested(args)) return
+    logger.info(`main file:${require.main?.filename || 'unknown'}`)
     console.log(`arguments: ${args.join(' ')}`)
     if (!args.includes('--singleCommand')) {
       const analyzer = await initAnalyzer(null, args)

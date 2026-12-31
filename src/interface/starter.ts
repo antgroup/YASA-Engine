@@ -9,6 +9,7 @@ const path = require('path')
 // eslint-disable-next-line @typescript-eslint/naming-convention
 const _ = require('lodash')
 const { Command } = require('commander')
+const { formatJsonHelp, wantsJsonHelp } = require('./cli-help-json')
 const Config = require('../config')
 const Parser = require('../engine/parser/parser')
 const Stat = require('../util/statistics')
@@ -117,6 +118,8 @@ function isDataflowDbMode(mode: string): mode is DataflowDbMode {
  * @returns {Promise<any>} Analyzer results or undefined
  */
 async function execute(dir: any, args: any[] = [], printf?: any) {
+  if (printJsonHelpIfRequested(args)) return
+
   // 启动 banner：版本 / heap 限制 / 主入口，放在 Begin execution 之前
   yasaSeparator('Yet Another Static Analyzer (YASA)')
   const heapLimitMb = Math.round(v8.getHeapStatistics().heap_size_limit / 1024 / 1024)
@@ -266,15 +269,11 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
 }
 
 /**
- * Initialize the analyzer with command line arguments
- * @param {any} dir - Source directory or file path
- * @param {any[]} args - Command line arguments (default: [])
- * @param {any} printf - Print function for output (optional, unused, kept for compatibility)
- * @returns {Promise<any>} Analyzer instance
- * @note High complexity function - refactoring deferred per user request
+ * Register options without running their callbacks or reading project settings.
+ * @param {string} [dir] Initial source path, if supplied by the caller.
+ * @returns {object} The command and a getter for state populated during parsing.
  */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars, complexity
-async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
+function createCliProgram(dir?: string) {
   let sourcePath: any
   if (dir) {
     sourcePath = dir
@@ -286,9 +285,6 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   // 标记是否显式设置了 --context-environment-dir
   let contextEnvironmentDirExplicitlySet = false
 
-  // load the basic configuration from e.g. 'config.json'
-  resetDataflowCliConfig()
-  loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
   configureCliHelp(program)
@@ -597,11 +593,54 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   program.optionsGroup('帮助与版本')
   program.version(YASA_VERSION, '-V, --version', '显示版本号')
   program.helpOption('-h, --help', '显示帮助信息')
+  program.option('--help-json', '以 JSON 格式列出公开命令行选项并退出')
   program.option('--echo', '致曾同行者', () => {
     printMemorial()
     process.exit(0)
   })
 
+  return {
+    program,
+    getState: () => ({
+      sourcePath,
+      reportPath,
+      initError,
+      intermediateDirExplicitlySet,
+      contextEnvironmentDirExplicitlySet,
+    }),
+  }
+}
+
+/**
+ * Print JSON help only when the token is an option.
+ * @param {readonly string[]} args Arguments excluding the executable and script.
+ * @param {Command} [command] Existing command, when options have already been registered.
+ * @returns {boolean} Whether the caller should skip analysis.
+ */
+function printJsonHelpIfRequested(args: readonly string[], command?: typeof Command.prototype): boolean {
+  if (!args.includes('--help-json')) return false
+  const program = command ?? createCliProgram().program
+  if (!wantsJsonHelp(program, args)) return false
+  process.stdout.write(`${formatJsonHelp(program)}\n`)
+  return true
+}
+
+/**
+ * Initialize the analyzer with command line arguments
+ * @param {any} dir - Source directory or file path
+ * @param {any[]} args - Command line arguments (default: [])
+ * @param {any} printf - Print function for output (optional, unused, kept for compatibility)
+ * @returns {Promise<any>} Analyzer instance
+ * @note High complexity function - refactoring deferred per user request
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars, complexity
+async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
+  const { program, getState } = createCliProgram(dir)
+  if (printJsonHelpIfRequested(args, program)) return null
+
+  // load the basic configuration from e.g. 'config.json'
+  resetDataflowCliConfig()
+  loadConfig(Config.configFilePath)
   if (args.includes('--help') || args.includes('-h')) {
     process.stdout.write(normalizeHelpText(program.helpInformation()))
     process.exit(0)
@@ -609,6 +648,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // 解析命令行参数
   program.parse(args, { from: 'user' })
+  const { sourcePath, reportPath, initError, intermediateDirExplicitlySet, contextEnvironmentDirExplicitlySet } =
+    getState()
 
   // commander 回调中遇到致命错误，直接返回
   if (initError) return null
@@ -1121,6 +1162,7 @@ function detectFileLanguage(filename: any) {
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 module.exports = {
+  printJsonHelpIfRequested,
   execute,
   initAnalyzer,
   getDataflowInternalOptionNames,
