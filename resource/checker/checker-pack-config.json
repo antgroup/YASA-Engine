@@ -107,6 +107,15 @@
     "description": "Node.js CLI/script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-js-vm-code-injection",
+    "checkerIds": [
+      "taint_flow_js_vm_code_injection",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "JavaScript/TypeScript context-aware Node.js vm and dynamic code execution injection checker pack (CWE-94/CWE-95)"
+  },
+  {
     "checkerPackId": "taint-flow-python-default",
     "checkerIds": [
       "taint_flow_python_input",

@@ -137,6 +137,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_nodejs_cli.json"
   },
   {
+    "checkerId": "taint_flow_js_vm_code_injection",
+    "checkerPath": "checker/taint/js/vm/vm-code-injection-checker.ts",
+    "description": "JavaScript/TypeScript context-aware Node.js vm and dynamic code execution injection checker (CWE-94/CWE-95)"
+  },
+  {
     "checkerId": "taint_flow_python_input",
     "checkerPath": "checker/taint/python/python-default-taint-checker.ts",
     "description": "Python污点分析checker，会使用CallGraph边界制作entrypoint",
