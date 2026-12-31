@@ -50,6 +50,7 @@ import type {
   VoidValue as VoidValueType,
   SpreadValue as SpreadValueType,
 } from '../../../types/analyzer'
+import type { ProjectParseStats } from '../../parser/parser'
 import { BaseAnalyzer } from './base-analyzer'
 import { FindingsCheckpointWriter, writeFindingsCheckpoint, type FindingsCheckpointReason } from './findings-checkpoint'
 import { BinaryExprValue } from './value/binary-expr'
@@ -527,6 +528,8 @@ class Analyzer extends BaseAnalyzer {
   ainfo: Record<string, any>
 
   sourceCodeCache: Map<string, string[]>
+
+  protected readonly parseStats: ProjectParseStats = {}
 
   enableNestedSourceLineIsolation: boolean
 
