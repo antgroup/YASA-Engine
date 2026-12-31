@@ -129,3 +129,17 @@ describe('Ruby accessor and forwarding semantics', () => {
     assert.deepEqual(edges.sort(), ['0.rb -> A#go', '0.rb -> B#go'])
   })
 })
+describe('Ruby lexical local variables', () => {
+  it('updates a captured outer variable through a nested block', () => {
+    const edges = analyze('class A;def go;end;end; a=nil; 2.times { 2.times { a=A.new } };a.go')
+    assert.ok(edges.includes('0.rb -> A#go'))
+  })
+  it('keeps shadowing block parameters separate from the enclosing local', () => {
+    const edges = analyze('class A;def go;end;end; a=A.new; unknown.each { |a| a.go }')
+    assert.ok(!edges.some((e) => e.endsWith(' -> A#go')))
+  })
+  it('propagates a fallback receiver through a loop with reassignment', () => {
+    const edges = analyze('class Scope;def path;end;end;def run(a=nil);a ||= Scope.new; loop { a.path; a=a.tail };end')
+    assert.ok(edges.some((e) => e.endsWith(' -> Scope#path')))
+  })
+})

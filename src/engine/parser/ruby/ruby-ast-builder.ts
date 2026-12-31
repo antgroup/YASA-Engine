@@ -159,6 +159,8 @@ class Builder {
       return this.id(n, this.bytes.toString('utf8', n.location.startOffset, n.location.startOffset + n.location.length))
     if (
       n instanceof P.LocalVariableWriteNode ||
+      n instanceof P.LocalVariableOrWriteNode ||
+      n instanceof P.LocalVariableAndWriteNode ||
       n instanceof P.InstanceVariableWriteNode ||
       n instanceof P.ConstantWriteNode ||
       n instanceof P.GlobalVariableWriteNode ||
@@ -166,10 +168,13 @@ class Builder {
     )
       return {
         type: 'AssignmentExpression',
-        left: this.id(n, n.name),
+        left: { ...this.id(n, n.name), _meta: 'depth' in n ? { depth: n.depth } : {} },
         right: this.expr(n.value),
         operator: '=',
-        ...span,
+        ...this.span(n, {
+          rubyAssignment:
+            n instanceof P.LocalVariableOrWriteNode ? '||=' : n instanceof P.LocalVariableAndWriteNode ? '&&=' : '=',
+        }),
       }
     if (
       n instanceof P.LocalVariableReadNode ||
@@ -178,7 +183,7 @@ class Builder {
       n instanceof P.GlobalVariableReadNode ||
       n instanceof P.ClassVariableReadNode
     )
-      return this.id(n, n.name)
+      return { ...this.id(n, n.name), _meta: n instanceof P.LocalVariableReadNode ? { depth: n.depth } : {} }
     if (n instanceof P.StringNode || n instanceof P.SymbolNode) {
       return {
         type: 'Literal',

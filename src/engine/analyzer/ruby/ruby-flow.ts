@@ -157,6 +157,12 @@ export class RubyFlow {
     }
     if (!mixin) return this.lookup(this.baseOf(owner) || (owner.endsWith('#') ? 'Object#' : ''), name, visited)
   }
+  // Prism distinguishes a captured local from a same-named block parameter,
+  // even when neither has acquired a receiver value yet.
+  private lexicalFrame(proc: Procedure, depth: number): Frame {
+    while (depth-- > 0 && proc.parent) proc = proc.parent
+    return proc.variables
+  }
   private read(proc: Procedure, name: string): Values {
     if (name === 'self') return new Set([proc.owner])
     if (name.startsWith('@')) return slot(this.fields, proc.owner + name)
@@ -253,6 +259,7 @@ export class RubyFlow {
     if (!n) return new Set()
     switch (n.type) {
       case 'Identifier':
+        if (typeof n._meta.depth === 'number') return slot(this.lexicalFrame(proc, n._meta.depth), n.name)
         return this.read(proc, n.name)
       case 'FunctionDefinition': {
         const fn = this.blocks.get(n)
@@ -300,7 +307,12 @@ export class RubyFlow {
       case 'AssignmentExpression': {
         const value = this.evaluate(n.right, proc),
           id = identifier(n.left)
-        if (id) this.merge(id.startsWith('@') ? slot(this.fields, proc.owner + id) : slot(proc.variables, id), value)
+        if (id) {
+          const frame = this.lexicalFrame(proc, n.left._meta.depth ?? 0)
+          const target = id.startsWith('@') ? slot(this.fields, proc.owner + id) : slot(frame, id)
+          this.merge(target, value)
+          if (n._meta.rubyAssignment === '||=' || n._meta.rubyAssignment === '&&=') return target
+        }
         return value
       }
     }
