@@ -2,6 +2,9 @@
 
 `impact-lookup.ts` is the TypeScript entrypoint for DB-backed change impact lookup. It reads an existing `dataflow.db` and a list of changed ranges, then prints impacted entrypoints and evidence stats.
 
+The file path must be nonempty after removing leading slashes. Line numbers must be positive safe integers with `startLine <= endLine`. Both endpoints are inclusive.
+The CLI and `ChangeImpactLookup.lookup` reject the entire batch if any change is invalid. An empty array is valid.
+
 ## CLI
 
 ```bash
