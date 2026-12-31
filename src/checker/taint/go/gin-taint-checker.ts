@@ -349,6 +349,8 @@ class GinTaintChecker extends TaintChecker {
       for (const ndResultWithMatchedSanitizerTags of ndResultWithMatchedSanitizerTagsArray) {
         const { nd } = ndResultWithMatchedSanitizerTags
         const { matchedSanitizerTags } = ndResultWithMatchedSanitizerTags
+        // sanitizer 匹配成功时跳过 finding（sanitizer 消毒生效，仅在 sink 规则配置了 sanitizerIds 时抑制）
+        if (rule.sanitizerIds?.length > 0 && matchedSanitizerTags && matchedSanitizerTags.length > 0) continue
         let ruleName = rule.fsig
         if (typeof rule.attribute !== 'undefined') {
           const attrStr = Array.isArray(rule.attribute) ? rule.attribute.join(',') : rule.attribute
