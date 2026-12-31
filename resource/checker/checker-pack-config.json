@@ -206,5 +206,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-code-exec",
+    "checkerIds": [
+      "taint_flow_python_code_exec_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python动态代码执行与导入注入检查器规则包（CWE-94/CWE-95）"
   }
 ]
