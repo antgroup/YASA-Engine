@@ -107,6 +107,74 @@ describe('TypeScriptAliasResolver', () => {
     assert.strictEqual(resolver?.resolveScannedModulePath('third-party-package', new Map()), undefined)
   })
 
+  it('does not reuse a character for both ends of a wildcard alias', () => {
+    const paths = { 'app/x*x': ['./other/*'], 'app/*': ['./shared/*'] }
+    const root = createProject({ compilerOptions: { paths } })
+    const resolver = TypeScriptAliasResolver.load(root)
+    const modules = new Map([
+      [path.join(root, 'other/index.ts'), {}],
+      [path.join(root, 'other/mid.ts'), {}],
+      [path.join(root, 'shared/x.ts'), {}],
+    ])
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('app/x', modules), path.join(root, 'shared/x.ts'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('app/xmidx', modules), path.join(root, 'other/mid.ts'))
+  })
+
+  it('keeps an empty wildcard match without resolving the target directory', () => {
+    const paths = { 'app/x*x': ['./other/*'], 'app/*': ['./shared/*'] }
+    const root = createProject({ compilerOptions: { paths } })
+    const resolver = TypeScriptAliasResolver.load(root)
+    const modules = new Map([
+      [path.join(root, 'other/index.ts'), {}],
+      [path.join(root, 'shared/xx.ts'), {}],
+    ])
+
+    assert.ok(resolver)
+    assert.strictEqual(resolver.resolveScannedModulePath('app/xx', modules), undefined)
+  })
+
+  it('tries only the targets of the longest matching wildcard prefix in order', () => {
+    const shorter = { 'a*bcde': ['./other/*'] }
+    const longer = { 'ax*': ['./missing/*', './shared/*', './last/*'] }
+    for (const paths of [{ ...shorter, ...longer }, { ...longer, ...shorter }]) {
+      const root = createProject({ compilerOptions: { baseUrl: '.', paths } })
+      const resolver = TypeScriptAliasResolver.load(root)
+      const first = path.join(root, 'shared/bcde.ts')
+      const last = path.join(root, 'last/bcde.ts')
+      const modules = new Map([
+        [path.join(root, 'other/x.ts'), {}],
+        [path.join(root, 'axbcde.ts'), {}],
+        [first, {}],
+        [last, {}],
+      ])
+
+      assert.strictEqual(resolver?.resolveScannedModulePath('axbcde', modules), first)
+      modules.delete(first)
+      assert.strictEqual(resolver?.resolveScannedModulePath('axbcde', modules), last)
+      modules.delete(last)
+      assert.strictEqual(resolver?.resolveScannedModulePath('axbcde', modules), undefined)
+    }
+  })
+
+  it('keeps declaration order when matching wildcard prefixes have equal length', () => {
+    const broad = { 'a*': ['./first/*'] }
+    const narrow = { 'a*bcde': ['./other/*'] }
+    for (const [paths, expected] of [
+      [{ ...broad, ...narrow }, 'first/xbcde.ts'],
+      [{ ...narrow, ...broad }, 'other/x.ts'],
+    ] as const) {
+      const root = createProject({ compilerOptions: { paths } })
+      const resolver = TypeScriptAliasResolver.load(root)
+      const modules = new Map([
+        [path.join(root, 'first/xbcde.ts'), {}],
+        [path.join(root, 'other/x.ts'), {}],
+      ])
+
+      assert.strictEqual(resolver?.resolveScannedModulePath('axbcde', modules), path.join(root, expected))
+    }
+  })
+
   it('resolves direct rpc and reverse-order service aliases', async function () {
     this.timeout(30000)
     const root = createProject(
