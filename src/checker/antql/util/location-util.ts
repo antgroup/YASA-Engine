@@ -59,30 +59,28 @@ function convertQLLocationStringListToUastLocation(
   return result
 }
 
+// Only the last four fields are coordinates. The path may contain colons.
+function parseQLLocation(location: string) {
+  const parts = location.split(':')
+  const offset = Math.max(1, parts.length - 4)
+  return {
+    sourcefile: parts.slice(0, offset).join(':'),
+    start: { line: parseInt(parts[offset], 10), column: parseInt(parts[offset + 1], 10) },
+    end: { line: parseInt(parts[offset + 2], 10), column: parseInt(parts[offset + 3], 10) },
+  }
+}
+
 /**
  *
  * @param qlLocationString
  * @param prefixPath
  */
 function convertQLLocationStringToUastLocation(qlLocationString: string, prefixPath: string = '.'): UastLocation {
-  const qllocs = qlLocationString.split(':')
-  const qlSourceFile = qllocs[0]
-  const qlStartLine = parseInt(qllocs[1], 10)
-  const qlStartColumn = parseInt(qllocs[2], 10)
-  const qlEndLine = parseInt(qllocs[3], 10)
-  const qlEndColumn = parseInt(qllocs[4], 10)
-
-  return {
-    sourcefile: prefixPath === '.' ? qlSourceFile : path.join(prefixPath, qlSourceFile),
-    start: {
-      line: qlStartLine,
-      column: qlStartColumn,
-    },
-    end: {
-      line: qlEndLine,
-      column: qlEndColumn,
-    },
+  const loc = parseQLLocation(qlLocationString)
+  if (prefixPath !== '.') {
+    loc.sourcefile = path.join(prefixPath, loc.sourcefile)
   }
+  return loc
 }
 
 /**
@@ -114,12 +112,7 @@ function findUastLocationInList(
  * @param prefixPath
  */
 function compareLocation(uastLocation: UastLocation, qlLocation: string, prefixPath: string = '.'): boolean {
-  const qllocs = qlLocation.split(':')
-  const qlSourceFile = qllocs[0]
-  const qlStartLine = parseInt(qllocs[1], 10)
-  const qlStartColumn = parseInt(qllocs[2], 10)
-  const qlEndLine = parseInt(qllocs[3], 10)
-  const qlEndColumn = parseInt(qllocs[4], 10)
+  const ql = parseQLLocation(qlLocation)
 
   let uastSourceFile = uastLocation?.sourcefile
   if (prefixPath !== '.' && uastSourceFile) {
@@ -131,18 +124,18 @@ function compareLocation(uastLocation: UastLocation, qlLocation: string, prefixP
   const uastEndColumn = uastLocation?.end?.column
 
   // 硬性要求：文件路径及行号必须一致
-  if (qlSourceFile !== uastSourceFile || qlStartLine !== uastStartLine || qlEndLine !== uastEndLine) {
+  if (ql.sourcefile !== uastSourceFile || ql.start.line !== uastStartLine || ql.end.line !== uastEndLine) {
     return false
   }
 
-  if (uastStartColumn !== qlStartColumn) {
-    if (uastStartColumn !== undefined && Math.abs(uastStartColumn - qlStartColumn) > 1) {
+  if (uastStartColumn !== ql.start.column) {
+    if (uastStartColumn !== undefined && Math.abs(uastStartColumn - ql.start.column) > 1) {
       return false
     }
   }
 
-  if (uastEndColumn !== qlEndColumn) {
-    if (uastEndColumn !== undefined && Math.abs(uastEndColumn - qlEndColumn) > 1) {
+  if (uastEndColumn !== ql.end.column) {
+    if (uastEndColumn !== undefined && Math.abs(uastEndColumn - ql.end.column) > 1) {
       return false
     }
   }
