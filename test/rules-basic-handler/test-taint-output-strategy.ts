@@ -272,6 +272,26 @@ describe('TaintOutputStrategy.isNewFinding', function () {
     assert.deepStrictEqual(first.trace, javaTrace())
   })
 
+  it('Java 签名相同时仍跨 finding 行号去重', function () {
+    const first = javaFinding(javaTrace())
+    const duplicate = javaFinding(javaTrace())
+    duplicate.line = first.line + 1
+    const resultManager = { findings: { [TaintOutputStrategy.outputStrategyId]: [first] } }
+    assert.strictEqual(TaintOutputStrategy.isNewFinding(resultManager, duplicate), false)
+  })
+
+  it('非 Java 记录跳过其他行后仍检查当前批次的同行记录', function () {
+    const trace = javaTrace()
+    const node = { loc: { sourcefile: F, start: { line: 47, column: 1 } } }
+    const candidate = finding(trace, node)
+    const key = TaintOutputStrategy.outputStrategyId
+    const otherLine = { ...candidate, line: 2 }
+    const resultManager = { dedupIndex: { [key]: [otherLine] }, findings: { [key]: [] as any[] } }
+    assert.strictEqual(TaintOutputStrategy.isNewFinding(resultManager, candidate), true)
+    resultManager.findings[key].push(finding(trace, node))
+    assert.strictEqual(TaintOutputStrategy.isNewFinding(resultManager, candidate), false)
+  })
+
   it('source、sink、CALL、ARG PASS 或顺序变化均保留', function () {
     const first = javaFinding(javaTrace())
     const resultManager = { findings: { [TaintOutputStrategy.outputStrategyId]: [first] } }
