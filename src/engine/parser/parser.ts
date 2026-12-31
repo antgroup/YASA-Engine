@@ -978,8 +978,10 @@ class BaseParser {
     const parsedResults = await this.parseFilesConcurrently(filesToParse, language, options, config, sourceCodeCache)
     performanceTracker.record('preProcess.parseCode.parseFiles').end()
 
-    // 4. 合并缓存结果和解析结果
+    // 5. 合并缓存结果和解析结果
     // 注意：最终返回的 AST 必须包含 parent 属性（用于后续分析）
+    // Promise.all 和 limitConcurrency 都保留输入顺序，解析失败也会保留 ast 为 null 的结果。
+    let parsedIndex = 0
     const results = files.map((file: FileContent) => {
       const cached = cachedResults.get(file.file)
       if (cached) {
@@ -999,14 +1001,10 @@ class BaseParser {
           ast, // 此时 ast 已包含 parent
         }
       }
-      // 新解析的 AST 已经通过 processParsedAstCore 处理，包含 parent
-      return (
-        parsedResults.find((r) => r.file === file.file) || {
-          file: file.file,
-          content: file.content,
-          ast: null,
-        }
-      )
+      // 只有未命中缓存的文件才占用一个解析结果。
+      const parsed = parsedResults[parsedIndex]
+      parsedIndex += 1
+      return parsed
     })
 
     // 6. 保存新解析的 AST 到缓存（增量模式）
@@ -1187,14 +1185,12 @@ class BaseParser {
     })
 
     const cacheCheckResults = await this.limitConcurrency(cacheCheckTasks, MAX_CONCURRENT_CACHE_LOADS)
-    for (const result of cacheCheckResults) {
+    for (let i = 0; i < cacheCheckResults.length; i++) {
+      const result = cacheCheckResults[i]
       if (result.cached && result.ast) {
         cachedResults.set(result.file, result.ast)
       } else {
-        const file = files.find((f) => f.file === result.file)
-        if (file) {
-          filesToParse.push(file)
-        }
+        filesToParse.push(files[i])
       }
     }
 
@@ -1272,10 +1268,10 @@ class BaseParser {
       // 2. 合并现有缓存列表和新缓存信息
       const cacheListArray: Array<{ path: string; jsonFile: string; crc: string; time?: string }> = []
 
-      if (existingCacheList) {
+      if (existingCacheList?.size) {
+        const updatedPaths = new Set(validCacheInfos.map((info) => info.relativePath))
         for (const [cachePath, info] of existingCacheList.entries()) {
-          const willBeUpdated = validCacheInfos.some((newInfo) => newInfo.relativePath === cachePath)
-          if (!willBeUpdated) {
+          if (!updatedPaths.has(cachePath)) {
             cacheListArray.push({
               path: cachePath,
               jsonFile: info.jsonFile,
