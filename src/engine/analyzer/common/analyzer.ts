@@ -1190,7 +1190,7 @@ class Analyzer extends BaseAnalyzer {
         logger.info('Analyzer cache saved successfully')
         // 保存完成后结束分析
         this.performanceTracker.end('saveContextEnvironment')
-        return
+        return true
       } catch (err: any) {
         logger.warn(`Failed to save analyzer cache: ${err.message}`)
       }

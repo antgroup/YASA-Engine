@@ -756,6 +756,15 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     return null
   }
 
+  // 完整数据流库还需要预处理阶段的写入事件，项目快照只保留该阶段结束时的状态。
+  if (Config.loadContextEnvironment && Config.dataflowDb && Config.dataflowDbMode === 'full') {
+    const { isProjectContext } = require('../engine/analyzer/common/analyzer-cache')
+    if (isProjectContext(Config.maindir, Config.loadContextEnvironmentId)) {
+      yasaWarning('Rebuilding project context to record preprocessing edges in the full dataflow database')
+      Config.loadContextEnvironment = false
+    }
+  }
+
   // dump all AST
   if (Config.dumpAllAST) {
     try {

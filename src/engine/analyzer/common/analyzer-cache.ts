@@ -1,6 +1,10 @@
 import { RAW_TARGET, IS_UNION_ARRAY } from './value/symbols'
 import { yasaLog, yasaWarning, yasaError } from '../../../util/format-util'
 import { AnalysisContext } from './analysis-context'
+import { ClassValue } from './value/class'
+import { EntityValue } from './value/entity-value'
+import { TaintRecord } from './value/taint-record'
+import { VoidValue } from './value/void'
 import { Scoped } from './value/scoped'
 import { ObjectValue } from './value/object'
 import { PrimitiveValue } from './value/primitive'
@@ -25,6 +29,18 @@ const { shallowCopyValue } = require('../../../util/clone-util')
 const { Graph } = require('../../../util/graph')
 
 const names: string[] = []
+
+// 旧快照的 _field 可能过滤掉 set、elements 等用户定义的成员名。只补回缺少的 UUID 引用。
+function restoreMissingMembers(unit: EntityValue, members: any): void {
+  const refs = members?._map
+  if (!refs) return
+  for (const name of Object.keys(refs)) {
+    const uuid = refs[name]?.uuid
+    if (!unit.members.has(name) && typeof uuid === 'string' && uuid.startsWith('symuuid_')) {
+      unit.value[name] = uuid
+    }
+  }
+}
 
 /**
  * 获取缓存目录路径
@@ -417,6 +433,12 @@ function deserializeObject(obj: any, topScopeRef?: any, skipParentForAST?: boole
               }
 
               switch (constructorName) {
+                case 'ClassValue':
+                  recreatedUnit = ClassValue.fromOpts('', minimalOpts)
+                  break
+                case 'VoidValue':
+                  recreatedUnit = new VoidValue()
+                  break
                 case 'Scoped':
                   recreatedUnit = Scoped.fromOpts('', minimalOpts)
                   break
@@ -464,6 +486,15 @@ function deserializeObject(obj: any, topScopeRef?: any, skipParentForAST?: boole
                   continue
                 }
                 const propKeyStr = propKey as string
+                // _field 保存成员引用。保留构造函数创建的 ValueRefMap 及其代理。
+                if (recreatedUnit instanceof EntityValue) {
+                  if (propKeyStr === '_members') continue
+                  if (propKeyStr === '_field') {
+                    recreatedUnit.value = deserializedUnit._field
+                    restoreMissingMembers(recreatedUnit, deserializedUnit._members)
+                    continue
+                  }
+                }
                 // 跳过一些不应该直接复制的属性（这些属性会在构造函数中设置）
                 if (propKeyStr === 'constructor' || propKeyStr === '__proto__') {
                   continue
@@ -1412,6 +1443,13 @@ export function loadAnalyzerCache(analyzer: any, cacheId?: string, sourcePath?: 
     if (funcSymbolTableData) {
       // funcSymbolTable 的原始对象（target）
       const funcSymbolTableTarget = funcSymbolTableData
+      // 从代理保存的快照包含函数对象。和直接存储的 UUID 一样，读取时应复用符号表中的实例。
+      for (const key of Object.keys(funcSymbolTableTarget)) {
+        const entry = funcSymbolTableTarget[key]
+        if (entry?.vtype && typeof entry.uuid === 'string' && entry.uuid.startsWith('symuuid_')) {
+          funcSymbolTableTarget[key] = entry.uuid
+        }
+      }
       // 重新创建 Proxy，自动处理 UUID 和对象的转换
       analyzer.funcSymbolTable = new Proxy(funcSymbolTableTarget, {
         get: (target, prop: string | symbol) => {
@@ -1600,7 +1638,11 @@ export function loadAnalyzerCache(analyzer: any, cacheId?: string, sourcePath?: 
       const processedProps: any = {}
       for (const key in topScopeOtherPropsData) {
         if (Object.prototype.hasOwnProperty.call(topScopeOtherPropsData, key)) {
-          // 跳过类型信息标记
+          // topScope 的成员已通过 field.json 恢复，不能再用普通对象覆盖。
+          if (key === '_members') {
+            restoreMissingMembers(topScopeTarget, topScopeOtherPropsData[key])
+            continue
+          }
           if (key === '__yasaPropTypes') {
             continue
           }
@@ -1738,6 +1780,10 @@ export function loadAnalyzerCache(analyzer: any, cacheId?: string, sourcePath?: 
             // 在恢复 Proxy 之前，确保所有属性（包括 astNodehash）都已经被正确恢复
             // deserializeObject 应该已经恢复了所有属性，但我们需要确保它们没有被覆盖
 
+            if (unit._taint && !(unit._taint instanceof TaintRecord)) {
+              unit._taint = TaintRecord.fromSnapshot(unit, unit._taint)
+            }
+
             let fieldTarget = unit.value
             if (fieldTarget && util.types.isProxy(fieldTarget)) {
               const rawTarget = (fieldTarget as any)[RAW_TARGET]
@@ -1801,12 +1847,7 @@ export function loadAnalyzerCache(analyzer: any, cacheId?: string, sourcePath?: 
   }
 }
 
-/**
- * 生成缓存 ID（基于源路径、日期和 MD5 哈希）
- * @param sourcePath 源路径
- * @returns 缓存 ID，格式：代码库名字_日期_MD5哈希（前8位）
- */
-export function generateCacheId(sourcePath: string): string {
+function projectCachePrefix(sourcePath: string): string {
   const crypto = require('crypto')
 
   // 从路径中提取代码库名字（路径的最后一部分）
@@ -1816,6 +1857,30 @@ export function generateCacheId(sourcePath: string): string {
   // 清理代码库名字，移除特殊字符，只保留字母、数字、下划线和连字符
   const cleanRepoName = repoName.replace(/[^a-zA-Z0-9_-]/g, '_')
 
+  // 使用源路径生成 MD5 哈希（保证幂等性）
+  const hash = crypto.createHash('md5').update(sourcePath).digest('hex')
+  const hashPrefix = hash.substring(0, 8) // 取前8位
+
+  return `${cleanRepoName}_${hashPrefix}_`
+}
+
+// 显式指定的依赖缓存和 default 目录不能用当前项目的预处理代替。
+export function isProjectContext(sourcePath: string, cacheId?: string): boolean {
+  if (cacheId) {
+    const dir = path.join(getCacheDir(), cacheId)
+    if (fs.existsSync(dir) && fs.statSync(dir).isDirectory()) {
+      return path.basename(dir).startsWith(projectCachePrefix(sourcePath))
+    }
+  }
+  return findCacheFolder(sourcePath) !== null
+}
+
+/**
+ * 生成缓存 ID（基于源路径、日期和 MD5 哈希）
+ * @param sourcePath 源路径
+ * @returns 缓存 ID，格式：代码库名字_MD5哈希（前8位）_日期
+ */
+export function generateCacheId(sourcePath: string): string {
   // 获取当前日期（格式：YYYYMMDD）
   const now = new Date()
   const year = now.getFullYear()
@@ -1823,12 +1888,7 @@ export function generateCacheId(sourcePath: string): string {
   const day = String(now.getDate()).padStart(2, '0')
   const dateStr = `${year}${month}${day}`
 
-  // 使用源路径生成 MD5 哈希（保证幂等性）
-  const hash = crypto.createHash('md5').update(sourcePath).digest('hex')
-  const hashPrefix = hash.substring(0, 8) // 取前8位
-
-  // 组合：代码库名字_MD5哈希前缀_日期
-  return `${cleanRepoName}_${hashPrefix}_${dateStr}`
+  return projectCachePrefix(sourcePath) + dateStr
 }
 
 /**
@@ -1837,26 +1897,13 @@ export function generateCacheId(sourcePath: string): string {
  * @returns 缓存文件夹路径，如果不存在则返回 null
  */
 export function findCacheFolder(sourcePath: string): string | null {
-  const crypto = require('crypto')
-
-  // 从路径中提取代码库名字（路径的最后一部分）
-  const normalizedPath = path.normalize(sourcePath)
-  const pathParts = normalizedPath.split(path.sep).filter((part: string) => part.length > 0)
-  const repoName = pathParts.length > 0 ? pathParts[pathParts.length - 1] : 'default'
-  // 清理代码库名字，移除特殊字符，只保留字母、数字、下划线和连字符
-  const cleanRepoName = repoName.replace(/[^a-zA-Z0-9_-]/g, '_')
-
-  // 使用源路径生成 MD5 哈希（保证幂等性）
-  const hash = crypto.createHash('md5').update(sourcePath).digest('hex')
-  const hashPrefix = hash.substring(0, 8) // 取前8位
-
   // 查找匹配的缓存文件夹：repoName_hashPrefix_*
   const cacheDir = getCacheDir()
   if (!fs.existsSync(cacheDir)) {
     return null
   }
 
-  const prefix = `${cleanRepoName}_${hashPrefix}_`
+  const prefix = projectCachePrefix(sourcePath)
   const files = fs.readdirSync(cacheDir)
 
   // 查找以 prefix 开头的文件夹

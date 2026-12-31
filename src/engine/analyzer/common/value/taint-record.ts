@@ -77,6 +77,22 @@ export class TaintRecord {
     this._owner = owner
   }
 
+  static fromSnapshot(owner: unknown, data: {
+    _epOwner?: string | null
+    hasTag?: boolean | null
+    _recursiveHasTag?: boolean
+    tagTraces?: Record<string, TraceItem[]> | null
+    sanitizerTags?: unknown[] | null
+  }): TaintRecord {
+    const record = new TaintRecord(owner)
+    record._epOwner = data._epOwner ?? null
+    record.hasTag = data.hasTag ?? null
+    record._recursiveHasTag = data._recursiveHasTag ?? false
+    if (data.tagTraces) record.tagTraces = new Map(Object.entries(data.tagTraces))
+    if (data.sanitizerTags) record.sanitizerTags = new Set(data.sanitizerTags)
+    return record
+  }
+
   private ensureTagTraces(): Map<string, TraceItem[]> {
     if (!this.tagTraces) this.tagTraces = new Map()
     return this.tagTraces
