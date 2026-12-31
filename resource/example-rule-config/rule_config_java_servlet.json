@@ -1,0 +1,378 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_java_servlet_input",
+      "taint_flow_java_input"
+    ],
+    "sanitizers": [
+      {
+        "id": "SERVLET_XSS_HTML_UTILS",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "HtmlUtils",
+        "fsig": "htmlEscape",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "SERVLET_XSS_STRING_ESCAPE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "StringEscapeUtils",
+        "fsig": "escapeHtml4",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "SERVLET_XSS_ESAPI",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "",
+        "fsig": "encodeForHTML",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "SERVLET_XSS_OWASP_ENCODER",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "Encode",
+        "fsig": "forHtml",
+        "args": [
+          "0"
+        ]
+      },
+      {
+        "id": "SERVLET_URL_ENCODE",
+        "sanitizerType": "FunctionCallSanitizer",
+        "sanitizerScenario": "SANITIZER.FILTER_BY_FUNCTIONCALL",
+        "calleeType": "URLEncoder",
+        "fsig": "encode",
+        "args": [
+          "0"
+        ]
+      }
+    ],
+    "sources": {},
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "",
+          "fsig": "Runtime.getRuntime().exec"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "Runtime",
+          "fsig": "exec"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaCommandExec",
+          "calleeType": "",
+          "fsig": "ProcessBuilder"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSQLInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "executeQuery"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSQLInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "execute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSQLInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "executeUpdate"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSQLInjection",
+          "calleeType": "java.sql.Statement",
+          "fsig": "addBatch"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSQLInjection",
+          "calleeType": "java.sql.Connection",
+          "fsig": "prepareStatement"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "java.io.PrintWriter",
+          "fsig": "println",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "java.io.PrintWriter",
+          "fsig": "print",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "java.io.PrintWriter",
+          "fsig": "write",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "",
+          "fsig": "getWriter().println",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "",
+          "fsig": "getWriter().print",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletXSS",
+          "calleeType": "",
+          "fsig": "getWriter().write",
+          "sanitizerIds": [
+            "SERVLET_XSS_HTML_UTILS",
+            "SERVLET_XSS_STRING_ESCAPE",
+            "SERVLET_XSS_ESAPI",
+            "SERVLET_XSS_OWASP_ENCODER"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletOpenRedirect",
+          "calleeType": "HttpServletResponse",
+          "fsig": "sendRedirect",
+          "sanitizerIds": [
+            "SERVLET_URL_ENCODE"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletOpenRedirect",
+          "calleeType": "javax.servlet.http.HttpServletResponse",
+          "fsig": "sendRedirect",
+          "sanitizerIds": [
+            "SERVLET_URL_ENCODE"
+          ]
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletOpenRedirect",
+          "calleeType": "jakarta.servlet.http.HttpServletResponse",
+          "fsig": "sendRedirect",
+          "sanitizerIds": [
+            "SERVLET_URL_ENCODE"
+          ]
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "JavaServletHeaderInjection",
+          "calleeType": "HttpServletResponse",
+          "fsig": "setHeader"
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "JavaServletHeaderInjection",
+          "calleeType": "HttpServletResponse",
+          "fsig": "addHeader"
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "JavaServletHeaderInjection",
+          "calleeType": "javax.servlet.http.HttpServletResponse",
+          "fsig": "setHeader"
+        },
+        {
+          "args": [
+            "0",
+            "1"
+          ],
+          "attribute": "JavaServletHeaderInjection",
+          "calleeType": "jakarta.servlet.http.HttpServletResponse",
+          "fsig": "setHeader"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletForwardInjection",
+          "calleeType": "HttpServletRequest",
+          "fsig": "getRequestDispatcher"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletForwardInjection",
+          "calleeType": "javax.servlet.http.HttpServletRequest",
+          "fsig": "getRequestDispatcher"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaServletForwardInjection",
+          "calleeType": "jakarta.servlet.http.HttpServletRequest",
+          "fsig": "getRequestDispatcher"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "readAllBytes"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "readString"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "java.nio.file.Files",
+          "fsig": "newInputStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaPathTraversal",
+          "calleeType": "",
+          "fsig": "FileInputStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaJNDIInjection",
+          "calleeType": "javax.naming.InitialContext",
+          "fsig": "lookup"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaJNDIInjection",
+          "calleeType": "javax.naming.Context",
+          "fsig": "lookup"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "",
+          "fsig": "URL"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaSSRF",
+          "calleeType": "org.apache.http.impl.client.CloseableHttpClient",
+          "fsig": "execute"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "JavaDeserialization",
+          "calleeType": "",
+          "fsig": "ObjectInputStream"
+        }
+      ]
+    }
+  }
+]
