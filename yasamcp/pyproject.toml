@@ -26,6 +26,12 @@ package-dir = {"" = "src"}
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+yasa_mcp = [
+    "tools/ast_grep/rules/*/*.yml",
+    "repository/mapper/codegraph/*.sql",
+]
+
 [project.optional-dependencies]
 test = [
     "pytest>=8.0",
