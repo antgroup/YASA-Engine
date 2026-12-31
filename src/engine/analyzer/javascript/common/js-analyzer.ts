@@ -24,6 +24,7 @@ import { jsCallSummaryPolicy } from '../../common/call-summary/language/javascri
 import type { CallSummaryLanguagePolicy } from '../../common/call-summary/language/types'
 import type { Scope, State, Value, SymbolValue as SymbolValueType, VoidValue as VoidValueType, SpreadValue, BinaryExprValue, UnaryExprValue } from '../../../../types/analyzer'
 import type {
+  CompileUnit,
   CallExpression,
   TryStatement,
   AssignmentExpression,
@@ -53,6 +54,7 @@ const config = require('../../../../config')
  *
  */
 class JsAnalyzer extends Analyzer {
+  private projectAsts?: Record<string, CompileUnit | null>
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = jsCallSummaryPolicy
 
   /**
@@ -335,6 +337,7 @@ class JsAnalyzer extends Analyzer {
     this.performanceTracker.start(PROCESS_MODULE_STAGE)
     this.beginPrimaryCallSummarySession('JavaScript')
     try {
+      this.projectAsts = astMap
       for (const filename in astMap) {
         const ast = astMap[filename]
         if (ast) {
@@ -343,6 +346,7 @@ class JsAnalyzer extends Analyzer {
         }
       }
     } finally {
+      this.projectAsts = undefined
       this.finishPrimaryCallSummarySession()
       this.performanceTracker.end(PROCESS_MODULE_STAGE)
     }
@@ -951,20 +955,24 @@ class JsAnalyzer extends Analyzer {
 
     let res
     try {
-      const prog = FileUtil.loadAllFileText(pathname, ['js', 'ts', 'mjs', 'cjs', 'json'])[0]
-      if (prog) {
-        // 先填充 sourceCodeCache，parser 会优先使用
-        const fileContent = pathname.endsWith('json') ? `module.exports = ${prog.content}` : prog.content
-        this.sourceCodeCache.set(prog.file, fileContent.split(/\n/))
-        const ast = Parser.parseSingleFile(prog.file, { ...this.options, sourcefile: prog.file }, this.sourceCodeCache)
-        if (ast) {
-          this.sourceCodeCache.set(prog.file, prog.content.split(/\n/))
-          this.beginPrimaryCallSummarySession('JavaScript')
-          try {
-            res = this.processModule(ast, pathname)
-          } finally {
-            this.finishPrimaryCallSummarySession()
-          }
+      // Relative imports can reach a project file before the main scan loop does.
+      // JSON needs the CommonJS wrapper, and out-of-project files still need parsing.
+      let ast = this.projectAsts?.[pathname]
+      if (!ast || pathname.endsWith('.json')) {
+        const prog = FileUtil.loadAllFileText(pathname, ['js', 'ts', 'mjs', 'cjs', 'json'])[0]
+        if (prog) {
+          const fileContent = pathname.endsWith('json') ? `module.exports = ${prog.content}` : prog.content
+          this.sourceCodeCache.set(prog.file, fileContent.split(/\n/))
+          ast = Parser.parseSingleFile(prog.file, { ...this.options, sourcefile: prog.file }, this.sourceCodeCache)
+          if (ast) this.sourceCodeCache.set(prog.file, prog.content.split(/\n/))
+        }
+      }
+      if (ast) {
+        this.beginPrimaryCallSummarySession('JavaScript')
+        try {
+          res = this.processModule(ast, pathname)
+        } finally {
+          this.finishPrimaryCallSummarySession()
         }
       }
     } catch (e) {
