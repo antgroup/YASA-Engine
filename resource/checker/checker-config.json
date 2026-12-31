@@ -223,6 +223,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_go.json"
   },
   {
+    "checkerId": "apollo_fields",
+    "checkerPath": "checker/apollo/apollo-fields-checker.ts",
+    "description": "Map Apollo Server field arguments to resolver return paths"
+  },
+  {
     "checkerId": "callchain_js",
     "checkerPath": "checker/callchain/js/js-callchain-checker.ts",
     "description": "JavaScript callchain checker，只检测sink匹配并输出调用链路",
