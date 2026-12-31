@@ -4,7 +4,8 @@ const logger = require('../../../util/logger')(__filename)
 const statistics: { numChecks: number; checkFiringTime: number } = require('../../../util/statistics')
 const checkerKit = require('../../../checker/common/checker-kit')
 const ResultManager = require('./result-manager')
-const { getAbsolutePath, loadJSONfile, isPkgEnv } = require('../../../util/file-util')
+import { loadCheckerIndex } from './checker-config'
+const { isPkgEnv } = require('../../../util/file-util')
 const { handleException } = require('./exception-handler')
 const { yasaLog } = require('../../../util/format-util')
 const Config = require('../../../config')
@@ -1128,34 +1129,14 @@ class CheckerManager {
    * load checker config
    */
   loadCheckerConfigAsMap() {
-    const result = new Map()
-    const checkerConfigPath = getAbsolutePath('resource/checker/checker-config.json')
-    const checkerConfigArray = loadJSONfile(checkerConfigPath)
-    if (Array.isArray(checkerConfigArray)) {
-      for (const checkerConfig of checkerConfigArray) {
-        if (checkerConfig.checkerId) {
-          result.set(checkerConfig.checkerId, checkerConfig)
-        }
-      }
-    }
-    return result
+    return loadCheckerIndex('checkerId')
   }
 
   /**
    * load checker pack config as map
    */
   loadCheckerPackConfigAsMap() {
-    const result = new Map()
-    const checkerPackConfigPath = getAbsolutePath('resource/checker/checker-pack-config.json')
-    const checkerPackConfigArray = loadJSONfile(checkerPackConfigPath)
-    if (Array.isArray(checkerPackConfigArray)) {
-      for (const checkerPackConfig of checkerPackConfigArray) {
-        if (checkerPackConfig.checkerPackId) {
-          result.set(checkerPackConfig.checkerPackId, checkerPackConfig)
-        }
-      }
-    }
-    return result
+    return loadCheckerIndex('checkerPackId')
   }
 }
 
