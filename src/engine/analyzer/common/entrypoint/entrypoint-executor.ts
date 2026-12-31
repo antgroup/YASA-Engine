@@ -192,8 +192,9 @@ export class EntryPointExecutor<
       this.context.writerContext = new DataflowWriterContext()
     }
     // 从 module-global 复制 beforeEdgeHook 到 context
-    const { getBeforeEdgeHook } = require('../dataflow-edge-stats')
+    const { getBeforeEdgeHook, copyEntrypointId } = require('../dataflow-edge-stats')
     this.context.writerContext.beforeEdgeHook = getBeforeEdgeHook()
+    copyEntrypointId(this.context.entryPoint, this.context.writerContext.epIdCache)
     // 进入 executor context ALS scope，CheckerManager 在 scope 内可定位到本 executor 的 LocalResultBuffer。
     executorContextStorage.run(this.context, () => {
       const memorySnapshot = bindAnalyzerMemoryOverlay(this.context)
