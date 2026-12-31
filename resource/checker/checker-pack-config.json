@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -105,6 +104,15 @@
       "sanitizer"
     ],
     "description": "Node.js CLI/script 污点追踪规则包"
+  },
+  {
+    "checkerPackId": "taint-flow-js-ssrf",
+    "checkerIds": [
+      "taint_flow_js_ssrf",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "JavaScript/TypeScript URL主机守卫与协议走私感知SSRF污点追踪规则包（CWE-918）"
   },
   {
     "checkerPackId": "taint-flow-python-default",

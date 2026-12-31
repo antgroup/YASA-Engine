@@ -1,0 +1,36 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_js_ssrf"
+    ],
+    "sources": {
+      "TaintSource": [
+        { "path": "req.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.cookies", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.url", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.queries", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.request.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "ctx.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "this.ctx.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "this.ctx.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "this.ctx.request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "process.argv", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "location.search", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "location.hash", "scopeFile": "all", "scopeFunc": "all" }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": []
+    }
+  }
+]
