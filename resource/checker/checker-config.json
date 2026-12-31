@@ -239,5 +239,10 @@
     "checkerPath": "checker/callchain/php/php-callchain-checker.ts",
     "description": "PHP callchain checker，只检测sink匹配并输出调用链路",
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_php.json"
+  },
+  {
+    "checkerId": "taint_flow_python_path_traversal",
+    "checkerPath": "checker/taint/python/python-path-traversal-taint-checker.ts",
+    "description": "Python 边界校验与前缀绕过感知路径遍历检查器（CWE-22/CWE-73）"
   }
 ]

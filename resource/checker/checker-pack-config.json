@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -206,5 +205,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-path-traversal",
+    "checkerIds": [
+      "taint_flow_python_path_traversal",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python 路径遍历与前缀绕过感知检查器规则包（CWE-22/CWE-73）"
   }
 ]
