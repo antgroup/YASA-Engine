@@ -197,6 +197,10 @@ yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 
 ### `keywords` — Search file contents by keyword
 
+The CLI supports `--use-regex` for a single keyword. With multiple keywords, it returns files that contain any of them as literal text.
+
+The MCP tool `get_file_by_keyword` applies `use_regex` only when `keyword` is a string. Lists always use literal matching, even with one item. With regex enabled, `"a.b"` matches `axb`, while `["a.b"]` matches only the literal text `a.b`.
+
 ```bash
 yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex

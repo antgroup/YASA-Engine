@@ -6,8 +6,10 @@ realtime_class_func_name.py, using shared utilities from util.realtime_common.
 """
 
 import logging
+import os
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 from yasa_mcp.service.models import (
@@ -76,43 +78,69 @@ def _build_class_output(cls: ClassInfo, project_path: Path) -> GetClassDefOutput
     )
 
 
+def _iter_regex_paths(
+    project_path: Path, extensions: tuple[str, ...], queries: list[str],
+) -> Iterator[Path]:
+    """多个正则共用一次目录遍历，按项目相对路径匹配。"""
+    patterns: list[re.Pattern[str]] = []
+    for query in queries:
+        try:
+            patterns.append(re.compile(query))
+        except (re.error, OverflowError):
+            continue
+    if not patterns:
+        return
+
+    # 仅当每个模式都限定首级目录（如 ^src/）时裁剪。分支或可选的斜杠不能证明范围。
+    roots: set[str] = set()
+    for pattern in patterns:
+        prefix = re.match(r"\^([\w-]+)/(?![?*{])", pattern.pattern)
+        if not prefix or "|" in pattern.pattern:
+            roots.clear()
+            break
+        roots.add(prefix[1])
+
+    for directory, subdirs, names in os.walk(project_path):
+        if roots and directory == str(project_path):
+            subdirs[:] = [name for name in subdirs if name in roots]
+            continue
+        relative = Path(directory).relative_to(project_path).as_posix()
+        base = "" if relative == "." else relative + "/"
+        for name in names:
+            if not name.endswith(extensions):
+                continue
+            if any(pattern.search(base + name) for pattern in patterns):
+                yield Path(directory) / name
+
+
 @timed(logger, "realtime_analysis", "_collect_files_by_extension")
 def _collect_files_by_extension(
     project_path: Path,
     extensions: tuple[str, ...],
-    file_path_query: str = "",
+    file_path_query: str | list[str] = "",
     use_regex: bool = False,
 ) -> list[Path]:
-    """按扩展名收集指定文件。
+    """在已规范化的项目根下收集源文件，按真实路径去重。"""
+    queries = [file_path_query] if isinstance(file_path_query, str) else file_path_query
+    queries = [query for query in queries if query and query != "."]
+    if use_regex:
+        candidates = _iter_regex_paths(project_path, extensions, queries)
+    else:
+        candidates = (project_path / query for query in queries)
 
-    默认按项目相对路径精确匹配；use_regex=True 时，才把 file_path_query
-    作为正则表达式匹配项目相对路径。返回绝对路径。
-    """
-    if file_path_query and file_path_query != ".":
-        if not use_regex:
-            candidate = (project_path / file_path_query).resolve()
-            if candidate.is_file() and candidate.suffix in extensions:
-                return [candidate]
-            return []
-
+    files: set[Path] = set()
+    for candidate in candidates:
         try:
-            pattern = re.compile(file_path_query)
-        except re.error:
-            return []
-
-        results = []
-        for ext in extensions:
-            for p in project_path.rglob(f"*{ext}"):
-                if not p.is_file():
-                    continue
-                rel = p.relative_to(project_path).as_posix()
-                if pattern.search(rel):
-                    results.append(p)
-        return results
-
-    # get_function_by_file 必须提供明确文件路径或正则；这里禁止兜底全仓收集，
-    # 避免在大仓库中递归扫描海量源码文件。
-    return []
+            # 符号链接可能指向项目外，必须校验并返回同一个真实路径。
+            target = candidate.resolve(strict=True)
+            if not target.is_relative_to(project_path):
+                continue
+            if target.suffix in extensions and target.is_file():
+                files.add(target)
+        except (OSError, RuntimeError, ValueError):
+            # 文件消失、链接循环或路径无效时，跳过当前候选。
+            continue
+    return sorted(files)
 
 
 def _extract_literal_core(pattern: str) -> str:
@@ -218,7 +246,7 @@ def _function_pattern(name: str, language: str) -> str | None:
 def realtime_get_function_by_file(
     project_path: Path,
     language: str,
-    file_path: str = "",
+    file_path: str | list[str] = "",
     use_regex: bool = False,
     detail_level: str = "summary",
     offset: int = 0,
@@ -236,7 +264,11 @@ def realtime_get_function_by_file(
         logger.warning(f"Unsupported language for realtime analysis: {language}")
         return []
 
-    client = get_ast_client()
+    # 文件校验、函数提取和结果相对路径使用同一个真实项目根。
+    try:
+        project_path = project_path.resolve(strict=True)
+    except (OSError, RuntimeError, ValueError):
+        return []
 
     # Stage 1: Collect matching files
     stage_start = time.perf_counter()
@@ -250,6 +282,7 @@ def realtime_get_function_by_file(
 
     # Stage 2: Extract function defs from each file via AST
     stage_start = time.perf_counter()
+    client = get_ast_client()
     all_funcs: list[FuncInfo] = []
     for f in files:
         try:

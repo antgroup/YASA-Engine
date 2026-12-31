@@ -82,8 +82,8 @@ async def get_class_by_name(
 async def get_file_by_keyword(
     ctx: Context,
     project_path: Annotated[str, Field(description="要分析的项目路径（必填）；若该目录下尚未生成分析结果，会提示先通过 yasamcp init 生成分析结果")],
-    keyword: Annotated[str | list[str], Field(description="文件内容关键字。支持单值或多候选，传多个时一次性查询多个关键字命中的文件。例：“Logger” 或 [“Logger”,“Timer”]")] = "",
-    use_regex: Annotated[bool, Field(description="是否使用正则匹配，默认 false")] = False,
+    keyword: Annotated[str | list[str], Field(description="文件内容关键字。字符串可启用正则，列表按普通文本匹配其中任一项。例：“Logger” 或 [“Logger”,“Timer”]")] = "",
+    use_regex: Annotated[bool, Field(description="仅 keyword 为字符串时生效，列表（含单元素列表）忽略此参数。默认 false")] = False,
     detail_level: Annotated[str, Field(description="输出详细程度：summary 返回匹配片段上下文，full 返回完整文件内容，默认 summary")] = "summary",
     offset: Annotated[int, Field(description="分页偏移量，默认 0")] = 0,
     max_results: Annotated[int, Field(description="最多返回的文件数量，0 不限制")] = 10,
@@ -92,8 +92,8 @@ async def get_file_by_keyword(
     """
     根据关键字搜索文件内容
     输入:
-        - keyword: 要搜索的关键字；可填一个或多个候选，一次性查询多个关键字命中的文件。例：“Logger” 或 [“Logger”,“Timer”]
-        - use_regex: 是否使用正则匹配，默认 false
+        - keyword: 字符串或字符串列表，列表按普通文本搜索，命中任一项即可返回
+        - use_regex: 是否使用正则匹配，默认 false，仅对字符串生效，单元素列表也忽略此参数
         - detail_level: 详细程度，"summary" 返回匹配片段上下文，"full" 返回完整文件内容，默认 "summary"
         - offset: 分页偏移量，默认 0
         - max_results: 最多返回的文件数量，默认10，设为0表示不限制

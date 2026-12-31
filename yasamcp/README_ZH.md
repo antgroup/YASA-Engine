@@ -196,6 +196,10 @@ yasamcp func --file-path src/main/Foo.java -p /path/to/project --detail full
 
 ### `keywords` —— 按关键字搜文件内容
 
+CLI 的 `keywords` 在只有一个关键字时支持 `--use-regex`。传入多个关键字时按普通文本搜索，文件命中任一项即可返回。
+
+MCP 的 `get_file_by_keyword` 仅在 `keyword` 为字符串时使用 `use_regex`。列表始终按普通文本搜索，包括单元素列表。例如开启正则时，`"a.b"` 可以匹配 `axb`，而 `["a.b"]` 只匹配字面量 `a.b`。
+
 ```bash
 yasamcp keywords Logger Timer -p /path/to/project
 yasamcp keywords "TODO|FIXME" -p /path/to/project --use-regex
