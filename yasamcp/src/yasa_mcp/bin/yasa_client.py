@@ -42,16 +42,10 @@ def _print_version(ctx: click.Context, param: click.Parameter, value: bool) -> N
     ctx.exit()
 
 
-def _setup_global_config() -> None:
-    """设置全局日志配置，并为查询进程加载持久化 binary_path + runtime 单例。
-
-    查询进程只读固定路径、不解析、不校验、不覆盖（resolver 重路径只在
-    init / server -b 中调用）。
-    """
+def _setup_logging() -> None:
+    """仅在实际执行引擎命令时配置日志，帮助和缓存状态查询不写入用户目录。"""
     global_config.log_path = ensure_path(Path.home() / ".yasamcp" / "logs")
     log_config.setup_logger()
-    from yasa_mcp.core.binary_manager import BinaryManager
-    BinaryManager.load_from_persisted()
 
 
 async def _call_tool(tool_name: str, arguments: dict[str, Any]) -> Any:
@@ -68,8 +62,11 @@ def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json
       tool = mcp.call_tool（含 _get_context + service）
       fmt  = print_result 序列化
     """
-    t_start = time.perf_counter()
+    from yasa_mcp.core.binary_manager import BinaryManager
 
+    _setup_logging()
+    BinaryManager.load_from_persisted()
+    t_start = time.perf_counter()
     load_project(ctx, arguments.get("project_path"))
 
     t0 = time.perf_counter()
@@ -90,7 +87,7 @@ def run_tool(ctx: click.Context, tool_name: str, arguments: dict[str, Any], json
 def load_project(ctx: click.Context, project_path: str | None) -> None:
     """加载项目缓存上下文；不存在则报错提示先执行 init。
 
-    binary_path 不在此处解析：查询进程的 runtime 已在 group 回调里建好，
+    binary_path 不在此处解析：查询进程的 runtime 已在 run_tool 中建好，
     这里只做缓存 DB 存在检测 + fastload。
     """
     if not project_path:
@@ -132,7 +129,6 @@ class OrderedCommandGroup(click.Group):
 def cli(ctx: click.Context) -> None:
     """yasamcp CLI 基于静态分析引擎 yasa 的仓库结构化查询工具"""
     ctx.ensure_object(dict)
-    _setup_global_config()
 
 
 
@@ -153,6 +149,7 @@ def init(ctx: click.Context, project_path: str, bin: str, save_cg_dump: bool, no
     from yasa_mcp.service.init_service import init_project
     from yasa_mcp.bin.progress import InitProgressPrinter
 
+    _setup_logging()
     project = Path(project_path).resolve()
     printer = InitProgressPrinter(enabled=False if no_progress else None)
     printer.start()
@@ -406,6 +403,7 @@ def server(ctx: click.Context, transport: str, bin_dir: str, host: str, port: in
     """启动 MCP server 常驻进程，供 CC/Codex 等 MCP 客户端通过 stdio 或 HTTP 连接调用。"""
     from yasa_mcp.server import mcp
     from yasa_mcp.core.binary_manager import BinaryManager
+    _setup_logging()
     # server -b 覆盖时走 resolver（重路径：resolve+validate+persist+init_runtime），
     # 否则读持久化建 runtime（轻路径，与查询进程一致）。
     if bin_dir:

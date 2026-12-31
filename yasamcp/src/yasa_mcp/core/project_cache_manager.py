@@ -1,7 +1,7 @@
 """项目缓存管理器。
 
 从项目 .yasa 目录快速加载分析上下文，不走 init_project 的指纹校验和增量流程。
-runtime 为进程级单例，由 CLI group 回调 / server 启动时按持久化 binary_path 建好；
+runtime 为进程级单例，由 CLI 查询入口 / server 启动时建好；
 此处不读/不设 binary_path，直接走已在 global_config.binary_path 上的 fastload。
 """
 
@@ -142,7 +142,7 @@ class ProjectCacheManager:
 
         优先从 context_manager 取缓存上下文，没有则从缓存 DB 构建。
         不走 init_project 的指纹校验、不触发增量分析。
-        runtime 已由进程入口建好（见 binary_manager / group 回调）。
+        runtime 已由进程入口建好（见 binary_manager / run_tool）。
         """
         if not self._codegraph_db().exists() or not self._yasa_db().exists():
             return

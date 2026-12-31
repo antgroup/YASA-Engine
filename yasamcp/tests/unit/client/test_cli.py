@@ -8,12 +8,16 @@
 
 from __future__ import annotations
 
+import json
 import re
+from unittest.mock import patch
 
 import pytest
 from click.testing import CliRunner
 
+from yasa_mcp.bin import yasa_client
 from yasa_mcp.bin.yasa_client import cli
+from yasa_mcp.core.binary_manager import BinaryManager
 
 
 @pytest.fixture
@@ -23,7 +27,7 @@ def runner():
 
 # 所有对外暴露的子命令
 SUBCOMMANDS = [
-    "init", "search", "class", "func",
+    "init", "status", "search", "class", "func",
     "keywords", "callees", "callers", "callgraph", "api", "server",
 ]
 
@@ -117,3 +121,40 @@ class TestSubcommandHelp:
                 continue
             help_text = getattr(param, "help", None) or ""
             assert help_text.strip(), f"{subcmd} 的参数 '{param.name}' 缺少 help 描述"
+
+
+class TestRuntimeStartup:
+    def test_status_without_native_tools(self, runner, tmp_path):
+        with patch.object(BinaryManager, "load_from_persisted") as load:
+            result = runner.invoke(cli, ["status", "-p", str(tmp_path)])
+
+        assert result.exit_code == 0, result.output
+        assert json.loads(result.output)["valid"] is False
+        load.assert_not_called()
+
+    def test_init_uses_explicit_bin_without_loading_old_runtime(self, runner, tmp_path):
+        tools = tmp_path / "tools"
+        tools.mkdir()
+        with (
+            patch.object(yasa_client, "_setup_logging"),
+            patch.object(BinaryManager, "load_from_persisted") as load,
+            patch.object(BinaryManager, "configure") as configure,
+            patch("yasa_mcp.service.init_service.init_project", return_value="ok"),
+        ):
+            result = runner.invoke(cli, ["init", str(tmp_path), "-b", str(tools), "--no-progress"])
+
+        assert result.exit_code == 0, result.output
+        load.assert_not_called()
+        configure.assert_called_once_with(str(tools.resolve()))
+
+    def test_query_loads_persisted_runtime(self, runner, tmp_path):
+        with (
+            patch.object(yasa_client, "_setup_logging"),
+            patch.object(BinaryManager, "load_from_persisted") as load,
+        ):
+            result = runner.invoke(cli, ["search", "example", "-p", str(tmp_path)])
+
+        # 临时项目没有缓存，查询应按原逻辑引导执行 init。
+        assert result.exit_code == 1
+        assert "yasamcp init" in result.output
+        load.assert_called_once_with()
