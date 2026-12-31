@@ -79,6 +79,15 @@
     "description": "js污点追踪-对外默认使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-js-prototype-pollution",
+    "checkerIds": [
+      "taint_flow_js_prototype_pollution",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "JavaScript/TypeScript prototype pollution"
+  },
+  {
     "checkerPackId": "taint-flow-javascript-inner",
     "checkerIds": [
       "taint_flow_egg_input",
