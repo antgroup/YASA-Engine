@@ -35,7 +35,6 @@
       "sanitizer"
     ],
     "description": "golang污点追踪-蚂蚁内部使用的规则包"
-
   },
   {
     "checkerPackId": "taint-flow-golang-cli",
@@ -206,5 +205,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-redirect-header",
+    "checkerIds": [
+      "taint_flow_python_redirect_header",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python 开放重定向与HTTP响应头/CRLF注入检查器规则包（CWE-601/CWE-113）"
   }
 ]
