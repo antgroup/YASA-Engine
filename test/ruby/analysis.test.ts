@@ -143,3 +143,38 @@ describe('Ruby lexical local variables', () => {
     assert.ok(edges.some((e) => e.endsWith(' -> Scope#path')))
   })
 })
+
+describe('Ruby static method aliases', () => {
+  it('resolves bare identifiers, symbols and chained literal alias_method calls', () => {
+    const source =
+      'class List; def include(x);end; alias :add :include; alias append add; alias_method "push", :append;end'
+    const edges = analyze('l=List.new;l.add(1);l.append(2);l.push(3)', source)
+    assert.deepEqual(edges, Array(3).fill('0.rb -> List#include'))
+  })
+  it('keeps the method body visible when the alias was declared', () => {
+    const flow = new RubyFlow()
+    flow.addModule(
+      'list.rb',
+      parseSingleFile('class List\n def run;end\n alias old run\n def run;end\nend\nList.new.old')
+    )
+    flow.solve()
+    const lines = [...flow.calls].flatMap((c) => [...c.targets].map((t) => t.node.loc.start.line))
+    assert.deepEqual(lines, [2])
+  })
+  it('does not dispatch aliases across owners or guess dynamic names', () => {
+    const edges = analyze(
+      'class A;def run;end;alias go run;end;class B;def run;end;alias_method :go, name;end;B.new.go;A.go'
+    )
+    assert.deepEqual(edges, [])
+  })
+  it('preserves the original storage for a reader and writer alias', () => {
+    const edges = analyze(
+      'class Job;def run;end;end;class Box;attr_accessor :item;alias job item;alias job= item=;end;b=Box.new;b.job=Job.new;b.job.run'
+    )
+    assert.ok(edges.includes('0.rb -> Job#run'))
+  })
+  it('keeps alias lookup on the original module when included in another class', () => {
+    const edges = analyze('module M;def has_key?(x);end;alias key? has_key?;end;class A;include M;end;A.new.key?(:x)')
+    assert.deepEqual(edges, ['0.rb -> M#has_key?'])
+  })
+})

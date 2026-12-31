@@ -65,7 +65,10 @@ All project files contribute definitions, independently of load order.
 Literal require paths can link to project files. The analyzer tracks possible
 receiver classes and block definitions to a fixed point, including implicit
 returns, arguments, instance variables and simple accessors. Lookup handles
-lexical namespaces, static mixins and superclass methods. Definitions in
+lexical namespaces, static mixins and superclass methods. Direct class and
+module body declarations using `alias` or literal `alias_method` can refer to
+already indexed methods and local accessors. Dynamic names and aliases that
+depend on a later file's load order may remain unresolved. Definitions in
 reopened classes, field values on different instances and arguments from
 different calls can be combined. A yield site may link to several blocks.
 Dynamic loading, runtime metaprogramming, refinements, precise splat binding,

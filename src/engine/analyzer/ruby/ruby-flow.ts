@@ -45,8 +45,8 @@ export class RubyFlow {
   private blocks = new Map<FunctionDefinition, Procedure>()
   private includes = new Map<string, string[]>()
   private prepends = new Map<string, string[]>()
-  private readers = new Set<string>()
-  private writers = new Set<string>()
+  private readers = new Map<string, string>()
+  private writers = new Map<string, string>()
   private bases = new Map<string, string>()
   private classes = new Set<string>()
   private fields: Frame = new Map()
@@ -65,6 +65,40 @@ export class RubyFlow {
   *exportsOf(mod: Procedure): Iterable<[string, Procedure]> {
     for (const proc of this.functions) if (proc.file === mod.file && !proc.parent) yield [proc.name, proc]
   }
+  private bindAlias(stmt: Instruction, owner: string) {
+    // Prism represents both bare and colon-prefixed alias operands as symbols.
+    // Restrict alias_method to literal arguments on the current class or module.
+    let names: Instruction[]
+    if (stmt.type === 'Sequence' && stmt._meta.rubyKind === 'AliasMethodNode') {
+      names = stmt.expressions
+    } else if (
+      stmt.type === 'ExpressionStatement' &&
+      stmt.expression.type === 'CallExpression' &&
+      identifier(stmt.expression.callee) === 'alias_method'
+    ) {
+      names = stmt.expression.arguments
+    } else return
+    if (names.length !== 2) return
+    const [to, from] = names
+    if (
+      to.type !== 'Literal' ||
+      from.type !== 'Literal' ||
+      typeof to.value !== 'string' ||
+      typeof from.value !== 'string' ||
+      to._meta.invalid ||
+      from._meta.invalid
+    )
+      return
+    const key = owner + to.value
+    const source = owner + from.value
+    // An alias keeps the body that existed at the declaration, even after redefinition.
+    const targets = this.lookup(owner, from.value)
+    if (targets) this.methods.set(key, new Set(targets))
+    const reader = this.readers.get(source)
+    const writer = this.writers.get(source)
+    if (reader) this.readers.set(key, reader)
+    if (writer) this.writers.set(key, writer)
+  }
   private index(items: Instruction[], parent: Procedure, namespace: string) {
     for (const n of items) {
       if (n.type === 'ClassDefinition') {
@@ -73,14 +107,16 @@ export class RubyFlow {
         this.classes.add(name)
         if (n.supers.length) this.bases.set(name, identifier(n.supers[0]))
         for (const stmt of n.body) {
+          this.bindAlias(stmt, name + '#')
+          this.index([stmt], parent, name)
           if (stmt.type !== 'ExpressionStatement' || stmt.expression.type !== 'CallExpression') continue
           const directive = identifier(stmt.expression.callee)
           if (['attr_reader', 'attr_writer', 'attr_accessor'].includes(directive)) {
             for (const attr of stmt.expression.arguments) {
               if (attr.type !== 'Literal' || typeof attr.value !== 'string') continue
               const key = name + '#' + attr.value
-              if (directive !== 'attr_writer') this.readers.add(key)
-              if (directive !== 'attr_reader') this.writers.add(key + '=')
+              if (directive !== 'attr_writer') this.readers.set(key, name + '#@' + attr.value)
+              if (directive !== 'attr_reader') this.writers.set(key + '=', name + '#@' + attr.value)
             }
           }
           if (!['include', 'extend', 'prepend'].includes(directive)) continue
@@ -89,7 +125,6 @@ export class RubyFlow {
           const names = stmt.expression.arguments.map(identifier).filter(Boolean)
           map.set(owner, [...names, ...(map.get(owner) ?? [])])
         }
-        this.index(n.body, parent, name)
       } else if (n.type === 'FunctionDefinition') {
         const block = n.modifiers.includes('block')
         const receiver = n._meta.receiver
@@ -220,11 +255,13 @@ export class RubyFlow {
         if (name === 'yield' || name === 'call' || name === '[]') edge.targets.add(value)
         continue
       }
-      if (this.readers.has(value + name)) {
-        for (const v of slot(this.fields, value + '@' + name)) result.add(v)
+      const reader = this.readers.get(value + name)
+      const writer = this.writers.get(value + name)
+      if (reader) {
+        for (const v of slot(this.fields, reader)) result.add(v)
       }
-      if (this.writers.has(value + name) && args[0]) {
-        this.merge(slot(this.fields, value + '@' + name.slice(0, -1)), args[0])
+      if (writer && args[0]) {
+        this.merge(slot(this.fields, writer), args[0])
         for (const v of args[0]) result.add(v)
       }
       if (name === 'new' && value.endsWith('.')) {
