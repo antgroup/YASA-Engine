@@ -857,7 +857,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   }
   yasaLog(`Analysis language: ${Config.language}`, 'init')
   yasaLog(`Analysis analyzer: ${Config.analyzer}`, 'init')
-  logScanInit(performanceTracker)
+  logScanInit()
   return new Analyzer(Config)
 }
 
