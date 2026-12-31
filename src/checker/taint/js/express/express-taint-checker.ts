@@ -1,4 +1,5 @@
 import type { CallInfo } from '../../../../engine/analyzer/common/call-args'
+import { createFieldMatcher } from '../field-matcher'
 
 // checker加载逻辑重构后可打开，让stc不要用
 const _ = require('lodash')
@@ -307,55 +308,20 @@ class ExpressTaintChecker extends TaintChecker {
     }
     rules = _.clone(rules)
 
+    const { callee } = node
+    if (!callee) return
+
+    let matchesField: ReturnType<typeof createFieldMatcher> | undefined
     let matched = false
     rules.some((rule: any) => {
-      if (typeof rule.fsig !== 'string') {
-        return false
-      }
+      if (typeof rule.fsig !== 'string') return false
+      matchesField ??= createFieldMatcher(
+        callee.type === 'MemberAccess' ? callee.property.name : callee.name,
+        this.getObj(fclos)
+      )
+      if (!matchesField(rule.fsig)) return false
+
       const paths = rule.fsig.split('.')
-      const lastIndex = rule.fsig.lastIndexOf('.')
-      let RuleObj = rule.fsig.substring(0, lastIndex)
-      if (lastIndex === -1) {
-        RuleObj = rule.fsig
-      }
-      const ruleCallName = paths[paths.length - 1]
-      let callName
-      const { callee } = node
-      if (!callee) return false
-      if (callee.type === 'MemberAccess') {
-        callName = callee.property.name
-      } else {
-        // Identifier
-        callName = callee.name
-      }
-      const CallFull = this.getObj(fclos)
-      if (typeof CallFull === 'undefined') {
-        return false
-      }
-      const lastIndexofCall = CallFull.lastIndexOf('.')
-      if (ruleCallName !== '*' && ruleCallName !== callName) {
-        if (lastIndexofCall >= 0) {
-          // 补偿获取一次 callName
-          callName = CallFull.substring(lastIndexofCall + 1)
-          if (ruleCallName !== callName && rule.fsig.includes('.')) {
-            return false
-          }
-        }
-      }
-
-      let CallObj = CallFull
-      if (lastIndexofCall >= 0) {
-        CallObj = CallFull.substring(0, lastIndexofCall)
-      }
-      if (CallObj !== RuleObj) {
-        const result = QidUnifyUtil.removeParenthesesFromString(CallObj)
-        if (result !== RuleObj) {
-          if (!result.endsWith(`.${RuleObj}`) && !result.startsWith(`${RuleObj}.`)) {
-            return false
-          }
-        }
-      }
-
       const create = true
 
       IntroduceTaint.matchAndMark(
