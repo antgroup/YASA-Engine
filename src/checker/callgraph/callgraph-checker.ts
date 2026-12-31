@@ -25,6 +25,17 @@ class CallgraphChecker extends CheckerCallgraph {
 
   kit: any
 
+  // An argument-free traversal can see an unbound receiver or callback.
+  // Keep the symbolic target only if no caller supplies a concrete definition.
+  private readonly pendingParameterCalls = new Map<string, Map<string, () => void> | 'resolved'>()
+
+  flushPendingParameterCalls(): void {
+    for (const labels of this.pendingParameterCalls.values()) {
+      if (labels !== 'resolved') labels.forEach((emit) => emit())
+    }
+    this.pendingParameterCalls.clear()
+  }
+
   /**
    *
    * @param mng
@@ -113,14 +124,38 @@ class CallgraphChecker extends CheckerCallgraph {
     // 存储 callSite 的 nodehash 和 loc，loc 优先用于 edge key 人类可读性
     const callSiteNodehash = callSiteNode?._meta?.nodehash || null
     const callSiteLoc = callSiteNode?.loc || null
-    const toNode = callgraph.addNode(this.prettyPrint(to, toAST, callSiteNode), {
-      funcDefNodehash: toASTNodehash,
-      funcSymbolUuid: toFuncSymbolUuid,
-    })
-    callgraph.addEdge(fromNode, toNode, {
+    const targetId = this.prettyPrint(to, toAST, callSiteNode)
+    const targetOpts = { funcDefNodehash: toASTNodehash, funcSymbolUuid: toFuncSymbolUuid }
+    const edgeOpts = {
       callSiteNodehash,
       callSite: callSiteLoc ? { loc: callSiteLoc } : undefined,
-    })
+    }
+    if (
+      configCallgraph.makeAllCG &&
+      configCallgraph.dumpAllCG &&
+      analyzer.options?.language === 'javascript' &&
+      callSiteNodehash &&
+      // An internally invoked callback can reuse the outer call's node.
+      info.callInfo?.callsiteNode === node &&
+      (node.callee?.type === 'MemberAccess' || node.callee?.type === 'Identifier')
+    ) {
+      const direct = node.callee.type === 'Identifier'
+      const binding = direct ? to : info.callInfo.callArgs?.receiver
+      const origin = binding?.ast?.node
+      const declaration = origin?.parent
+      const concrete = direct ? binding.vtype === 'fclos' : origin?.type === 'ClassDefinition'
+      if (concrete && toAST?.loc?.sourcefile && toAST.loc.start?.line) {
+        this.pendingParameterCalls.set(callSiteNodehash, 'resolved')
+      } else if (!toAST && binding?.vtype === 'uninitialized' && declaration?.parent?.parameters?.includes(declaration)) {
+        const labels = this.pendingParameterCalls.get(callSiteNodehash)
+        if (labels === 'resolved') return
+        const pending = labels || new Map<string, () => void>()
+        pending.set(targetId, () => callgraph.addEdge(fromNode, callgraph.addNode(targetId, targetOpts), edgeOpts))
+        this.pendingParameterCalls.set(callSiteNodehash, pending)
+        return
+      }
+    }
+    callgraph.addEdge(fromNode, callgraph.addNode(targetId, targetOpts), edgeOpts)
   }
 
   /**

@@ -19,12 +19,13 @@ const { processBinaryOperator } = require('./builtins/operator-builtins')
 const ScopeClass = require('../../common/scope')
 const Analyzer: typeof import('../../common/analyzer').Analyzer = require('../../common/analyzer')
 const Unit: typeof import('../../common/value/unit') = require('../../common/value/unit')
-import type { CallArgs } from '../../common/call-args'
+import type { CallArgs, CallInfo } from '../../common/call-args'
 import { jsCallSummaryPolicy } from '../../common/call-summary/language/javascript'
 import type { CallSummaryLanguagePolicy } from '../../common/call-summary/language/types'
 import type { Scope, State, Value, SymbolValue as SymbolValueType, VoidValue as VoidValueType, SpreadValue, BinaryExprValue, UnaryExprValue } from '../../../../types/analyzer'
 import type {
   CallExpression,
+  FunctionDefinition,
   TryStatement,
   AssignmentExpression,
   MemberAccess,
@@ -55,6 +56,8 @@ const config = require('../../../../config')
 class JsAnalyzer extends Analyzer {
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = jsCallSummaryPolicy
 
+  private readonly callGraphArgumentDefinitions = new WeakMap<object, Set<string>>()
+
   /**
    *
    * @param options
@@ -74,6 +77,39 @@ class JsAnalyzer extends Analyzer {
       complete: false,
       value: [],
     }
+  }
+
+  // Full-graph roots run without arguments. Revisit a function once per parameter
+  // and concrete class or callback definition supplied by a later caller.
+  protected override hasNewCallGraphArguments(callee: FunctionDefinition, callInfo: CallInfo, state: State): boolean {
+    const args = callInfo.callArgs?.args
+    const calleeId = callee._meta?.nodehash
+    if (!calleeId || !args?.length) return false
+
+    const graph = this.ainfo.callgraph
+    let seen = this.callGraphArgumentDefinitions.get(graph)
+    let changed = false
+    for (const { index, kind, value } of args) {
+      if (kind !== 'positional' || !callee.parameters?.[index]) continue
+      let definitionId: string | undefined
+      if (value?.vtype === 'object' && value.ast?.node?.type === 'ClassDefinition') {
+        definitionId = value.ast.node._meta?.nodehash
+      } else if (value?.vtype === 'fclos' && value.ast?.fdef?.type === 'FunctionDefinition') {
+        definitionId = value.ast.fdef._meta?.nodehash
+      }
+      if (!definitionId) continue
+      const key = `${calleeId}:${index}:${definitionId}`
+      if (seen?.has(key)) continue
+      // Let the existing short circuit record the edge to an active recursive caller.
+      if (!changed && state.callstack.some((frame) => frame.ast?.fdef === callee)) return false
+      if (!seen) {
+        seen = new Set()
+        this.callGraphArgumentDefinitions.set(graph, seen)
+      }
+      seen.add(key)
+      changed = true
+    }
+    return changed
   }
 
   /**
@@ -923,7 +959,7 @@ class JsAnalyzer extends Analyzer {
       let filename
 
       cwd = path.join(pathname, '../')
-      filename = pathname.split('/').pop()
+      filename = path.basename(pathname)
       const files = [`${filename}.(js|ts|mjs|cjs)`]
       const filepaths = globby.sync(files, { cwd, caseSensitiveMatch: false })
       if (filepaths && filepaths.length !== 0) {

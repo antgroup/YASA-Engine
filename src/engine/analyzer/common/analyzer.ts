@@ -3603,6 +3603,11 @@ class Analyzer extends BaseAnalyzer {
     return { aborted: true, peakHeapMb: deltaInfo.peakMb, deltaHeapMb: deltaInfo.deltaMb }
   }
 
+  /** Whether the current arguments can reveal new edges even for a known full-graph callee. */
+  protected hasNewCallGraphArguments(_callee: FunctionDefinition, _callInfo: CallInfo, _state: State): boolean {
+    return false
+  }
+
   /**
    * process function calls; handle function unions
    * @param node: AST function call node
@@ -3629,7 +3634,8 @@ class Analyzer extends BaseAnalyzer {
       Config.makeAllCG &&
       state.callstack?.length > 0 &&
       fclos?.ast.fdef?.type === 'FunctionDefinition' &&
-      this.ainfo?.callgraph?.nodes
+      this.ainfo?.callgraph?.nodes &&
+      !(Config.dumpAllCG && this.hasNewCallGraphArguments(fclos.ast.fdef, callInfo, state))
     ) {
       for (const callgraphnode of this.ainfo?.callgraph?.nodes.values()) {
         // 从 nodehash 还原 funcDef
