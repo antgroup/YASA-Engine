@@ -1,6 +1,6 @@
 import * as path from 'path'
 import * as fs from 'fs'
-import * as ts from 'typescript'
+import type * as ts from 'typescript'
 
 type ModuleIndex = {
   get(key: string): unknown
@@ -27,26 +27,24 @@ export class TypeScriptAliasResolver {
 
   static load(projectRoot: string): TypeScriptAliasResolver | undefined {
     const resolvedProjectRoot = path.resolve(projectRoot)
-    const configPath = ['tsconfig.json', 'jsconfig.json']
-      .map((name) => path.join(resolvedProjectRoot, name))
-      .find((candidate) => ts.sys.fileExists(candidate))
+    const candidates = ['tsconfig.json', 'jsconfig.json'].map((name) => path.join(resolvedProjectRoot, name))
+    if (!candidates.some((candidate) => fs.existsSync(candidate))) return undefined
+
+    const compiler = require('typescript') as typeof import('typescript')
+    const configPath = candidates.find((candidate) => compiler.sys.fileExists(candidate))
     if (!configPath) return undefined
 
     const configHost: ts.ParseConfigFileHost = {
-      useCaseSensitiveFileNames: ts.sys.useCaseSensitiveFileNames,
+      useCaseSensitiveFileNames: compiler.sys.useCaseSensitiveFileNames,
       getCurrentDirectory: () => resolvedProjectRoot,
-      fileExists: (candidate) => this.isWithinProject(resolvedProjectRoot, candidate) && ts.sys.fileExists(candidate),
-      readFile: (candidate) => (this.isWithinProject(resolvedProjectRoot, candidate) ? ts.sys.readFile(candidate) : undefined),
-      readDirectory: (candidate, extensions, excludes, includes, depth) =>
-        this.isWithinProject(resolvedProjectRoot, candidate)
-          ? ts.sys
-              .readDirectory(candidate, extensions, excludes, includes, depth)
-              .filter((file) => this.isWithinProject(resolvedProjectRoot, file))
-          : [],
+      fileExists: (candidate) => this.isWithinProject(resolvedProjectRoot, candidate) && compiler.sys.fileExists(candidate),
+      readFile: (candidate) => (this.isWithinProject(resolvedProjectRoot, candidate) ? compiler.sys.readFile(candidate) : undefined),
+      // 只读取别名配置，模块列表由 EggAnalyzer 扫描。无需展开 include 中的文件。
+      readDirectory: () => [],
       onUnRecoverableConfigFileDiagnostic: () => undefined,
       trace: () => undefined,
     }
-    const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, configHost)
+    const parsed = compiler.getParsedCommandLineOfConfigFile(configPath, {}, configHost)
     if (!parsed) return undefined
 
     const options = parsed.options as CompilerOptionsWithPathsBasePath
