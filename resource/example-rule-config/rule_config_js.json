@@ -836,6 +836,48 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.readFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.writeFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.appendFile"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.createWriteStream"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.open"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.copyFile"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "NodejsPathTraversal",
