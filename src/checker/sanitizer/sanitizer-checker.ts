@@ -718,7 +718,7 @@ class SanitizerChecker extends Checker {
 
       const result = new NdResultWithMatchedSanitizerTag()
       result.nd = nd
-      result.matchedSanitizerTags = matchedSanitizerTags
+      result.matchedSanitizerTags = Array.from(new Set(matchedSanitizerTags))
       resultArray.push(result)
     }
 
