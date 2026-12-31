@@ -2478,7 +2478,7 @@
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2486,7 +2486,7 @@
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2494,7 +2494,7 @@
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2502,7 +2502,7 @@
         },
         {
           "args": [
-            "*"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2510,7 +2510,7 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2526,7 +2526,7 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2534,7 +2534,7 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2542,7 +2542,7 @@
         },
         {
           "args": [
-            "*"
+            "0"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -2635,6 +2635,102 @@
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
           "fsig": "WhereOr"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "ExecContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "PrepareContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "QueryContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "QueryRowContext"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "Exec"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "Prepare"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "Query"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Tx",
+          "fsig": "QueryRow"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Conn",
+          "fsig": "ExecContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Conn",
+          "fsig": "PrepareContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Conn",
+          "fsig": "QueryContext"
+        },
+        {
+          "args": [
+            "1"
+          ],
+          "attribute": "GoSqlInjection",
+          "calleeType": "*sql.Conn",
+          "fsig": "QueryRowContext"
         },
         {
           "args": [

@@ -1683,7 +1683,7 @@
         },
         {
           "args": [
-            "0"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
@@ -1701,7 +1701,7 @@
         },
         {
           "args": [
-            "0"
+            "1"
           ],
           "attribute": "GoSqlInjection",
           "calleeType": "*sql.DB",
