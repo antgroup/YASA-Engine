@@ -160,8 +160,20 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
         "import_nodes_by_file",
         "import_nodes_by_file_suffix",
     }
+    type_hierarchy_templates = {
+        "type_hierarchy_root_by_fqns",
+        "type_hierarchy_root_by_name",
+        "type_hierarchy_parents",
+        "type_hierarchy_children",
+        "type_hierarchy_unresolved_refs",
+        "type_hierarchy_all_unresolved_refs",
+        "type_hierarchy_imports_by_file",
+    }
     assert set(repository._statements) == (
-        generic_templates | interface_templates | import_templates
+        generic_templates
+        | interface_templates
+        | import_templates
+        | type_hierarchy_templates
     )
     assert all(
         repository._statements[name].count("{conditions}") == 1
@@ -169,7 +181,7 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
     )
     assert all(
         "{conditions}" not in repository._statements[name]
-        for name in interface_templates | import_templates
+        for name in interface_templates | import_templates | type_hierarchy_templates
     )
 
 

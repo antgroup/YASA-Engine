@@ -13,7 +13,12 @@ from yasa_mcp.core.cache_manager import set_project_cache_dir
 from yasa_mcp.core.context_manager import get_project_context
 from yasa_mcp.config import log_config
 from yasa_mcp.config import global_config
-from yasa_mcp.service import code_search_service, callgraph_service, authscan_service
+from yasa_mcp.service import (
+    code_search_service,
+    callgraph_service,
+    authscan_service,
+    type_hierarchy_service,
+)
 from yasa_mcp.service.models import (
     YasaMcpResults,
     GetClassDefOutput,
@@ -25,6 +30,7 @@ from yasa_mcp.service.models import (
     ImportResult,
     RouterDef,
     QuerySymbolResult,
+    TypeHierarchyOutput,
 )
 from yasa_mcp.util.path_util import ensure_path
 from yasa_mcp.util import log_util
@@ -415,6 +421,58 @@ async def get_api_by_name(
         max_output_tokens=max_output_tokens,
     )
 
+
+
+@mcp.tool()
+async def get_type_hierarchy_by_class_name(
+    ctx: Context,
+    repository_path: Annotated[
+        str,
+        Field(
+            description="仓库本地路径（必填）；若尚未生成分析缓存，会提示先通过 yasamcp init 初始化"
+        ),
+    ],
+    class_full_name: Annotated[
+        str,
+        Field(
+            description="类或接口全限定名，例如 com.example.RequestValidator 或 com.example::RequestValidator"
+        ),
+    ],
+    direction: Annotated[
+        str,
+        Field(description="查询方向：up=仅父类/父接口，down=仅子类/实现，both=双向，默认 both"),
+    ] = "both",
+    max_depth: Annotated[
+        int,
+        Field(description="最大遍历深度，-1 表示不限，默认 -1"),
+    ] = -1,
+    include_jdk_types: Annotated[
+        bool,
+        Field(description="向上链是否包含 java.* / javax.* 等 JDK 类型，默认 false"),
+    ] = False,
+) -> TypeHierarchyOutput:
+    """获取类或接口的完整继承/实现层级。
+
+    返回根类型的祖先链（extends / implements）和后代链（子类 / 实现类），
+    包含每一跳的关系、深度和抽象类标记；检测到循环继承时通过
+    ``has_cycle`` 与 ``cycles`` 标记。
+
+    输入参数:
+        - repository_path: 仓库本地路径（必填）
+        - class_full_name: 类或接口全限定名（必填）
+        - direction: up / down / both，默认 both
+        - max_depth: 最大深度，-1 表示不限，默认 -1
+        - include_jdk_types: 向上链是否包含 JDK 类型，默认 false
+    """
+    context = get_project_context(repository_path)
+    context.set_default_task()
+    return await type_hierarchy_service.get_type_hierarchy_by_class_name(
+        context=context,
+        class_full_name=class_full_name,
+        direction=direction,
+        max_depth=max_depth,
+        include_jdk_types=include_jdk_types,
+    )
 
 
 # ---------------------------------------------------------------------------------

@@ -117,7 +117,7 @@ class OrderedCommandGroup(click.Group):
     """自定义命令顺序，避免 Click 默认字母序。"""
     COMMAND_ORDER = [
         "init", "status", "search", "class", "func", "keywords",
-        "api", "callers", "callees", "callgraph", "server",
+        "api", "callers", "callees", "callgraph", "hierarchy", "server",
     ]
 
     def list_commands(self, ctx):
@@ -323,6 +323,31 @@ def api(ctx: click.Context, project: str, api_name: tuple[str, ...], use_regex: 
     """根据接口名返回接口实现，支持 HTTP 路径、MRPC 服务名、全限定类名+方法、短类名+方法。"""
     args = {"project_path": project, "api_name": parse_multi_args(api_name), "use_regex": use_regex, "max_results": max_results}
     run_tool(ctx, "get_api_by_name", args, json_output=json_output)
+
+
+# ---------------------------------------------------------------------------
+# hierarchy — 类型继承/实现层级
+# ---------------------------------------------------------------------------
+
+
+@cli.command()
+@click.argument("class_full_name")
+@click.option("--direction", type=click.Choice(["up", "down", "both"]), default="both", help="查询方向：up=父类/父接口，down=子类/实现，both=双向，默认 both")
+@click.option("--max-depth", type=int, default=-1, help="最大遍历深度，-1 表示不限，默认 -1")
+@click.option("--include-jdk-types", is_flag=True, default=False, help="向上链是否包含 java.* / javax.* 等 JDK 类型，默认不含")
+@click.option("-j", "--json", "json_output", is_flag=True, default=False, help="以 JSON 格式输出结果")
+@click.option("-p", "--project", "project", required=True, type=click.Path(dir_okay=True, resolve_path=True), envvar="YASA_MCP_PROJECT", help="分析好的仓库路径（必填）；缓存落 <project>/.yasa/。也可设置环境变量 YASA_MCP_PROJECT 后省略填写")
+@click.pass_context
+def hierarchy(ctx: click.Context, project: str, class_full_name: str, direction: str, max_depth: int, include_jdk_types: bool, json_output: bool) -> None:
+    """查询类或接口的继承与实现层级，返回祖先链、后代链、每跳关系及循环继承检测结果。"""
+    args = {
+        "project_path": project,
+        "class_full_name": class_full_name,
+        "direction": direction,
+        "max_depth": max_depth,
+        "include_jdk_types": include_jdk_types,
+    }
+    run_tool(ctx, "get_type_hierarchy_by_class_name", args, json_output=json_output)
 
 
 # ---------------------------------------------------------------------------

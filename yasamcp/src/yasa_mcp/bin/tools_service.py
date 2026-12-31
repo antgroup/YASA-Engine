@@ -19,7 +19,12 @@ from __future__ import annotations
 from typing import Any
 
 from yasa_mcp.core.context_manager import get_project_context
-from yasa_mcp.service import authscan_service, callgraph_service, code_search_service
+from yasa_mcp.service import (
+    authscan_service,
+    callgraph_service,
+    code_search_service,
+    type_hierarchy_service,
+)
 from yasa_mcp.service.models import (
     GetCallGraphOutput,
     GetClassDefOutput,
@@ -29,6 +34,7 @@ from yasa_mcp.service.models import (
     GetFunctionReferenceOutput,
     QuerySymbolResult,
     RouterDef,
+    TypeHierarchyOutput,
     YasaMcpResults,
 )
 from yasa_mcp.core.exceptions import ToolError
@@ -218,6 +224,19 @@ class YasaToolService:
         )
 
 
+    # ── get_type_hierarchy_by_class_name (hierarchy) ─────────────────────
+    async def get_type_hierarchy_by_class_name(
+        self, context: Any, args: dict[str, Any]
+    ) -> TypeHierarchyOutput:
+        return await type_hierarchy_service.get_type_hierarchy_by_class_name(
+            context=context,
+            class_full_name=args.get("class_full_name", ""),
+            direction=args.get("direction", "both"),
+            max_depth=args.get("max_depth", -1),
+            include_jdk_types=args.get("include_jdk_types", False),
+        )
+
+
 _TOOL_METHODS: dict[str, str] = {
     "search_symbol": "search_symbol",
     "get_class_by_name": "get_class_by_name",
@@ -227,6 +246,7 @@ _TOOL_METHODS: dict[str, str] = {
     "get_reference_by_function": "get_reference_by_function",
     "get_function_by_call": "get_function_by_call",
     "get_call_graph": "get_call_graph",
+    "get_type_hierarchy_by_class_name": "get_type_hierarchy_by_class_name",
 }
 
 

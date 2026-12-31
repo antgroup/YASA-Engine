@@ -28,6 +28,7 @@ from yasa_mcp.repository.query.codegraph.query_models import (
     QueryTemplate,
 )
 from yasa_mcp.util import log_util
+from yasa_mcp.util.codegraph_param_util import CodeGraphParamUtil
 from yasa_mcp.util.timer_util import timed
 
 logger = logging.getLogger(__name__)
@@ -255,6 +256,188 @@ class CodeGraphAnalysisRepository:
             )
             raise
         return [{key: row[key] for key in row.keys()} for row in rows]
+
+    def find_type_nodes(self, class_full_name: str) -> list[NodeRecord]:
+        """按全限定名查找类/接口节点；仅在裸短名输入时回退到 name 精确查询。
+
+        CodeGraph 的包名保留 ``.``，类型与内部类边界使用 ``::``。调用方通常传
+        Java 风格的 ``com.example.Foo``，因此先用统一候选转换生成存储格式，再做
+        精确查询；不会对完整但未命中的 FQN 猜测短名，以免返回另一个包里的同名类型。
+        """
+        source = (class_full_name or "").strip()
+        if not source:
+            return []
+
+        candidates = CodeGraphParamUtil.build_class_fqn_candidates(source)
+        rows: list[NodeRecord] = []
+        if candidates:
+            placeholders = ", ".join("?" for _ in candidates)
+            sql = self._statements["type_hierarchy_root_by_fqns"].replace(
+                "{placeholders}", placeholders
+            )
+            try:
+                rows = [
+                    {key: row[key] for key in row.keys()}
+                    for row in self._get_connection().execute(sql, candidates).fetchall()
+                ]
+            except sqlite3.Error as exc:
+                log_util.error(
+                    f"CodeGraph 类型层级根节点查询失败: name={source!r}, error={exc}",
+                    logger=logger,
+                )
+                raise
+        if rows or "." in source or "::" in source:
+            return rows
+
+        try:
+            rows = [
+                {key: row[key] for key in row.keys()}
+                for row in self._get_connection()
+                .execute(self._statements["type_hierarchy_root_by_name"], (source,))
+                .fetchall()
+            ]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 类型层级短名查询失败: name={source!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+        return rows
+
+    def _query_type_hierarchy_neighbors(
+        self, template: str, node_ids: list[str]
+    ) -> list[NodeRecord]:
+        if template not in {"type_hierarchy_parents", "type_hierarchy_children"}:
+            raise ValueError(f"不支持的类型层级查询模板: {template}")
+        ids = list(dict.fromkeys(str(node_id) for node_id in node_ids if node_id))
+        if not ids:
+            return []
+
+        rows: list[NodeRecord] = []
+        # 保持远低于 SQLite 默认 999 个绑定参数上限，避免大型多继承层级失败。
+        chunk_size = 400
+        for start in range(0, len(ids), chunk_size):
+            chunk = ids[start:start + chunk_size]
+            placeholders = ", ".join("?" for _ in chunk)
+            sql = self._statements[template].replace("{placeholders}", placeholders)
+            try:
+                cursor = self._get_connection().execute(sql, chunk)
+                rows.extend(
+                    {key: row[key] for key in row.keys()}
+                    for row in cursor.fetchall()
+                )
+            except sqlite3.Error as exc:
+                log_util.error(
+                    f"CodeGraph 类型层级邻接查询失败: template={template}, error={exc}",
+                    logger=logger,
+                )
+                raise
+        return rows
+
+    @timed(logger, "codegraph_repository", "get_type_parents")
+    def get_type_parents(self, node_ids: list[str]) -> list[NodeRecord]:
+        return self._query_type_hierarchy_neighbors(
+            "type_hierarchy_parents", node_ids
+        )
+
+    @timed(logger, "codegraph_repository", "get_type_children")
+    def get_type_children(self, node_ids: list[str]) -> list[NodeRecord]:
+        return self._query_type_hierarchy_neighbors(
+            "type_hierarchy_children", node_ids
+        )
+
+    def _query_hierarchy_template_in_chunks(
+        self,
+        template: str,
+        values: list[str],
+        *,
+        allow_missing_table: bool = False,
+    ) -> list[NodeRecord]:
+        ids = list(dict.fromkeys(str(value) for value in values if value))
+        if not ids:
+            return []
+        rows: list[NodeRecord] = []
+        chunk_size = 400
+        for start in range(0, len(ids), chunk_size):
+            chunk = ids[start:start + chunk_size]
+            placeholders = ", ".join("?" for _ in chunk)
+            sql = self._statements[template].replace("{placeholders}", placeholders)
+            try:
+                cursor = self._get_connection().execute(sql, chunk)
+                rows.extend(
+                    {key: row[key] for key in row.keys()}
+                    for row in cursor.fetchall()
+                )
+            except sqlite3.OperationalError as exc:
+                if allow_missing_table and "no such table" in str(exc).lower():
+                    log_util.warning(
+                        f"CodeGraph 缺少可选表，跳过类型层级回退: template={template}",
+                        logger=logger,
+                    )
+                    return []
+                log_util.error(
+                    f"CodeGraph 类型层级扩展查询失败: template={template}, error={exc}",
+                    logger=logger,
+                )
+                raise
+            except sqlite3.Error as exc:
+                log_util.error(
+                    f"CodeGraph 类型层级扩展查询失败: template={template}, error={exc}",
+                    logger=logger,
+                )
+                raise
+        return rows
+
+    @timed(logger, "codegraph_repository", "get_unresolved_hierarchy_refs")
+    def get_unresolved_hierarchy_refs(self, node_ids: list[str]) -> list[NodeRecord]:
+        return self._query_hierarchy_template_in_chunks(
+            "type_hierarchy_unresolved_refs",
+            node_ids,
+            allow_missing_table=True,
+        )
+
+    @timed(logger, "codegraph_repository", "get_all_unresolved_hierarchy_refs")
+    def get_all_unresolved_hierarchy_refs(self) -> list[NodeRecord]:
+        sql = self._statements["type_hierarchy_all_unresolved_refs"]
+        try:
+            cursor = self._get_connection().execute(sql)
+            return [
+                {key: row[key] for key in row.keys()}
+                for row in cursor.fetchall()
+            ]
+        except sqlite3.OperationalError as exc:
+            if "no such table" in str(exc).lower():
+                log_util.warning(
+                    "CodeGraph 缺少 unresolved_refs 表，跳过类型层级回退",
+                    logger=logger,
+                )
+                return []
+            log_util.error(
+                f"CodeGraph 全部未解析层级引用查询失败: error={exc}",
+                logger=logger,
+            )
+            raise
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 全部未解析层级引用查询失败: error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "get_import_names_by_files")
+    def get_import_names_by_files(
+        self, file_paths: list[str]
+    ) -> dict[str, list[str]]:
+        rows = self._query_hierarchy_template_in_chunks(
+            "type_hierarchy_imports_by_file", file_paths
+        )
+        imports_by_file: dict[str, list[str]] = {}
+        for row in rows:
+            file_path = str(row.get("file_path") or "")
+            name = str(row.get("name") or "")
+            if file_path and name:
+                imports_by_file.setdefault(file_path, []).append(name)
+        return imports_by_file
 
     def close(self) -> None:
         connection = getattr(self._local, "connection", None)
