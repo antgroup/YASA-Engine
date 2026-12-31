@@ -92,6 +92,9 @@ export interface IConfig {
   shareSourceLineSet?: boolean
   workerCount?: number // Worker数量：0表示自动计算，>0表示使用设置的worker数量
 
+  // Optional child-process memory estimate for automatic file parser concurrency (workerCount: 0).
+  parserWorkerBudget?: { totalMB: number; perWorkerMB: number }
+
   // Analysis
   stateUnionLevel?: number
   callSummaryStageStrategies?: CallSummaryStageStrategies
