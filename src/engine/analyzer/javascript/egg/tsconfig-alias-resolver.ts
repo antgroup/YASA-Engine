@@ -8,7 +8,7 @@ type ModuleIndex = {
 type PathMapping = {
   pattern: string
   targets: readonly string[]
-  order: number
+  priority: number
 }
 
 const MODULE_SUFFIXES = ['', '.ts', '.js', '.mjs', '.cjs']
@@ -93,29 +93,26 @@ export class TypeScriptAliasResolver {
   }
 
   private resolvePathMappings(specifier: string): string[] {
-    const matchedMappings = this.pathMappings
-      .map((mapping) => ({ mapping, match: this.matchPattern(mapping.pattern, specifier) }))
-      .filter((item): item is { mapping: PathMapping; match: string } => item.match !== undefined)
-      .sort((left, right) => {
-        const specificity = right.mapping.pattern.length - left.mapping.pattern.length
-        return specificity === 0 ? left.mapping.order - right.mapping.order : specificity
-      })
-    if (matchedMappings.length === 0) return []
+    for (const { pattern, targets } of this.pathMappings) {
+      const match = this.matchPattern(pattern, specifier)
+      if (match === undefined) continue
 
-    const { mapping, match } = matchedMappings[0]
-    return mapping.targets.map((target) => path.resolve(this.pathsBasePath, target.replace('*', match)))
+      // TypeScript only substitutes a non-empty capture in the selected mapping.
+      return targets.map((target) => path.resolve(this.pathsBasePath, match ? target.replace('*', match) : target))
+    }
+    return []
   }
 
   private static readPathMappings(paths: ts.MapLike<string[]> | undefined): PathMapping[] {
     if (!paths) return []
     const mappings: PathMapping[] = []
-    let order = 0
     for (const [pattern, targets] of Object.entries(paths)) {
       if (!TypeScriptAliasResolver.isValidPathMapping(pattern, targets)) continue
-      mappings.push({ pattern, targets, order })
-      order++
+      const wildcard = pattern.indexOf('*')
+      mappings.push({ pattern, targets, priority: wildcard === -1 ? Number.MAX_SAFE_INTEGER : wildcard })
     }
-    return mappings
+    // Exact keys precede wildcards. Stable sorting preserves declaration order for equal prefixes.
+    return mappings.sort((left, right) => right.priority - left.priority)
   }
 
   private static isValidPathMapping(pattern: string, targets: readonly string[]): boolean {
@@ -129,6 +126,7 @@ export class TypeScriptAliasResolver {
     if (wildcardIndex === -1) return pattern === specifier ? '' : undefined
     const prefix = pattern.slice(0, wildcardIndex)
     const suffix = pattern.slice(wildcardIndex + 1)
+    if (specifier.length < prefix.length + suffix.length) return undefined
     if (!specifier.startsWith(prefix) || !specifier.endsWith(suffix)) return undefined
     return specifier.slice(prefix.length, specifier.length - suffix.length)
   }
