@@ -99,6 +99,7 @@ export interface IConfig {
   // Report
   i18n?: string
   format?: string
+  emitRedactedSarif?: boolean
   dumpCG?: boolean
   dumpAllCG?: boolean
   dumpEntrypoint?: boolean

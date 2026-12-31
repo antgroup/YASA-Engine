@@ -132,10 +132,25 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
   // 为了保证兼容性，目前 analyzer 只有 yasa analyzer 和 null 两种
   const analyzer = await initAnalyzer(dir, args, printf)
 
-  if (Config.incrementalRuntime?.cacheDir) {
+  let outputs
+  try {
+    outputs = prepareReportOutputs(!!analyzer)
+  } catch (error) {
+    handleException(error, 'Cannot prepare redacted SARIF', 'Cannot prepare redacted SARIF')
+    setExitCode(ErrorCode.fail_to_generate_report)
+    return result
+  }
+  const { incremental, redacted } = outputs
+  if (incremental?.cacheDir) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
-    const incrementalConsumerResult = tryCompleteIncrementalConsumerRun(Config.incrementalRuntime, Config.maindir, Config.reportDir)
+    const incrementalConsumerResult = tryCompleteIncrementalConsumerRun(incremental, Config.maindir, Config.reportDir)
     if (incrementalConsumerResult.completed) {
+      try {
+        redacted?.publish()
+      } catch (error) {
+        handleException(error, 'Cannot write redacted SARIF', 'Cannot write redacted SARIF')
+        setExitCode(ErrorCode.fail_to_generate_report)
+      }
       performanceTracker.outputPerformanceReport()
       return result
     }
@@ -155,12 +170,18 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
     setExitCode(exitCode)
     if (exitCode === 0) {
       try {
-        result = await outputAnalyzerResult(analyzer, printf)
-        if (Config.incrementalRuntime?.cacheDir) {
+        result = await outputAnalyzerResult(analyzer, printf, redacted)
+        if (incremental?.cacheDir) {
           const { completeIncrementalRun } = loadIncrementalManager()
-          completeIncrementalRun(Config.incrementalRuntime, Config.maindir, Config.reportDir, typeof analyzer.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : [])
+          completeIncrementalRun(
+            incremental,
+            Config.maindir,
+            Config.reportDir,
+            typeof analyzer.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : []
+          )
           performanceTracker.collectAnalysisData(analyzer)
         }
+        redacted?.publish()
       } catch (e: any) {
         const detail = e instanceof Error ? `${e.message}\n${e.stack}` : String(e)
         handleException(e, `Error occurred in outputAnalyzerResult: ${detail}`, `Error occurred in outputAnalyzerResult`)
@@ -177,6 +198,27 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
   }
 
   return result
+}
+
+interface RedactedSarif {
+  include(report: unknown): void
+  onMerged(report: unknown): void
+  publish(): void
+}
+
+/**
+ * Attach a per-invocation merge observer without putting the alias table in global configuration.
+ * @param active Whether the CLI created an analyzer
+ * @returns {object} Output settings for this run
+ */
+function prepareReportOutputs(active: boolean) {
+  const incremental = Config.incrementalRuntime
+  if (!active || Config.emitRedactedSarif !== true) return { incremental, redacted: undefined }
+  const { default: Exporter } = require('../util/redacted-sarif') as {
+    default: new (directory: string, usesCache: boolean) => RedactedSarif
+  }
+  const redacted = new Exporter(Config.reportDir, !!incremental?.cacheDir)
+  return { incremental: incremental && { ...incremental, onMergedSarif: redacted.onMerged }, redacted }
 }
 
 /**
@@ -198,7 +240,14 @@ function writeDataflowSourceFiles(sourcePath: string | undefined): void {
   }
 }
 
-async function outputAnalyzerResult(analyzer: any, printf: any) {
+/**
+ * Collect output from the same batches used by the analyzer.
+ * @param analyzer Current analyzer
+ * @param printf Console or logger callback
+ * @param redacted Optional export for this scan
+ * @returns {Promise<object | null>} Findings passed to output strategies
+ */
+async function outputAnalyzerResult(analyzer: any, printf: any, redacted?: RedactedSarif) {
   if (!printf || typeof printf !== 'function') {
     printf = logger.info.bind(logger)
   }
@@ -207,25 +256,24 @@ async function outputAnalyzerResult(analyzer: any, printf: any) {
   if (resultManager && Config.reportDir) {
     const outputStrategyAutoRegister = new OutputStrategyAutoRegister()
     outputStrategyAutoRegister.autoRegisterAllStrategies()
-    allFindings = resultManager.getFindings()
+    const batches: Record<string, unknown> = resultManager.getFindings()
+    allFindings = batches
+    redacted?.include(resultManager.sarifResultsAccumulator?.taintflow)
     const { yasaSeparator } = require('../util/format-util')
     yasaSeparator('outputFindings')
-    for (const outputStrategyId in allFindings) {
-      const strategy = outputStrategyAutoRegister.getStrategy(outputStrategyId)
-      if (strategy && typeof strategy.outputFindings === 'function') {
-        const strategyStartedAt = Date.now()
-        const strategyFindings = allFindings[outputStrategyId]
-        const rawFindingCount = Array.isArray(strategyFindings) ? strategyFindings.length : 0
-        strategy.outputFindings(resultManager, strategy.getOutputFilePath(), Config, printf)
-        logger.info(`[outputFindings] strategy=${outputStrategyId} phase=total raw=${rawFindingCount} elapsed=${Date.now() - strategyStartedAt}ms`)
-      }
+    const writeBatch = (id: string, logTiming: boolean) => {
+      const strategy = outputStrategyAutoRegister.getStrategy(id)
+      if (typeof strategy?.outputFindings !== 'function') return
+      const start = Date.now()
+      const batch = batches[id]
+      const count = Array.isArray(batch) ? batch.length : 0
+      const output = strategy.outputFindings(resultManager, strategy.getOutputFilePath(), Config, printf)
+      if (id === 'taintflow') redacted?.include(output)
+      if (logTiming)
+        logger.info(`[outputFindings] strategy=${id} phase=total raw=${count} elapsed=${Date.now() - start}ms`)
     }
-    if (Object.keys(allFindings).length === 0) {
-      const taintStrategy = outputStrategyAutoRegister.getStrategy('taintflow')
-      if (taintStrategy && typeof taintStrategy.outputFindings === 'function') {
-        taintStrategy.outputFindings(resultManager, taintStrategy.getOutputFilePath(), Config, printf)
-      }
-    }
+    for (const id in batches) writeBatch(id, true)
+    if (Object.keys(batches).length === 0) writeBatch('taintflow', false)
     yasaSeparator('')
   }
   logger.info('analyze done')
@@ -288,6 +336,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // load the basic configuration from e.g. 'config.json'
   resetDataflowCliConfig()
+  delete Config.emitRedactedSarif
   loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
@@ -612,6 +661,11 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // commander 回调中遇到致命错误，直接返回
   if (initError) return null
+  if (Config.emitRedactedSarif !== undefined && typeof Config.emitRedactedSarif !== 'boolean') {
+    handleException(null, 'emitRedactedSarif must be a boolean', 'emitRedactedSarif must be a boolean')
+    setExitCode(ErrorCode.config_error)
+    return null
+  }
 
   if (Config.incrementalCache) {
     if (Config.incrementalDiff && !fs.existsSync(Config.incrementalDiff)) {
