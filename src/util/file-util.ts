@@ -1,3 +1,4 @@
+import ChildProcess from 'child_process'
 import fs from 'fs'
 import jsonfile from 'jsonfile'
 import path from 'path'
@@ -917,6 +918,24 @@ function resolveUastBinaryPath(options: {
   return null
 }
 
+/**
+ * 跨平台执行 UAST 解析器二进制文件（Python 和 Go 共用）
+ * - POSIX 平台及 Windows 原生可执行文件直接通过 execFileSync 传参，避免 shell 注入与平台引号差异
+ * - Windows 批处理脚本（.cmd/.bat）使用双引号包裹参数后执行
+ * @param binaryPath - 解析器路径
+ * @param args - 命令行参数列表
+ * @param maxBuffer - 最大输出缓冲区字节数
+ */
+function execUastBinary(binaryPath: string, args: string[], maxBuffer: number): void {
+  if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(binaryPath)) {
+    const quoteWinArg = (value: string): string => `"${value.replace(/"/g, '""')}"`
+    const command = `${quoteWinArg(binaryPath)} ${args.map(quoteWinArg).join(' ')}`
+    ChildProcess.execSync(command, { maxBuffer })
+    return
+  }
+  ChildProcess.execFileSync(binaryPath, args, { maxBuffer })
+}
+
 //* *****************************  exports **************************
 
 export {
@@ -939,4 +958,5 @@ export {
   isPkgEnv,
   resolveProjectRoot,
   resolveUastBinaryPath,
+  execUastBinary,
 }

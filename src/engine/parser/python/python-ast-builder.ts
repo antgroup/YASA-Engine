@@ -1,12 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 /* eslint-disable sonarjs/cognitive-complexity */
-const ChildProcess = require('child_process')
 const path = require('path')
 const fs = require('fs')
 const os = require('os')
 const FileUtil = require('../../../util/file-util')
 const { handleException } = require('../../analyzer/common/exception-handler')
-const { resolveUastBinaryPath } = require('../../../util/file-util')
+const { resolveUastBinaryPath, execUastBinary } = require('../../../util/file-util')
 
 interface BuildOptions {
   language?: string
@@ -33,7 +32,6 @@ function buildUASTPython(rootDir: string, options?: BuildOptions): string | null
     throw new Error(`Python AST Builder received wrong language type: ${options.language}`)
   }
 
-  const isSingle = options.single ? '--singleFileParse' : ''
   const outputPath = options.ASTFileOutput || (options.single ? `${DEFAULT_UAST_OUTPUT_PATH}.json` : DEFAULT_UAST_OUTPUT_PATH)
 
   // 使用统一的路径解析函数
@@ -53,13 +51,14 @@ function buildUASTPython(rootDir: string, options?: BuildOptions): string | null
 
   // 并行任务数：根据 CPU 核心数自动设置
   const numJobs = os.cpus().length
-  const command = `${quoteShellArg(uast4pyPath)} ${isSingle} --rootDir=${quoteShellArg(rootDir)} --output=${quoteShellArg(outputPath)} -j${numJobs}`
+  const args: string[] = []
+  if (options.single) {
+    args.push('--singleFileParse')
+  }
+  args.push(`--rootDir=${rootDir}`, `--output=${outputPath}`, `-j${numJobs}`)
 
   try {
-    const optionForCommand = {
-      maxBuffer: 5 * 1024 * 1024 * 1024, // 5GB
-    }
-    ChildProcess.execSync(command, optionForCommand)
+    execUastBinary(uast4pyPath, args, 5 * 1024 * 1024 * 1024)
     return outputPath
   } catch (e) {
     // eslint-disable-next-line prettier/prettier
@@ -189,16 +188,6 @@ function extractFailedSourcePath(errorText: string): string | null {
 }
 
 /**
- * 转义 shell 单参数：单引号包裹并把内部单引号转义，
- * 防止被扫描仓库路径/文件名中的 shell 元字符在 execSync 时被解释执行
- * @param value - 任意来自被扫描仓库的路径或文件名
- * @returns 已用单引号安全包裹的 shell 字面量
- */
-function quoteShellArg(value: string): string {
-  return `'${value.replace(/'/g, `'\\''`)}'`
-}
-
-/**
  * BOM 失败兜底：拷贝到 tmpdir 去 BOM，singleFileParse 重跑，路径反向映射回原 path
  * 严禁修改用户源码（rootDir 内任何路径都不写入）
  * @param originalPath - 原始源文件绝对路径（位于 rootDir 内）
@@ -231,8 +220,8 @@ function tryRecoverBomFile(
     fs.writeFileSync(tmpInputPath, buf.subarray(3))
 
     // singleFileParse 直接调 binary，避免 buildUASTPython 修改模块级 uastFilePath
-    const cmd: string = `${quoteShellArg(uast4pyPath)} --singleFileParse --rootDir=${quoteShellArg(tmpInputPath)} --output=${quoteShellArg(tmpOutputPath)} -j1`
-    ChildProcess.execSync(cmd, { maxBuffer: 5 * 1024 * 1024 * 1024 })
+    const args: string[] = ['--singleFileParse', `--rootDir=${tmpInputPath}`, `--output=${tmpOutputPath}`, '-j1']
+    execUastBinary(uast4pyPath, args, 5 * 1024 * 1024 * 1024)
 
     if (!fs.existsSync(tmpOutputPath)) {
       return null
