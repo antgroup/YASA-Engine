@@ -137,7 +137,12 @@ class TaintChecker extends Checker {
         this.truncateAfterSinkFrameEnter(finding)
         // buildJavaCandidateFinding 是 Java 专精资产，依赖 Java callstack+callsites 结构重建最小链路；
         // 非 Java finding 走它会因结构不符 return null 整条丢。仅对 Java taint type finding 触发 mock 重建路径。
-        if ((finding.type === 'taint_flow_java_input' || finding.type === 'taint_flow_java_input_inner') && !this.verifyArgPassOrderConsistency(finding)) {
+        if (
+          (finding.type === 'taint_flow_java_input' ||
+            finding.type === 'taint_flow_java_input_inner' ||
+            finding.type === 'taint_flow_jaxrs_input') &&
+          !this.verifyArgPassOrderConsistency(finding)
+        ) {
           const candidate = buildJavaCandidateFinding(finding)
           if (!candidate) return null
           // 原 finding 继续拒绝；该标记仅供 Java 入口 collector 接收精简候补。
@@ -701,7 +706,13 @@ class TaintChecker extends Checker {
     const callstack = finding?.callstack
     const trace = finding?.trace as TraceItem[] | undefined
     if (!Array.isArray(callstack) || !Array.isArray(trace) || trace.length === 0) return
-    if (finding.type !== 'taint_flow_java_input' && finding.type !== 'taint_flow_java_input_inner') return
+    if (
+      finding.type !== 'taint_flow_java_input' &&
+      finding.type !== 'taint_flow_java_input_inner' &&
+      finding.type !== 'taint_flow_jaxrs_input'
+    ) {
+      return
+    }
     const frames = callstack as CallstackFrame[]
     if (frames.length === 0) return
 

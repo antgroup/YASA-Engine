@@ -69,6 +69,15 @@
     "description": "java污点追踪-蚂蚁内部使用的规则包"
   },
   {
+    "checkerPackId": "taint-flow-jaxrs-default",
+    "checkerIds": [
+      "taint_flow_jaxrs_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Java/Jakarta JAX-RS (Jersey/RESTEasy) 框架污点追踪默认规则包"
+  },
+  {
     "checkerPackId": "taint-flow-javascript-default",
     "checkerIds": [
       "taint_flow_js_input",

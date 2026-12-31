@@ -113,6 +113,12 @@
     "demoRuleConfigPath": ""
   },
   {
+    "checkerId": "taint_flow_jaxrs_input",
+    "checkerPath": "checker/taint/java/jaxrs-taint-checker.ts",
+    "description": "Java/Jakarta JAX-RS (Jersey/RESTEasy/Quarkus REST) 框架污点分析checker",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_jaxrs.json"
+  },
+  {
     "checkerId": "taint_flow_egg_input",
     "checkerPath": "checker/taint/js/egg-taint-checker.ts",
     "description": "JavaScript Egg框架污点分析checker",
