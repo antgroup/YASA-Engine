@@ -1318,6 +1318,18 @@ function requireDb(): SqliteDatabaseLike {
   return db
 }
 
+// 这里只复用写入路径中固定的调用图 SQL。参数和查询结果仍按每个调用点分别处理。
+const callgraphStatements = new Map<string, SqliteExecStatement>()
+
+function prepareCallgraphStatement(sql: string): SqliteExecStatement {
+  let statement = callgraphStatements.get(sql)
+  if (!statement) {
+    statement = requireDb().prepare(sql)
+    callgraphStatements.set(sql, statement)
+  }
+  return statement
+}
+
 function normalizeSqliteError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error))
 }
@@ -1758,7 +1770,7 @@ function recordCallgraphEntry(node: unknown, fclos: unknown, scope: unknown, cal
       writeCallArgs(callNodeId, callInfo)
     }
 
-    const row = db.prepare(`
+    const row = prepareCallgraphStatement(`
       SELECT id FROM callgraph
       WHERE caller_func = ?
         AND callee_dotted_path = ?
@@ -2044,7 +2056,7 @@ function recordGoInterfaceBinding(fact: GoInterfaceBindingFact): void {
 function getCallgraphCallNodeId(callgraphId: number | null): number | null {
   if (!_sqliteEnabled || !db || callgraphId === null) return null
   try {
-    const row = db.prepare('SELECT call_node_id FROM callgraph WHERE id = ?').get(callgraphId) as { call_node_id?: number | null } | undefined
+    const row = prepareCallgraphStatement('SELECT call_node_id FROM callgraph WHERE id = ?').get(callgraphId) as { call_node_id?: number | null } | undefined
     return typeof row?.call_node_id === 'number' ? row.call_node_id : null
   } catch (_e) {
     return null
@@ -2115,7 +2127,7 @@ function recordImpactPathProvenance(fact: ImpactPathProvenanceFact): void {
 function recordCallPathProvenance(callgraphId: number | null, evidenceKind: string, confidence?: number, provenance?: string): void {
   if (!_sqliteEnabled || !db || callgraphId === null) return
   try {
-    const row = db.prepare(`
+    const row = prepareCallgraphStatement(`
       SELECT ep_id, call_node_id, return_node_id, callee_symbol_id, callee_qid, resolution_kind, confidence AS call_confidence
       FROM callgraph WHERE id = ?
     `).get(callgraphId) as {
@@ -2315,6 +2327,7 @@ function closeSqlite(): void {
     stmtInsertEntrypoint = null
     stmtGetEntrypointId = null
     stmtInsertBuiltinSource = null
+    callgraphStatements.clear()
     stmtInsertCallgraph = null
     stmtUpdateCallgraphDispatch = null
     stmtInsertCallArg = null
@@ -2597,7 +2610,7 @@ function updateCallgraphReturnNode(node: unknown, res: unknown, _fclos?: unknown
     if (returnNodeId === null) return
     writeNodeTag(returnNodeId, 'call_result', calleeDottedPath || '<unknown>', 'updateCallgraphReturnNode')
 
-    db.prepare(`
+    prepareCallgraphStatement(`
       UPDATE callgraph SET return_node_id = ?
       WHERE caller_func = ?
         AND callee_dotted_path = ?
@@ -2627,7 +2640,7 @@ function updateCallgraphReturnNodeById(callgraphId: number | null, res: unknown,
       ? calleeDottedPath
       : '<unknown>'
     writeNodeTag(returnNodeId, 'call_result', tagValue, 'updateCallgraphReturnNodeById')
-    db.prepare(`
+    prepareCallgraphStatement(`
       UPDATE callgraph SET return_node_id = ?
       WHERE id = ?
         AND (return_node_id IS NULL OR return_node_id = ?)
