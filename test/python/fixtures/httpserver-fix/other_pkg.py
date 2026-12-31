@@ -1,0 +1,2 @@
+class BaseHTTPRequestHandler:
+    path = "/decoy"
