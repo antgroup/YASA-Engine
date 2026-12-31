@@ -306,16 +306,18 @@ export class ChangeImpactLookup {
 
   // === 变更节点计数 + enclosing function 扩展 ===
 
+  // 先判断行号，SQLite 扫描时可以跳过范围外记录的路径处理。区间比较也会排除 NULL 边界。
+
   /** 变更落在 DB nodes 表内的命中数，仅作 debug 计数。 */
   private countChangedNodes(change: Change): number {
     const row = this.db
       .prepare(
         `SELECT COUNT(*) AS c
          FROM nodes
-         WHERE ltrim(file, '/') LIKE '%' || ?
-           AND line BETWEEN ? AND ?`,
+         WHERE line BETWEEN ? AND ?
+           AND ltrim(file, '/') LIKE '%' || ?`,
       )
-      .get(normalizedChangeFile(change), change.startLine, change.endLine) as { c: number } | undefined
+      .get(change.startLine, change.endLine, normalizedChangeFile(change)) as { c: number } | undefined
     return row ? Number(row.c) : 0
   }
 
@@ -353,26 +355,22 @@ export class ChangeImpactLookup {
            FROM callgraph
            WHERE callee_qid IS NOT NULL
              AND callee_qid != ''
-             AND lower(ltrim(COALESCE(call_site_file, ''), '/')) NOT LIKE '%' || lower(?)
-             AND callee_start_line IS NOT NULL
-             AND callee_end_line IS NOT NULL
              AND callee_start_line <= ?
              AND callee_end_line >= ?
+             AND lower(ltrim(COALESCE(call_site_file, ''), '/')) NOT LIKE '%' || lower(?)
              AND callee_qid IN (
-                 SELECT DISTINCT qid
+                 SELECT qid
                  FROM nodes
-                 WHERE ltrim(file, '/') LIKE '%' || ?
-                   AND qid IS NOT NULL
+                 WHERE qid IS NOT NULL
+                   AND ltrim(file, '/') LIKE '%' || ?
              )`,
         )
-        .all(
-          normalizedFile,
-          change.endLine,
-          change.startLine,
-          normalizedFile,
-        ) as Array<{ callee_start_line: number | null; callee_end_line: number | null }>
+        .all(change.endLine, change.startLine, normalizedFile, normalizedFile) as Array<{
+        callee_start_line: number
+        callee_end_line: number
+      }>
       for (const r of rows) {
-        addRange(normalizedFile, Number(r.callee_start_line ?? 0), Number(r.callee_end_line ?? 0))
+        addRange(normalizedFile, Number(r.callee_start_line), Number(r.callee_end_line))
       }
     }
 
@@ -414,14 +412,12 @@ export class ChangeImpactLookup {
     for (const src of bindingSources) {
       const sql = `SELECT DISTINCT ${src.fileCol} AS f, ${src.startCol} AS s, ${src.endCol} AS e
                    FROM ${src.table}
-                   WHERE lower(ltrim(COALESCE(${src.fileCol}, ''), '/')) LIKE '%' || lower(?)
-                     AND ${src.startCol} IS NOT NULL
-                     AND ${src.endCol} IS NOT NULL
-                     AND ${src.startCol} <= ?
-                     AND ${src.endCol} >= ?`
+                   WHERE ${src.startCol} <= ?
+                     AND ${src.endCol} >= ?
+                     AND lower(ltrim(COALESCE(${src.fileCol}, ''), '/')) LIKE '%' || lower(?)`
       const rows = this.db
         .prepare(sql)
-        .all(normalizedFile, change.endLine, change.startLine) as Array<{
+        .all(change.endLine, change.startLine, normalizedFile) as Array<{
         f: string | null
         s: number | null
         e: number | null
@@ -442,11 +438,11 @@ export class ChangeImpactLookup {
       .prepare(
         `SELECT DISTINCT id
          FROM entrypoints
-         WHERE ltrim(file, '/') LIKE '%' || ?
-           AND start_line <= ?
-           AND end_line >= ?`,
+         WHERE start_line <= ?
+           AND end_line >= ?
+           AND ltrim(file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.endLine, change.startLine) as Array<{ id: number }>
+      .all(change.endLine, change.startLine, normalizedChangeFile(change)) as Array<{ id: number }>
     return new Set(rows.map((r) => Number(r.id)))
   }
 
@@ -457,10 +453,10 @@ export class ChangeImpactLookup {
         `SELECT DISTINCT ep_id
          FROM callgraph
          WHERE ep_id IS NOT NULL
-           AND ltrim(call_site_file, '/') LIKE '%' || ?
-           AND call_site_line BETWEEN ? AND ?`,
+           AND call_site_line BETWEEN ? AND ?
+           AND ltrim(call_site_file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ ep_id: number }>
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{ ep_id: number }>
     return new Set(rows.map((r) => Number(r.ep_id)))
   }
 
@@ -560,10 +556,10 @@ export class ChangeImpactLookup {
         `SELECT DISTINCT e.id
          FROM builtin_sources bs
          JOIN entrypoints e ON e.ep_id = bs.ep_id
-         WHERE ltrim(bs.file, '/') LIKE '%' || ?
-           AND bs.line BETWEEN ? AND ?`,
+         WHERE bs.line BETWEEN ? AND ?
+           AND ltrim(bs.file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ id: number }>
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{ id: number }>
     return new Set(rows.map((r) => Number(r.id)))
   }
 
@@ -575,10 +571,10 @@ export class ChangeImpactLookup {
          FROM edges e
          JOIN nodes n ON (n.id = e.from_node_id OR n.id = e.to_node_id)
          WHERE e.ep_id IS NOT NULL
-           AND ltrim(n.file, '/') LIKE '%' || ?
-           AND n.line BETWEEN ? AND ?`,
+           AND n.line BETWEEN ? AND ?
+           AND ltrim(n.file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ ep_id: number }>
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{ ep_id: number }>
     return new Set(rows.map((r) => Number(r.ep_id)))
   }
 
@@ -603,10 +599,10 @@ export class ChangeImpactLookup {
            AND hrf.confidence >= 70
            AND hrf.ordering_kind = 'producer_before_receiver_before_payload'
            AND hrf.evidence_kind IN ('go_gin_handler_response_flow', 'sql_backfill_handler_response_flow')
-           AND ltrim(n.file, '/') LIKE '%' || ?
-           AND n.line BETWEEN ? AND ?`,
+           AND n.line BETWEEN ? AND ?
+           AND ltrim(n.file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{
       consumer_ep_id: number
     }>
     return new Set(rows.map((r) => Number(r.consumer_ep_id)))
@@ -625,10 +621,10 @@ export class ChangeImpactLookup {
          WHERE mra.consumer_ep_id IS NOT NULL
            AND mra.confidence >= 70
            AND mra.receiver_vtype IN ('object', 'class')
-           AND ltrim(mra.call_site_file, '/') LIKE '%' || ?
-           AND mra.call_site_line BETWEEN ? AND ?`,
+           AND mra.call_site_line BETWEEN ? AND ?
+           AND ltrim(mra.call_site_file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{
       consumer_ep_id: number
     }>
     return new Set(rows.map((r) => Number(r.consumer_ep_id)))
@@ -649,11 +645,11 @@ export class ChangeImpactLookup {
            AND due.changed_file IS NOT NULL
            AND due.changed_start_line IS NOT NULL
            AND due.changed_end_line IS NOT NULL
-           AND ltrim(due.changed_file, '/') LIKE '%' || ?
            AND due.changed_end_line >= ?
-           AND due.changed_start_line <= ?`,
+           AND due.changed_start_line <= ?
+           AND ltrim(due.changed_file, '/') LIKE '%' || ?`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{
+      .all(change.startLine, change.endLine, normalizedChangeFile(change)) as Array<{
       consumer_ep_id: number
     }>
     return new Set(rows.map((r) => Number(r.consumer_ep_id)))

@@ -326,6 +326,30 @@ describe('ManualChangeImpactCases', () => {
     assert.strictEqual(result.stats.candidate_counts.edges_one_hop, 0)
   })
 
+  it('includes both ends of the callee range without expanding one-hop edges', () => {
+    const result = runLookup(dbPath, [
+      { file: 'lib/helper.ts', startLine: 43, endLine: 45 },
+      { file: 'lib/helper.ts', startLine: 60, endLine: 62 },
+    ])
+    assert.deepStrictEqual(epIds(result), ['EP_C', 'EP_M'])
+    assert.strictEqual(result.stats.changed_nodes_total, 0)
+    assert.strictEqual(result.stats.enclosing_function_dirty_ranges, 2)
+    assert.strictEqual(result.stats.candidate_counts.edges_one_hop, 0)
+    for (const ep of result.entrypoints) {
+      assert.deepStrictEqual(ep.reached_via, ['callee_qid: lib/helper.ts:43-45', 'callee_qid: lib/helper.ts:60-62'])
+    }
+  })
+
+  it('skips adjacent ranges and incomplete callee locations', () => {
+    const result = runLookup(dbPath, [
+      { file: 'src/lib/helper.ts', startLine: 43, endLine: 44 },
+      { file: 'src/lib/helper.ts', startLine: 61, endLine: 62 },
+      { file: 'src/lib/unrelated.ts', startLine: 49, endLine: 49 },
+    ])
+    assert.deepStrictEqual(epIds(result), [])
+    assert.strictEqual(result.stats.enclosing_function_dirty_ranges, 0)
+  })
+
   it('shared callee keeps all callers + edges-only dependents', () => {
     const result = runLookup(dbPath, [{ file: 'src/lib/helper.ts', startLine: 50, endLine: 50 }])
     assert.deepStrictEqual(epIds(result), ['EP_C', 'EP_D', 'EP_M'], JSON.stringify(result, null, 2))
