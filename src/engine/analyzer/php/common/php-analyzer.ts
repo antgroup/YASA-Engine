@@ -1400,6 +1400,17 @@ class PhpAnalyzer extends Analyzer {
       // --- 非特殊调用：委托给基类 ---
       // 包含完整的 checkAtFuncCallSyntax、参数处理、executeCall、checkAtFunctionCallAfter
 
+      // 以下操作可能删除或重排元素。旧成员表仍可用于读取，但不再能决定展开位置。
+      const fn = node.callee?.type === 'Identifier' && calleeName?.toLowerCase()
+      if (fn === 'unset' || ['array_shift', 'array_unshift', 'array_splice', 'sort', 'rsort', 'shuffle'].includes(fn)) {
+        for (const arg of fn === 'unset' ? node.arguments : node.arguments.slice(0, 1)) {
+          const target = fn === 'unset' ? arg.object : arg
+          if (target?.type !== 'Identifier') continue
+          const array = this.lookupVariableInScope(scope, target.name)
+          if (array?.ast?.node?._meta?.isArray && array.misc_) array.misc_.unknownArrayIndex = true
+        }
+      }
+
       // 引用传参绑定：建立 by-ref 参数到调用方变量的映射
       const savedByRefBindings = this._byRefBindings
       this._byRefBindings = []
@@ -1748,6 +1759,45 @@ class PhpAnalyzer extends Analyzer {
     return result
   }
 
+  // 64 位 PHP 只把范围内、无前导零的十进制字符串转成整数键。
+  private isIntegerKey(key: string): boolean {
+    if (key.length > 20 || !/^(?:0|-?[1-9]\d*)$/.test(key)) return false
+    if (key.length < 19) return true
+    const n = BigInt(key)
+    return BigInt.asIntN(64, n) === n
+  }
+
+  private spreadKeys(value: any): string[] | undefined {
+    const array = value?.ast?.node
+    if (value?.vtype !== 'object' || !array?._meta?.isArray || value.misc_?.unknownArrayIndex) return
+    const keys = Object.keys(value.value)
+    // 普通数组的合成键可能与显式键碰撞，丢失的槽位不能从结果表恢复。
+    const props = array.properties
+    if (props.length > keys.length && !props.some((p: any) => p.value?.type === 'SpreadElement')) return
+    if (props.some((p: any) => p.key?.type !== 'Literal' || !p.value ||
+      (typeof p.key.value !== 'string' && !Number.isSafeInteger(p.key.value)))) return
+    return keys
+  }
+
+  // PHP parser 为省略键的元素合成数字键。再核对元素与值的起点，避免误改显式的 1 => true。
+  private isImplicitArrayItem(property: any): boolean {
+    const { key, value, loc } = property
+    if (key.type !== 'Literal' || typeof key.value !== 'number' || key.loc?.start) return false
+    const start = loc?.start
+    const expr = value?.loc?.start
+    if (!start || !expr) return false
+    if (start.line === expr.line && start.column === expr.column) return true
+
+    // 括号和引用符号不一定在值节点的范围内。
+    const lines = this.sourceCodeCache.get(loc.sourcefile)
+    if (!lines) return false
+    const prefix = lines.slice(start.line - 1, expr.line)
+    if (!prefix.length) return false
+    prefix[prefix.length - 1] = prefix[prefix.length - 1].slice(0, expr.column - 1)
+    prefix[0] = prefix[0].slice(start.column - 1)
+    return /^[\s(&]+$/.test(prefix.join('\n'))
+  }
+
   /**
    * 数组字面量：PHP parser 将 SpreadElement 包装在 ObjectProperty 中，
    * 需要跳过对 spread 结果的覆写赋值，保持按索引展开的精度
@@ -1760,6 +1810,10 @@ class PhpAnalyzer extends Analyzer {
       ast: node,
       _skipRegister: true,
     })
+    const hasSpread = node._meta?.isArray && node.properties?.some((p: any) => p.value?.type === 'SpreadElement')
+    let unpacked = false
+    let nextIndex = 0
+    let unknownIndex = false
     if (node.properties) {
       for (const property of node.properties) {
         let name: any
@@ -1782,40 +1836,42 @@ class PhpAnalyzer extends Analyzer {
           default: {
             if (property.type !== 'ObjectProperty') continue
             let { key } = property
-            switch (key.type) {
-              case 'Literal':
-                name = key.value
-                break
-              case 'Identifier':
-                name = key.name
-                break
-              default:
-                key = this.processInstruction(res, key, state)
-                name = key.type === 'Literal' ? key.value : key.type === 'Identifier' ? key.name : undefined
-                break
+            if (hasSpread && !property.value) continue
+            if (key.type === 'Literal') {
+              name = key.value
+            } else if (hasSpread) {
+              const resolved = this.processInstruction(scope, key, state)
+              name = resolved?.vtype === 'primitive' ? resolved.value : undefined
+            } else if (key.type === 'Identifier') {
+              name = key.name
+            } else {
+              key = this.processInstruction(res, key, state)
+              name = key.type === 'Literal' ? key.value : key.type === 'Identifier' ? key.name : undefined
             }
-            // PHP 中 SpreadElement 被包装在 ObjectProperty.value 中
-            // 直接展开数组元素到结果对象中，保持按索引的精度
             if (property.value?.type === 'SpreadElement') {
-              const spreadVal = this.processInstruction(scope, property.value.argument, state)
-              if (spreadVal && spreadVal.vtype === 'object' && spreadVal.value) {
-                // 获取当前结果中已有的最大数字索引
-                let nextIdx = 0
-                for (const existingKey of Object.keys(typeof res.value === 'object' ? res.value : {})) {
-                  const n = parseInt(existingKey, 10)
-                  if (!isNaN(n) && n >= nextIdx) nextIdx = n + 1
+              unpacked = true
+              const spread = this.processInstruction(scope, property.value.argument, state)
+              const keys = this.spreadKeys(spread)
+              if (!keys) {
+                // 未知展开可能覆盖字符串键，但只会追加整数键。
+                for (const k of Object.keys(res.value)) {
+                  if (!this.isIntegerKey(k)) res.value[k] = new UndefinedValue()
                 }
-                // 从源数组中按数字索引提取元素并追加到结果
-                const srcKeys = Object.keys(typeof spreadVal.value === 'object' ? spreadVal.value : {})
-                  .filter((k: string) => /^\d+$/.test(k))
-                  .sort((a: string, b: string) => parseInt(a) - parseInt(b))
-                for (const srcKey of srcKeys) {
-                  const elemVal = spreadVal.value[srcKey]
-                  if (elemVal && elemVal.vtype !== 'undefine') {
-                    res.value[String(nextIdx)] = elemVal
-                    if (elemVal.taint?.isTaintedRec) res.taint?.propagateFrom(elemVal)
-                    nextIdx++
-                  }
+                unknownIndex = true
+                if (spread?.taint?.isTaintedRec) res.taint?.propagateFrom(spread)
+                continue
+              }
+
+              // ValueRefMap 保留插入顺序。整数键重新编号，字符串键原样覆盖。
+              for (const k of keys) {
+                const item = spread.value[k]
+                if (item?.taint?.isTaintedRec) res.taint?.propagateFrom(item)
+                if (this.isIntegerKey(k)) {
+                  if (unknownIndex) continue
+                  res.value[String(nextIndex++)] = item
+                  if (!Number.isSafeInteger(nextIndex)) unknownIndex = true
+                } else {
+                  res.value[k] = item
                 }
               }
               continue
@@ -1823,14 +1879,32 @@ class PhpAnalyzer extends Analyzer {
             fvalue = this.processInstruction(res, property.value, state)
             if (fvalue?.taint?.isTaintedRec) res.taint?.propagateFrom(fvalue)
             if (property.value?.type === 'FunctionDefinition') fvalue.parent = res
+            if (hasSpread && name === undefined) {
+              for (const k of Object.keys(res.value)) res.value[k] = new UndefinedValue()
+              unknownIndex = true
+              continue
+            }
+            if (hasSpread && typeof name === 'boolean') name = Number(name)
+            if (hasSpread && name === null) name = ''
+            if (hasSpread && typeof name === 'number') name = Math.trunc(name)
+            if (unpacked && this.isImplicitArrayItem(property)) {
+              // 即使位置未知也要先求值，保留调用和污点。
+              if (unknownIndex) continue
+              name = nextIndex
+            }
             break
           }
         }
         res.value[name] = fvalue
+        if (hasSpread && this.isIntegerKey(String(name))) {
+          nextIndex = Math.max(nextIndex, Number(name) + 1)
+          if (!Number.isSafeInteger(nextIndex)) unknownIndex = true
+        }
       }
-      res.length = node.properties.length
+      res.length = unpacked ? Object.keys(res.value).length : node.properties.length
     }
     res = new ObjectValue(scope.qid, { ...res, sid: objSid })
+    if (unknownIndex) res.misc_.unknownArrayIndex = true
     res.vtype = 'object'
     res._this = res
     return res
