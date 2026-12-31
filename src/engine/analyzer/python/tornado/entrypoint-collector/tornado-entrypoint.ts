@@ -3,7 +3,11 @@ const { entryPointAndSourceAtSameTime } = require('../../../../../config')
 const { findSourceOfFuncParam } = require('../../common/entrypoint-collector/python-entrypoint-source')
 const EntryPoint = require('../../../common/entrypoint/entrypoint')
 const Constant = require('../../../../../util/constant')
-const { registerPreparedBodyRead } = require('../../../../../checker/taint/python/tornado-util')
+const {
+  isRequestAttributeAccess,
+  registerPreparedBodyRead,
+  tornadoSourceAPIs,
+} = require('../../../../../checker/taint/python/tornado-util')
 
 interface ASTObject {
   body?: any[]
@@ -46,31 +50,37 @@ function isSelfAttributeAccess(node: unknown): node is MemberAccessNode {
   )
 }
 
-function isRequestBodyAccess(node: unknown): node is MemberAccessNode {
+/**
+ * Check whether an AST node calls a Tornado request source method on self.
+ * @param node - Candidate UAST node.
+ * @returns {boolean} True when node is a self.<sourceAPI>(...) call expression.
+ */
+function isTornadoSourceCall(node: UastNode): boolean {
   return (
-    hasType(node, 'MemberAccess') &&
-    hasType(node.object, 'MemberAccess') &&
-    hasType(node.object.object, 'Identifier') &&
-    node.object.object.name === 'self' &&
-    hasType(node.object.property, 'Identifier') &&
-    node.object.property.name === 'request' &&
-    hasType(node.property, 'Identifier') &&
-    node.property.name === 'body'
+    node.type === 'CallExpression' &&
+    isSelfAttributeAccess(node.callee) &&
+    tornadoSourceAPIs.has(node.callee.property.name)
   )
 }
 
-function isBodyDerivedExpression(node: unknown, visited: Set<UastNode> = new Set()): boolean {
+/**
+ * Check whether an expression derives from a Tornado request attribute or source API call.
+ * @param node - Expression AST node assigned in prepare().
+ * @param visited - Set of already-visited AST nodes to guard against cycles.
+ * @returns {boolean} True when the expression contains a request attribute or self source API call.
+ */
+function isRequestDerivedExpression(node: unknown, visited: Set<UastNode> = new Set()): boolean {
   if (!isUastNode(node) || visited.has(node)) return false
   visited.add(node)
-  if (isRequestBodyAccess(node)) return true
+  if (isRequestAttributeAccess(node) || isTornadoSourceCall(node)) return true
   if (node.type === 'CallExpression') {
     const args = Array.isArray(node.arguments) ? node.arguments : []
-    return args.some((arg) => isBodyDerivedExpression(arg, visited)) || isBodyDerivedExpression(node.callee, visited)
+    return args.some((arg) => isRequestDerivedExpression(arg, visited)) || isRequestDerivedExpression(node.callee, visited)
   }
-  if (node.type === 'MemberAccess') return isBodyDerivedExpression(node.object, visited)
-  if (node.type === 'AwaitExpression' || node.type === 'UnaryExpression') return isBodyDerivedExpression(node.argument, visited)
+  if (node.type === 'MemberAccess') return isRequestDerivedExpression(node.object, visited)
+  if (node.type === 'AwaitExpression' || node.type === 'UnaryExpression') return isRequestDerivedExpression(node.argument, visited)
   if (node.type === 'BinaryExpression') {
-    return isBodyDerivedExpression(node.left, visited) || isBodyDerivedExpression(node.right, visited)
+    return isRequestDerivedExpression(node.left, visited) || isRequestDerivedExpression(node.right, visited)
   }
   return false
 }
@@ -79,35 +89,191 @@ function isNestedScopeNode(node: UastNode): boolean {
   return ['FunctionDefinition', 'Lambda', 'LambdaExpression', 'ClassDefinition'].includes(node.type as string)
 }
 
-function collectMemberAccessReads(node: unknown, visit: (memberAccess: MemberAccessNode) => void, visited: Set<UastNode> = new Set()): void {
-  if (!isUastNode(node) || visited.has(node)) return
-  visited.add(node)
-  if (isNestedScopeNode(node)) return
-  if (isSelfAttributeAccess(node)) visit(node)
-  for (const [key, value] of Object.entries(node)) {
-    if (node.type === 'AssignmentExpression' && key === 'left') continue
-    if (Array.isArray(value)) {
-      for (const item of value) collectMemberAccessReads(item, visit, visited)
-    } else {
-      collectMemberAccessReads(value, visit, visited)
-    }
-  }
-}
-
 function unwrapTopLevelExpressionStatement(node: unknown): unknown {
   if (!hasType(node, 'ExpressionStatement')) return node
   return node.expression
 }
 
+function isAstChildKey(key: string): boolean {
+  return key !== 'parent' && key !== 'loc' && key !== '_meta'
+}
+
+/**
+ * Return child statements when a node represents a block wrapper (ScopedStatement or Sequence).
+ * @param node - Candidate AST node.
+ * @returns {unknown[] | null} Statement array when node is a block wrapper, otherwise null.
+ */
+function getBlockStatements(node: unknown): unknown[] | null {
+  if (hasType(node, 'ScopedStatement') && Array.isArray(node.body)) return node.body
+  if (hasType(node, 'Sequence') && Array.isArray(node.expressions)) return node.expressions
+  return null
+}
+
+/**
+ * Return child statements for a method body (supporting raw arrays in synthetic ASTs).
+ * @param body - Method body AST node or array.
+ * @returns {unknown[] | null} Statement array when present, otherwise null.
+ */
+function getMethodStatements(body: unknown): unknown[] | null {
+  if (Array.isArray(body)) return body
+  return getBlockStatements(body)
+}
+
+/**
+ * Collect reads of still-active prepared self attributes inside an expression subtree.
+ * @param node - Expression AST node to walk.
+ * @param activeAttrs - Prepared attributes not yet overwritten in the current path.
+ * @param visit - Callback invoked for each matching self attribute read node.
+ * @param visited - Cycle guard for AST traversal.
+ */
+function collectExpressionReads(
+  node: unknown,
+  activeAttrs: Set<string>,
+  visit: (memberAccess: MemberAccessNode) => void,
+  visited: Set<UastNode> = new Set(),
+): void {
+  if (!isUastNode(node) || visited.has(node) || isNestedScopeNode(node)) return
+  visited.add(node)
+  if (isSelfAttributeAccess(node) && activeAttrs.has(node.property.name)) visit(node)
+  for (const [key, value] of Object.entries(node)) {
+    if (!isAstChildKey(key) || (node.type === 'AssignmentExpression' && key === 'left')) continue
+    if (Array.isArray(value)) {
+      for (const item of value) collectExpressionReads(item, activeAttrs, visit, visited)
+    } else {
+      collectExpressionReads(value, activeAttrs, visit, visited)
+    }
+  }
+}
+
+/**
+ * Update active prepared attributes after an unconditional assignment statement.
+ * @param statement - AssignmentExpression node whose RHS has already been visited.
+ * @param activeAttrs - Prepared attributes currently active in this sequential block.
+ */
+function applyTopLevelAssignment(statement: UastNode, activeAttrs: Set<string>): void {
+  if (statement.type !== 'AssignmentExpression' || statement.operator !== '=') return
+  if (hasType(statement.left, 'Identifier') && statement.left.name === 'self') {
+    activeAttrs.clear()
+    return
+  }
+  if (isSelfAttributeAccess(statement.left) && !isRequestDerivedExpression(statement.right)) {
+    activeAttrs.delete(statement.left.property.name)
+  }
+}
+
+/**
+ * Walk an IfStatement, merging active prepared attributes across all reachable branches (may-union).
+ * @param statement - IfStatement node (uast4py `alternative` or ESTree `alternate`).
+ * @param activeAttrs - Mutable set of prepared attributes active before and updated after the branch.
+ * @param visit - Callback invoked for each matching self attribute read node.
+ * @param visited - Cycle guard across AST nodes.
+ * @param walkBlock - Callback that recursively walks a branch statement list.
+ */
+function collectIfStatementReads(
+  statement: UastNode,
+  activeAttrs: Set<string>,
+  visit: (memberAccess: MemberAccessNode) => void,
+  visited: Set<UastNode>,
+  walkBlock: (stmts: unknown[], attrs: Set<string>) => void,
+): void {
+  collectExpressionReads(statement.test, activeAttrs, visit, visited)
+  const thenAttrs = new Set(activeAttrs)
+  if (statement.consequent !== undefined && statement.consequent !== null) {
+    const thenBlock = getBlockStatements(statement.consequent)
+    walkBlock(thenBlock ?? [statement.consequent], thenAttrs)
+  }
+  const altNode = statement.alternative ?? statement.alternate
+  let exitAttrs: Set<string>
+  if (altNode === undefined || altNode === null) {
+    // Without an else branch, the fallthrough path keeps pre-branch activeAttrs.
+    exitAttrs = new Set([...activeAttrs, ...thenAttrs])
+  } else {
+    const elseAttrs = new Set(activeAttrs)
+    const elseBlock = getBlockStatements(altNode)
+    walkBlock(elseBlock ?? [altNode], elseAttrs)
+    exitAttrs = new Set([...thenAttrs, ...elseAttrs])
+  }
+  for (const attr of [...activeAttrs]) {
+    if (!exitAttrs.has(attr)) activeAttrs.delete(attr)
+  }
+}
+
+/**
+ * Walk a single statement's child blocks and expressions with branch-isolated invalidation.
+ * @param statement - Non-assignment statement node.
+ * @param activeAttrs - Prepared attributes active before entering child blocks.
+ * @param visit - Callback invoked for each matching self attribute read node.
+ * @param visited - Cycle guard across AST nodes.
+ * @param walkBlock - Callback that recursively walks a nested statement list.
+ */
+function collectBranchChildren(
+  statement: UastNode,
+  activeAttrs: Set<string>,
+  visit: (memberAccess: MemberAccessNode) => void,
+  visited: Set<UastNode>,
+  walkBlock: (stmts: unknown[], attrs: Set<string>) => void,
+): void {
+  if (hasType(statement, 'IfStatement')) {
+    collectIfStatementReads(statement, activeAttrs, visit, visited, walkBlock)
+    return
+  }
+  if (isSelfAttributeAccess(statement)) {
+    collectExpressionReads(statement, activeAttrs, visit, visited)
+    return
+  }
+  for (const [key, value] of Object.entries(statement)) {
+    if (!isAstChildKey(key) || (!isUastNode(value) && !Array.isArray(value))) continue
+    const block = getBlockStatements(value)
+    if (block) {
+      walkBlock(block, new Set(activeAttrs))
+    } else {
+      collectExpressionReads(value, activeAttrs, visit, visited)
+    }
+  }
+}
+
+/**
+ * Walk a sequential statement list, honoring assignment order and isolating branch/nested scopes.
+ * @param statements - Ordered statements in a method or block body.
+ * @param activeAttrs - Mutable set of prepared attributes active for this sequential block.
+ * @param visit - Callback invoked for each matching self attribute read node.
+ * @param visited - Cycle guard across AST nodes.
+ */
+function collectStatementListReads(
+  statements: unknown[],
+  activeAttrs: Set<string>,
+  visit: (memberAccess: MemberAccessNode) => void,
+  visited: Set<UastNode> = new Set(),
+): void {
+  for (const rawStatement of statements) {
+    const statement = unwrapTopLevelExpressionStatement(rawStatement)
+    if (!isUastNode(statement) || visited.has(statement) || isNestedScopeNode(statement)) continue
+    const nestedBlock = getBlockStatements(statement)
+    if (nestedBlock) {
+      visited.add(statement)
+      collectStatementListReads(nestedBlock, new Set(activeAttrs), visit, visited)
+      continue
+    }
+    if (statement.type === 'AssignmentExpression') {
+      visited.add(statement)
+      collectExpressionReads(statement.right, activeAttrs, visit, visited)
+      applyTopLevelAssignment(statement, activeAttrs)
+      continue
+    }
+    if (isSelfAttributeAccess(statement)) {
+      collectExpressionReads(statement, activeAttrs, visit, visited)
+      continue
+    }
+    visited.add(statement)
+    collectBranchChildren(statement, activeAttrs, visit, visited, (stmts, attrs) => {
+      collectStatementListReads(stmts, attrs, visit, visited)
+    })
+  }
+}
+
 function getTopLevelPrepareStatements(body: unknown): unknown[] {
-  if (Array.isArray(body)) return body.map(unwrapTopLevelExpressionStatement)
-  if (hasType(body, 'ScopedStatement') && Array.isArray(body.body)) {
-    return body.body.map(unwrapTopLevelExpressionStatement)
-  }
-  if (hasType(body, 'Sequence') && Array.isArray(body.expressions)) {
-    return body.expressions.map(unwrapTopLevelExpressionStatement)
-  }
-  return []
+  const block = getMethodStatements(body)
+  return block ? block.map(unwrapTopLevelExpressionStatement) : []
 }
 
 function registerPreparedBodyAttributeReads(classNode: ASTObject): void {
@@ -121,7 +287,7 @@ function registerPreparedBodyAttributeReads(classNode: ASTObject): void {
   for (const statement of getTopLevelPrepareStatements(prepareMethod.body)) {
     if (!hasType(statement, 'AssignmentExpression') || statement.operator !== '=') continue
     if (isSelfAttributeAccess(statement.left)) {
-      bodyAttributes.set(statement.left.property.name, isBodyDerivedExpression(statement.right))
+      bodyAttributes.set(statement.left.property.name, isRequestDerivedExpression(statement.right))
     }
   }
   const preparedAttributes = new Set(
@@ -131,8 +297,10 @@ function registerPreparedBodyAttributeReads(classNode: ASTObject): void {
 
   for (const member of classBody) {
     if (!hasType(member, 'FunctionDefinition') || member === prepareMethod) continue
-    collectMemberAccessReads(member.body, (node) => {
-      if (preparedAttributes.has(node.property.name)) registerPreparedBodyRead(node)
+    const methodStatements = getMethodStatements(member.body)
+    if (!methodStatements) continue
+    collectStatementListReads(methodStatements, new Set(preparedAttributes), (node) => {
+      registerPreparedBodyRead(node)
     })
   }
 }
