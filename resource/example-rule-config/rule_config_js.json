@@ -913,6 +913,48 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "res.redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "res.location"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "response.redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "ctx.redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "reply.redirect"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsOpenRedirect",
+          "fsig": "h.redirect"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "NodejsXSS",
