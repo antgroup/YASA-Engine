@@ -558,6 +558,54 @@ describe('SymbolsConsumerCases', () => {
     assert.deepStrictEqual(epIds(result), ['EP_GT'], JSON.stringify(result, null, 2))
   })
 
+  it('keeps QID-only callers when another changed QID has precise symbols', () => {
+    initSymbolsDb(dbPath, true, true)
+    const db = new Database(dbPath)
+    try {
+      db.exec(`
+        INSERT INTO entrypoints VALUES (3, 'EP_LEGACY', 'src/routes/legacy.go', 'legacy', 10, 30, 'route', 'go', '');
+        INSERT INTO nodes VALUES (12, 3, 'pkg.Legacy', 'src/lib/want.go', 51, 1);
+        INSERT INTO callgraph VALUES (3, 3, 'pkg.Legacy', 'src/routes/legacy.go', 18, NULL, NULL, NULL);
+      `)
+    } finally {
+      db.close()
+    }
+
+    const result = runLookup(dbPath, [{ file: 'src/lib/want.go', startLine: 50, endLine: 51 }])
+    assert.deepStrictEqual(sortedEpIds(result), ['EP_GT', 'EP_LEGACY'])
+    assert.strictEqual(result.stats.candidate_counts.callee_qid, 2)
+  })
+
+  it('requires the QID and symbol match to come from the same call', () => {
+    initSymbolsDb(dbPath, true, true)
+    const db = new Database(dbPath)
+    try {
+      // EP_FP calls the duplicate DoSomething and an unrelated symbol in the changed range.
+      db.exec(`
+        INSERT INTO symbols VALUES ('SYM-OTHER', 'pkg.Other', 'sid-other', 'fclos', 'src/lib/want.go', 51, 52, 'manual');
+        INSERT INTO callgraph VALUES (3, 2, 'pkg.Other', 'src/routes/dup.go', 19, 51, 52, 'SYM-OTHER');
+      `)
+    } finally {
+      db.close()
+    }
+
+    const result = runLookup(dbPath, [{ file: 'src/lib/want.go', startLine: 50, endLine: 51 }])
+    assert.deepStrictEqual(epIds(result), ['EP_GT'])
+  })
+
+  it('does not widen a symbol-backed QID to its unidentified callers', () => {
+    initSymbolsDb(dbPath, true, true)
+    const db = new Database(dbPath)
+    try {
+      db.exec("UPDATE callgraph SET callee_symbol_id = '' WHERE ep_id = 2")
+    } finally {
+      db.close()
+    }
+
+    const result = runLookup(dbPath, [{ file: 'src/lib/want.go', startLine: 50, endLine: 50 }])
+    assert.deepStrictEqual(epIds(result), ['EP_GT'])
+  })
+
   it('legacy DB without symbols keeps string qid fallback', () => {
     initSymbolsDb(dbPath, false, false)
     const result = runLookup(dbPath, [{ file: 'src/lib/want.go', startLine: 50, endLine: 50 }])
