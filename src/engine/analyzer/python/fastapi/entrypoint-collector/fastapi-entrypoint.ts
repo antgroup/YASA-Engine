@@ -37,7 +37,10 @@ interface EntryPointResult {
   lifespanGlobalAssignments: LifespanAssignment[]
 }
 
-const ROUTE_DECORATORS = new Set(['get', 'post', 'put', 'delete', 'patch', 'options', 'head', 'route', 'websocket'])
+const ROUTE_DECORATORS = new Set([
+  'get', 'post', 'put', 'delete', 'patch', 'options', 'head', 'trace',
+  'route', 'api_route', 'websocket',
+])
 
 /**
  * Extracts literal string value.
