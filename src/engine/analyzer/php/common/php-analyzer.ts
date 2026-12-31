@@ -32,6 +32,7 @@ const Uuid = require('node-uuid')
 const Config = require('../../../../config')
 const { filterDataFromScope } = require('../../../../util/common-util')
 const _ = require('lodash')
+const nullsafeReceiver = Symbol('nullsafeReceiver')
 
 /**
  * PHP 语言分析器
@@ -1397,6 +1398,16 @@ class PhpAnalyzer extends Analyzer {
         }
       }
 
+      const callee = node.callee
+      if (callee?.type === 'MemberAccess' && callee._meta?.nullsafe) {
+        const receiver = this.processInstruction(scope, callee.object, state)
+        if (receiver?.vtype === 'primitive' && receiver.value === null) {
+          return new PrimitiveValue(scope.qid, 'null', null, 'null', 'Literal', node.loc)
+        }
+        // 仅在本次调用中复用接收者，避免成员查找再次执行带副作用的表达式。
+        node = { ...node, callee: { ...callee, [nullsafeReceiver]: receiver } }
+      }
+
       // --- 非特殊调用：委托给基类 ---
       // 包含完整的 checkAtFuncCallSyntax、参数处理、executeCall、checkAtFunctionCallAfter
 
@@ -1504,7 +1515,7 @@ class PhpAnalyzer extends Analyzer {
       }
     }
 
-    const defscope = this.processInstruction(scope, node.object, state)
+    const defscope = nullsafeReceiver in node ? node[nullsafeReceiver] : this.processInstruction(scope, node.object, state)
     const prop = node.property
     let resolved_prop = prop
     if (node.computed) {
