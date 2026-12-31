@@ -508,6 +508,11 @@
           "fsig": "MyModel.raw"
         },
         {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "statement_execution.execute_statement"
+        },
+        {
           "args": ["*"],
           "attribute": "PythonCommandInjection",
           "fsig": "os.system"
