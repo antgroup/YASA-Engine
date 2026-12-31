@@ -602,7 +602,7 @@ function loadSource(absdirs: string[], options: Record<string, any>): any[] {
     case 'javascript':
     case 'js':
       srcFilter = [
-        '**/*.(js|ts|mjs|cjs)',
+        '**/*.(js|ts|jsx|tsx|mjs|cjs)',
         '!**/*.test.(js|ts|mjs|cjs|jsx|tsx)',
         '!**/node_modules',
         '!**/app/public',
