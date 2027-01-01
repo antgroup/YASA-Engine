@@ -13,13 +13,19 @@ from yasa_mcp.core.cache_manager import set_project_cache_dir
 from yasa_mcp.core.context_manager import get_project_context
 from yasa_mcp.config import log_config
 from yasa_mcp.config import global_config
-from yasa_mcp.service import code_search_service, callgraph_service, authscan_service
+from yasa_mcp.service import (
+    code_search_service,
+    callgraph_service,
+    authscan_service,
+    upstream_call_chain_service,
+)
 from yasa_mcp.service.models import (
     YasaMcpResults,
     GetClassDefOutput,
     GetFunctionDefOutput,
     GetFileContentByKeywordOutput,
     GetCallGraphOutput,
+    TraceUpstreamCallChainOutput,
     GetFunctionDefByFunctionCallOutput,
     GetFunctionReferenceOutput,
     ImportResult,
@@ -413,6 +419,73 @@ async def get_api_by_name(
         use_regex=use_regex,
         max_results=max_results,
         max_output_tokens=max_output_tokens,
+    )
+
+
+@mcp.tool()
+async def trace_call_chain_upstream_by_method_name(
+    ctx: Context,
+    repository_path: Annotated[
+        str,
+        Field(
+            description="仓库本地绝对路径（必填）；若尚未生成分析缓存，会提示先通过 yasamcp init 初始化"
+        ),
+    ],
+    method_full_name: Annotated[
+        str,
+        Field(
+            description="目标方法（链的终点 / sink）全限定名，例如 com.example.dao.UserDao.executeRawSql"
+        ),
+    ],
+    parameter_types: Annotated[
+        list[str] | str | None,
+        Field(
+            description="可选形参类型列表，用于重载方法消歧，例如 [\"java.lang.String\"]"
+        ),
+    ] = None,
+    max_depth: Annotated[
+        int,
+        Field(description="最大调用链深度限制，默认 5，最大 10"),
+    ] = 5,
+    max_chains: Annotated[
+        int,
+        Field(description="返回的不同调用链条数上限，默认 50"),
+    ] = 50,
+    stop_at_entry_kind: Annotated[
+        str,
+        Field(
+            description="停止追溯的入口类型：any / controller / public_api / none，默认 controller"
+        ),
+    ] = "controller",
+    include_test_code: Annotated[
+        bool,
+        Field(description="是否包含测试代码中的上游调用，默认 false"),
+    ] = False,
+) -> TraceUpstreamCallChainOutput:
+    """从目标方法出发，反向追溯所有可能到达它的上游调用链直到入口方法或深度上限。
+
+    自动识别 Spring @Controller / @RestController / @RequestMapping / @GetMapping 等入口与
+    HTTP 路由，支持接口/父类向上多态溯源、多分支独立去重以及循环调用检测（truncated_reason="cycle"）。
+
+    输入参数:
+        - repository_path: 仓库本地绝对路径（必填）
+        - method_full_name: 目标方法（sink）全限定名（必填）
+        - parameter_types: 形参类型列表（可选，用于重载消歧）
+        - max_depth: 最大链深度限制，默认 5，最大 10
+        - max_chains: 最大返回链数量，默认 50
+        - stop_at_entry_kind: any / controller / public_api / none，默认 controller
+        - include_test_code: 是否包含测试代码，默认 false
+    """
+    context = get_project_context(repository_path)
+    context.set_default_task()
+    return await upstream_call_chain_service.trace_call_chain_upstream_by_method_name(
+        context=context,
+        method_full_name=method_full_name,
+        parameter_types=parameter_types,
+        max_depth=max_depth,
+        max_chains=max_chains,
+        stop_at_entry_kind=stop_at_entry_kind,
+        include_test_code=include_test_code,
     )
 
 

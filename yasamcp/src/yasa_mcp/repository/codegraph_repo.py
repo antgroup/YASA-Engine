@@ -256,6 +256,97 @@ class CodeGraphAnalysisRepository:
             raise
         return [{key: row[key] for key in row.keys()} for row in rows]
 
+    def _has_table(self, table_name: str) -> bool:
+        row = self._get_connection().execute(
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+            (table_name,),
+        ).fetchone()
+        return row is not None
+
+    @timed(logger, "codegraph_repository", "find_upstream_method_nodes")
+    def find_upstream_method_nodes(
+        self, *, qualified_name: str = "", suffix_regex: str = ""
+    ) -> list[NodeRecord]:
+        """按完整限定名或后缀正则查询方法/函数/构造器节点（供上游调用链追踪使用）。"""
+        fqn = (qualified_name or "").strip()
+        suffix = (suffix_regex or "").strip()
+        if fqn:
+            template = "upstream_method_nodes_by_fqn"
+            param = fqn
+        elif suffix:
+            template = "upstream_method_nodes_by_suffix"
+            param = suffix
+        else:
+            return []
+        try:
+            rows = self._get_connection().execute(self._statements[template], (param,)).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 上游方法节点查询失败: template={template}, param={param!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_upstream_type_nodes_by_fqn")
+    def find_upstream_type_nodes_by_fqn(self, qualified_name: str) -> list[NodeRecord]:
+        """按完整限定名查询类型节点。"""
+        fqn = (qualified_name or "").strip()
+        if not fqn:
+            return []
+        try:
+            rows = self._get_connection().execute(
+                self._statements["upstream_type_nodes_by_fqn"], (fqn,)
+            ).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 类型节点查询失败: qualified_name={fqn!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_direct_supertypes")
+    def find_direct_supertypes(self, source_node_id: str) -> list[NodeRecord]:
+        """沿 implements/extends 边向上查询直接父接口或父类节点。"""
+        source_id = (source_node_id or "").strip()
+        if not source_id or not self._has_table("edges"):
+            return []
+        try:
+            rows = self._get_connection().execute(
+                self._statements["upstream_direct_supertypes_by_source_id"],
+                (source_id,),
+            ).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 直接父类型查询失败: source_id={source_id!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
+    @timed(logger, "codegraph_repository", "find_upstream_methods_by_owner_and_name")
+    def find_upstream_methods_by_owner_and_name(
+        self, owner_fqn: str, method_name: str
+    ) -> list[NodeRecord]:
+        """查询指定类型下与方法名精确匹配的 method/function/constructor 节点。"""
+        owner = (owner_fqn or "").strip()
+        name = (method_name or "").strip()
+        if not owner or not name:
+            return []
+        try:
+            rows = self._get_connection().execute(
+                self._statements["upstream_methods_by_owner_and_name"],
+                (owner, name),
+            ).fetchall()
+            return [{key: row[key] for key in row.keys()} for row in rows]
+        except sqlite3.Error as exc:
+            log_util.error(
+                f"CodeGraph 类下方法查询失败: owner={owner!r}, method={name!r}, error={exc}",
+                logger=logger,
+            )
+            raise
+
     def close(self) -> None:
         connection = getattr(self._local, "connection", None)
         if isinstance(connection, sqlite3.Connection):

@@ -131,6 +131,44 @@ class GetCallGraphOutput(BaseModel):
     callees: list[Callee]
 
 
+class UpstreamChainNode(BaseModel):
+    """上游调用链中的单个方法节点。"""
+
+    method_full_name: str
+    line: int = 0
+    calls_next_at_line: int | None = None
+    file_path: str = ""
+
+
+class UpstreamEntryPoint(BaseModel):
+    """调用链顶端的入口点标识。"""
+
+    method_full_name: str
+    entry_kind: str
+    http_route: str | None = None
+
+
+class UpstreamCallChain(BaseModel):
+    """单条从入口/上游方法指向目标方法的完整调用链。"""
+
+    chain_id: int
+    depth: int
+    entry_point: UpstreamEntryPoint | None = None
+    path: list[UpstreamChainNode] = Field(default_factory=list)
+    truncated_reason: Literal["cycle", "max_depth", "max_chains"] | None = None
+
+
+class TraceUpstreamCallChainOutput(BaseModel):
+    """反向追溯方法上游调用链输出（trace_call_chain_upstream_by_method_name）。"""
+
+    target_method: str
+    total_chains: int = 0
+    max_depth_reached: int = 0
+    chains: list[UpstreamCallChain] = Field(default_factory=list)
+    truncated: bool = False
+    truncated_reason: Literal["cycle", "max_depth", "max_chains"] | None = None
+
+
 class GetFunctionDefByFunctionCallOutput(BaseModel):
     caller: Caller
     call_site: CallSite

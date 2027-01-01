@@ -160,8 +160,15 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
         "import_nodes_by_file",
         "import_nodes_by_file_suffix",
     }
+    upstream_templates = {
+        "upstream_method_nodes_by_fqn",
+        "upstream_method_nodes_by_suffix",
+        "upstream_type_nodes_by_fqn",
+        "upstream_direct_supertypes_by_source_id",
+        "upstream_methods_by_owner_and_name",
+    }
     assert set(repository._statements) == (
-        generic_templates | interface_templates | import_templates
+        generic_templates | interface_templates | import_templates | upstream_templates
     )
     assert all(
         repository._statements[name].count("{conditions}") == 1
@@ -169,7 +176,7 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
     )
     assert all(
         "{conditions}" not in repository._statements[name]
-        for name in interface_templates | import_templates
+        for name in interface_templates | import_templates | upstream_templates
     )
 
 
