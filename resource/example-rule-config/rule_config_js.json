@@ -693,6 +693,34 @@
             "0"
           ],
           "attribute": "NodejsSSRF",
+          "fsig": "got.put"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got.patch"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got.delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got.head"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
           "fsig": "ky"
         },
         {
@@ -708,6 +736,34 @@
           ],
           "attribute": "NodejsSSRF",
           "fsig": "ky.post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.put"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.patch"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.delete"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.head"
         },
         {
           "args": [

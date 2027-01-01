@@ -11,7 +11,22 @@ const { recordFindingStr } = require('../test-utils') as {
   recordFindingStr: () => { clearResult: () => void; printAndAppend: (...args: unknown[]) => void }
 }
 
-const EXPECTED_SINKS = ['got', 'got.get', 'got.post', 'ky', 'ky.get', 'ky.post']
+const EXPECTED_SINKS = [
+  'got',
+  'got.delete',
+  'got.get',
+  'got.head',
+  'got.patch',
+  'got.post',
+  'got.put',
+  'ky',
+  'ky.delete',
+  'ky.get',
+  'ky.head',
+  'ky.patch',
+  'ky.post',
+  'ky.put',
+]
 
 describe('JavaScript HTTP client SSRF sink rules', function () {
   it('binds HTTP client targets to argument zero', function () {
