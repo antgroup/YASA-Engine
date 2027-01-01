@@ -543,6 +543,21 @@
           "fsig": "pathlib.Path.write_text"
         },
         {
+          "includeReceiver": true,
+          "attribute": "PythonPathTraversal",
+          "fsig": "pathlib.Path.open"
+        },
+        {
+          "selectors": [{ "type": "parameter", "index": 0, "name": "path" }],
+          "attribute": "PythonPathTraversal",
+          "fsig": "aiohttp.web.FileResponse"
+        },
+        {
+          "selectors": [{ "type": "parameter", "index": 0, "name": "path" }],
+          "attribute": "PythonPathTraversal",
+          "fsig": "aiohttp.web_fileresponse.FileResponse"
+        },
+        {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
           "fsig": "shutil.move"

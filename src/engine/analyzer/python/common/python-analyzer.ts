@@ -16,7 +16,7 @@ import { dispatchPythonCallbackApiModel, handlePythonFrameworkCall } from '../fr
 import { pythonCallSummaryPolicy } from '../../common/call-summary/language/python'
 import { tryExecuteFirstArgCallee } from './callgraph/first-arg-callee-resolver'
 import type { CallSummaryLanguagePolicy } from '../../common/call-summary/language/types'
-import { INTERNAL_CALL } from '../../common/call-args'
+import { getLegacyArgValues, INTERNAL_CALL } from '../../common/call-args'
 import type {
   ScopedStatement,
   CompileUnit,
@@ -834,6 +834,47 @@ class PythonAnalyzer extends Analyzer {
     const setFieldValue = (instance as { setFieldValue?: (name: string, value: Value) => void }).setFieldValue
     if (typeof setFieldValue === 'function') setFieldValue.call(instance, 'application', application as Value)
   }
+
+  /** Model immutable pathlib operations when no user-supplied propagation rule applies. */
+  override processLibFuncTagPropagation(
+    node: CallExpression,
+    fclos: Value,
+    callInfo: CallInfo | undefined,
+    scope: Scope,
+    state: State
+  ): { matched: boolean; res?: Value } {
+    const configured = super.processLibFuncTagPropagation(node, fclos, callInfo, scope, state)
+    if (configured.matched || fclos.vtype !== 'symbol') return configured
+
+    const receiver = callInfo?.callArgs?.receiver
+    const method = node.callee?.type === 'MemberAccess' ? node.callee.property?.name : undefined
+    const isPathConstructor = fclos.qid === '<global>.pathlib.Path'
+    const isPathMethod = receiver?.getMisc?.('pathlib.Path') && (method === 'joinpath' || method === 'resolve')
+    if (!isPathConstructor && !isPathMethod) {
+      return configured
+    }
+
+    // Paths are immutable. Keep only the path operands on the new value.
+    // In particular resolve(strict=...) depends on the receiver's path.
+    const result = new SymbolValue('', {
+      sid: 'Path',
+      qid: `<global>.pathlib.Path(${node._meta?.nodehash})`,
+      ast: node,
+      loc: node.loc,
+    })
+    result.setMisc('pathlib.Path', true)
+    const inputs = isPathMethod && method === 'resolve' ? [] : getLegacyArgValues(callInfo)
+    if (isPathMethod) inputs.unshift(receiver)
+    for (const input of inputs) {
+      if (this.shouldAbortExecutionForMemory(state)) return { matched: true, res: new UndefinedValue() }
+      if (input?.taint?.isTaintedRec) {
+        result.taint.markSource()
+        addElementToBuffer(result, input)
+      }
+    }
+    return { matched: true, res: result }
+  }
+
   /**
    * 构建 Python 结构化 CallArgs，识别 keyword / spread / kwspread 参数类型
    *

@@ -61,8 +61,8 @@ function isSafeVagueTypeForArgTypeMatch(value: unknown, _rule: Rule): boolean {
  */
 function normalizeSelectors(
   rule: Rule
-): Array<{ type: 'position' | 'keyword' | 'all'; index?: number; name?: string }> {
-  const selectors: Array<{ type: 'position' | 'keyword' | 'all'; index?: number; name?: string }> = []
+): Array<{ type: 'position' | 'parameter' | 'keyword' | 'all'; index?: number; name?: string }> {
+  const selectors: Array<{ type: 'position' | 'parameter' | 'keyword' | 'all'; index?: number; name?: string }> = []
 
   if (Array.isArray(rule.selectors)) {
     for (const selector of rule.selectors) {
@@ -72,6 +72,8 @@ function normalizeSelectors(
         selectors.push({ type: 'position', index: selector.index as number })
       } else if (selector?.type === 'keyword' && typeof selector.name === 'string' && selector.name !== '') {
         selectors.push({ type: 'keyword', name: selector.name })
+      } else if (selector?.type === 'parameter' && typeof selector.index === 'number' && selector.name) {
+        selectors.push({ type: 'parameter', index: selector.index, name: selector.name })
       }
     }
   }
@@ -168,6 +170,14 @@ function prepareArgs(callInfo: CallInfo | undefined, fclos: any, rule: Rule): an
   }
 
   for (const selector of selectors) {
+    if (selector.type === 'parameter') {
+      // External Python signatures may accept the same parameter by position or by name.
+      explicitArgs.filter((arg: any) => arg.kind === 'keyword'
+        ? arg.name === selector.name
+        : arg.kind === 'positional' && arg.index === selector.index
+      ).forEach((arg: any) => appendResult(arg.value))
+      continue
+    }
     if (selector.type === 'all') {
       explicitArgs.forEach((arg: any) => appendResult(arg.value))
       continue
