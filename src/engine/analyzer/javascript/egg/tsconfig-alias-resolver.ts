@@ -11,6 +11,12 @@ type PathMapping = {
   order: number
 }
 
+type AliasTarget = {
+  targetPath: string
+  explicitJs: boolean
+}
+
+const JS_EXTENSION = /\.[mc]?js$/
 const MODULE_SUFFIXES = ['', '.ts', '.js', '.mjs', '.cjs']
 type CompilerOptionsWithPathsBasePath = ts.CompilerOptions & { pathsBasePath?: string }
 
@@ -74,25 +80,37 @@ export class TypeScriptAliasResolver {
   private resolveCandidates(specifier: string): string[] {
     const targetPaths = this.resolvePathMappings(specifier)
     if (targetPaths.length === 0 && this.baseUrl) {
-      targetPaths.push(path.resolve(this.baseUrl, specifier))
+      targetPaths.push({ targetPath: path.resolve(this.baseUrl, specifier), explicitJs: false })
     }
 
     const candidates = new Set<string>()
-    for (const targetPath of targetPaths) {
+    const fallback = new Set<string>()
+    const hasJsTarget = targetPaths.some(({ targetPath }) => targetPath.endsWith('.js'))
+    for (const { targetPath, explicitJs } of targetPaths) {
       if (!TypeScriptAliasResolver.isWithinProject(this.projectRoot, targetPath)) continue
+      if (targetPath.endsWith('.js')) {
+        // paths 中写明的 .js 文件优先；通配符捕获的 .js 则先跨目标查找 TypeScript 源文件。
+        if (explicitJs) candidates.add(targetPath)
+        const source = targetPath.slice(0, -3) + '.ts'
+        if (TypeScriptAliasResolver.isWithinProject(this.projectRoot, source)) candidates.add(source)
+      }
+      const add = (candidate: string, suffix: string) => {
+        if (candidates.has(candidate) || !TypeScriptAliasResolver.isWithinProject(this.projectRoot, candidate)) return
+        const jsFallback = suffix ? suffix !== '.ts' : !explicitJs && JS_EXTENSION.test(targetPath)
+        const group = hasJsTarget && jsFallback ? fallback : candidates
+        group.add(candidate)
+      }
       for (const suffix of MODULE_SUFFIXES) {
-        const candidate = `${targetPath}${suffix}`
-        if (TypeScriptAliasResolver.isWithinProject(this.projectRoot, candidate)) candidates.add(candidate)
+        add(`${targetPath}${suffix}`, suffix)
       }
       for (const suffix of MODULE_SUFFIXES.slice(1)) {
-        const candidate = path.join(targetPath, `index${suffix}`)
-        if (TypeScriptAliasResolver.isWithinProject(this.projectRoot, candidate)) candidates.add(candidate)
+        add(path.join(targetPath, `index${suffix}`), suffix)
       }
     }
-    return Array.from(candidates)
+    return [...candidates, ...fallback]
   }
 
-  private resolvePathMappings(specifier: string): string[] {
+  private resolvePathMappings(specifier: string): AliasTarget[] {
     const matchedMappings = this.pathMappings
       .map((mapping) => ({ mapping, match: this.matchPattern(mapping.pattern, specifier) }))
       .filter((item): item is { mapping: PathMapping; match: string } => item.match !== undefined)
@@ -103,7 +121,10 @@ export class TypeScriptAliasResolver {
     if (matchedMappings.length === 0) return []
 
     const { mapping, match } = matchedMappings[0]
-    return mapping.targets.map((target) => path.resolve(this.pathsBasePath, target.replace('*', match)))
+    return mapping.targets.map((target) => ({
+      targetPath: path.resolve(this.pathsBasePath, target.replace('*', match)),
+      explicitJs: JS_EXTENSION.test(target),
+    }))
   }
 
   private static readPathMappings(paths: ts.MapLike<string[]> | undefined): PathMapping[] {
