@@ -568,6 +568,31 @@
           "fsig": "aiofiles.open"
         },
         {
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "codecs.open"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "io.open"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "shutil.copy"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "shutil.copy2"
+        },
+        {
+          "args": ["0", "1"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "shutil.copyfile"
+        },
+        {
           "args": ["*"],
           "attribute": "PythonSSRF",
           "fsig": "requests.get"
