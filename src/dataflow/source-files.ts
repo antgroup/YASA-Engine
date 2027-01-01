@@ -4,6 +4,8 @@ import path from 'path'
 const DEFAULT_IGNORED_DIRS = new Set(['.git', 'node_modules', 'deps', 'dist', 'build', '.venv', 'venv', '__pycache__'])
 const DEFAULT_SOURCE_EXTENSIONS = new Set([
   '.js',
+  '.mjs',
+  '.cjs',
   '.jsx',
   '.ts',
   '.tsx',
