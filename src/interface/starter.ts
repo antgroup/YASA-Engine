@@ -131,6 +131,7 @@ async function execute(dir: any, args: any[] = [], printf?: any) {
 
   // 为了保证兼容性，目前 analyzer 只有 yasa analyzer 和 null 两种
   const analyzer = await initAnalyzer(dir, args, printf)
+  if (!analyzer && process.exitCode === ErrorCode.config_error) return
 
   if (Config.incrementalRuntime?.cacheDir) {
     const { tryCompleteIncrementalConsumerRun } = loadIncrementalManager()
@@ -344,7 +345,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     .option('--single', '单文件模式', () => {
       Config.single = true
     })
-    .option('--report <dir>', '指定报告输出目录或文件', (rdir: any) => {
+    .option('--report <path>', '指定报告输出目录，使用 --dumpAST 时指定输出文件', (rdir: any) => {
       reportPath = rdir
     })
     .option('--ruleConfigFile <file>', '指定规则配置文件', (file: any) => {
@@ -698,34 +699,31 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     return null
   }
 
-  if (reportPath && reportPath !== '') {
+  if (reportPath) {
     const reportPathAbs = path.isAbsolute(reportPath) ? reportPath : path.resolve(path.join(process.cwd(), reportPath))
+    const stats = fs.statSync(reportPathAbs, { throwIfNoEntry: false })
+    if (stats && !(Config.dumpAST ? stats.isFile() : stats.isDirectory())) {
+      const expected = Config.dumpAST ? 'a file for --dumpAST' : 'a directory'
+      const message = `ERROR: --report must be ${expected}: ${reportPathAbs}`
+      handleException(null, message, message)
+      setExitCode(ErrorCode.config_error)
+      return null
+    }
+
     if (Config.dumpAST) {
       Config.ASTFileOutput = reportPathAbs
       const parentDir = path.dirname(reportPathAbs)
       if (!fs.existsSync(parentDir)) {
         fs.mkdirSync(parentDir, { recursive: true })
       }
-      if (!fs.existsSync(reportPathAbs)) {
+      if (!stats) {
         fs.writeFileSync(reportPathAbs, '')
-      } else {
-        const stats = fs.statSync(reportPathAbs)
-        if (!stats.isFile()) {
-          fs.rmSync(reportPathAbs, { recursive: true, force: true })
-          fs.writeFileSync(reportPathAbs, '')
-        }
       }
       logger.info('Report File:', Config.ASTFileOutput)
     } else {
       Config.reportDir = reportPathAbs
-      if (!fs.existsSync(reportPathAbs)) {
+      if (!stats) {
         fs.mkdirSync(reportPathAbs, { recursive: true })
-      } else {
-        const stats = fs.statSync(reportPathAbs)
-        if (!stats.isDirectory()) {
-          fs.unlinkSync(reportPathAbs)
-          fs.mkdirSync(reportPathAbs, { recursive: true })
-        }
       }
       yasaLog(`Report directory: ${Config.reportDir}`, 'init')
     }
