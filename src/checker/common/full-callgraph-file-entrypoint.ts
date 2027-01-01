@@ -14,6 +14,7 @@ const { Graph } = require('../../util/graph')
 const logger = require('../../util/logger')(__filename)
 const sourceLine = require('../../engine/analyzer/common/source-line')
 const { performanceTracker } = require('../../util/performance-tracker')
+const syntheticEntryPointId = '<__entry_point__>'
 
 /**
  *
@@ -559,6 +560,13 @@ function applyCallerAwareSpecialization(
   }
 }
 
+// 同一函数通过不同符号（例如 new 创建的实例）被调用时，仍按定义位置判断入边。
+function definitionKey(funcDef: any): string | undefined {
+  const loc = funcDef?.loc
+  if (!loc?.sourcefile || !loc.start?.line || !loc.end?.line) return undefined
+  return `${loc.sourcefile}:${loc.start.line}:${loc.end.line}`
+}
+
 /**
  * 从CallGraph中拿取边界作为全func类型的Entrypoint
  * @param callGraph
@@ -571,47 +579,22 @@ function getAllEntryPointsUsingCallGraph(callGraph: any, analyzer?: any): any[] 
   const astManager = analyzer?.astManager
   const symbolTable = analyzer?.symbolTable
 
-  for (const f of callGraph.nodes.keys()) {
-    const thisNode = callGraph.nodes.get(f)
-    // 从 nodehash 和 UUID 还原 funcDef 和 funcSymbol
-    const thisNodeFuncDef =
-      thisNode.opts?.funcDefNodehash && astManager
-        ? astManager.get(thisNode.opts.funcDefNodehash)
-        : thisNode.opts?.funcDef
-    const thisNodeFuncSymbol =
-      thisNode.opts?.funcSymbolUuid && symbolTable
-        ? symbolTable.get(thisNode.opts.funcSymbolUuid)
-        : thisNode.opts?.funcSymbol
+  const calledDefinitions = new Set<string>()
+  for (const edge of callGraph.edges.values()) {
+    if (edge.sourceNodeId === syntheticEntryPointId) continue
+    const target = callGraph.nodes.get(edge.targetNodeId)
+    if (!target) continue
+    const { funcDef } = restoreNodeFromReferences(target, astManager)
+    const key = definitionKey(funcDef)
+    if (key) calledDefinitions.add(key)
+  }
 
-    if (!thisNodeFuncDef) {
-      continue
-    }
-    let hasCalled = false
-    for (const ek of callGraph.edges.keys()) {
-      // 需要准确比较ast上的loc，因为函数符号值由于有new等问题不一定是同一个
-      const targetNode = callGraph.nodes.get(callGraph.edges.get(ek).targetNodeId)
-      if (thisNode && targetNode && !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point')) {
-        // 从 nodehash 还原 targetNode 的 funcDef
-        const targetNodeFuncDef =
-          targetNode.opts?.funcDefNodehash && astManager
-            ? astManager.get(targetNode.opts.funcDefNodehash)
-            : targetNode.opts?.funcDef
-
-        if (
-          targetNodeFuncDef?.loc?.sourcefile &&
-          targetNodeFuncDef?.loc?.start?.line &&
-          targetNodeFuncDef?.loc?.end?.line &&
-          targetNodeFuncDef?.loc?.sourcefile === thisNodeFuncDef?.loc?.sourcefile &&
-          targetNodeFuncDef?.loc?.start?.line === thisNodeFuncDef?.loc?.start?.line &&
-          targetNodeFuncDef?.loc?.end?.line === thisNodeFuncDef?.loc?.end?.line
-        ) {
-          hasCalled = true
-          break
-        }
-      }
-    }
-    if (!hasCalled && thisNodeFuncSymbol) {
-      entryPoints.fclosEntryPoints.set(thisNode.id, thisNodeFuncSymbol)
+  for (const node of callGraph.nodes.values()) {
+    const { funcDef, funcSymbol } = restoreNodeFromReferences(node, astManager, symbolTable)
+    if (!funcDef || !funcSymbol) continue
+    const key = definitionKey(funcDef)
+    if (!key || !calledDefinitions.has(key)) {
+      entryPoints.fclosEntryPoints.set(node.id, funcSymbol)
     }
   }
   const newEntryPointList: any[] = []
@@ -854,7 +837,7 @@ function getFclosEntryPointsUsingCallGraphByTargetNode(
         thisNodeAST &&
         targetNodeAST &&
         callGraph.edges.get(ek)?.sourceNodeId &&
-        !callGraph.edges.get(ek)?.sourceNodeId.includes('entry_point') &&
+        callGraph.edges.get(ek)?.sourceNodeId !== syntheticEntryPointId &&
         targetNodeAST.loc?.sourcefile &&
         targetNodeAST.loc?.start?.line &&
         targetNodeAST.loc?.end?.line &&
