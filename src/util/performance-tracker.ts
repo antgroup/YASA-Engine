@@ -525,8 +525,11 @@ class PerformanceTracker {
         }
       }
     }
-    const incrementalFindingCount = readIncrementalPublicFindingCount(Config.reportDir)
-    if (incrementalFindingCount !== null) findingCount = incrementalFindingCount
+    // 普通扫描复用报告目录时，旧的增量摘要可能仍在磁盘上。
+    if (Config.incrementalRuntime?.cacheDir) {
+      const incrementalFindingCount = readIncrementalPublicFindingCount(Config.reportDir)
+      if (incrementalFindingCount !== null) findingCount = incrementalFindingCount
+    }
 
     let skippedEntryPointCount = 0
     const entryPointMetrics = typeof analyzer?.getEntryPointMetrics === 'function' ? analyzer.getEntryPointMetrics() : []
