@@ -1235,12 +1235,11 @@ class PhpAnalyzer extends Analyzer {
         }
       }
 
+      let evaluatedCallback: { value: any } | undefined
       // --- array_map 特殊处理：调用回调并使用返回值 ---
       if (calleeName === 'array_map' && node.arguments.length >= 2) {
         const callbackArg = node.arguments[0]
-        const arrayArg = node.arguments[1]
         const callbackVal = this.processInstruction(scope, callbackArg, state)
-        const arrayVal = this.processInstruction(scope, arrayArg, state)
 
         let resolvedCallback: any = null
         if (callbackVal?.vtype === 'fclos' && callbackVal.ast?.fdef) {
@@ -1249,6 +1248,11 @@ class PhpAnalyzer extends Analyzer {
           resolvedCallback = this.resolveVariableFunction(scope, callbackVal.value, state)
         }
         if (resolvedCallback) {
+          // 保留首数组的回调模型，但调用回调前仍需按顺序求值后续数组。
+          const arrayVal = this.processInstruction(scope, node.arguments[1], state)
+          for (let i = 2; i < node.arguments.length; i++) {
+            this.processInstruction(scope, node.arguments[i], state)
+          }
           const dummyArgs = [arrayVal]
           const callInfo = { callArgs: this.buildCallArgs(callbackArg, dummyArgs, resolvedCallback) }
           const cbResult = this.executeCall(callbackArg, resolvedCallback, state, scope, callInfo)
@@ -1256,6 +1260,7 @@ class PhpAnalyzer extends Analyzer {
           resultObj.value['0'] = cbResult
           return resultObj
         }
+        evaluatedCallback = { value: callbackVal }
       }
 
       // --- PHP 变量函数解析 ---
@@ -1419,7 +1424,9 @@ class PhpAnalyzer extends Analyzer {
         }
       }
 
-      const res = super.processCallExpression(scope, node, state)
+      const res = evaluatedCallback
+        ? super.processCallWithArguments(scope, node, state, evaluatedCallback)
+        : super.processCallExpression(scope, node, state)
       this._byRefBindings = savedByRefBindings
 
       // --- 返回值常量分析（post-check）---
