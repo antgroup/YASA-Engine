@@ -1051,6 +1051,10 @@ async function dumpAST(apps: any, printf: any) {
     sourceCodeCache.set(app.file, app.content.split(/\n/))
     // eslint-disable-next-line no-await-in-loop
     const ast = Parser.parseSingleFile(app.file, Config, sourceCodeCache)
+    if (!ast) {
+      if (!process.exitCode) setExitCode(ErrorCode.fail_to_parse)
+      return
+    }
     deleteParent(ast)
     if (Config.language !== 'golang') {
       const parseResult = JSON.stringify(ast)
