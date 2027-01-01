@@ -1,4 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports, import/no-commonjs */
+import workerBudget = require('./parser-worker-budget')
+
 const fs = require('fs')
 const path = require('path')
 const os = require('os')
@@ -316,6 +318,22 @@ function buildCallSummaryEffectiveness(analyzer: unknown): Record<string, unknow
   }
 }
 
+/**
+ * Budgeted scans record the selected pool size after cache lookup, including zero for inline parsing.
+ * @param tracker Current scan metrics
+ * @param tracker.parserWorkerCount Pool size selected after AST cache lookup
+ * @returns {number} Effective pool size for budgeted scans or the existing configured value for other scans
+ */
+function parallelWorkerCount(tracker?: { parserWorkerCount?: number }): number {
+  if (workerBudget.usesWorkerBudget(Config)) return tracker?.parserWorkerCount ?? 0
+  if (Config.workerCount > 0) return Config.workerCount
+  try {
+    return workerBudget.autoWorkerCount(os.cpus().length)
+  } catch {
+    return 1
+  }
+}
+
 function generateScanSummary(
   analyzer: any,
   performanceTracker: any,
@@ -341,25 +359,6 @@ function generateScanSummary(
   // 从 constant 文件获取版本号
   const yasaVersion = YASA_VERSION && typeof YASA_VERSION === 'string' ? YASA_VERSION : 'unknown'
 
-  // 计算实际的 worker 数量：如果 Config.workerCount > 0 则使用配置值，否则自动计算
-  let parallelCount = 0
-  if (Config.workerCount && Config.workerCount > 0) {
-    parallelCount = Config.workerCount
-  } else {
-    // 自动计算：min(CPU核心数 * 0.4, 16)
-    try {
-      const cpuCount = os.cpus().length
-      const physicalCores = Math.ceil(cpuCount * 0.4)
-      parallelCount = Math.min(physicalCores, 16)
-      // 确保至少为 1（如果 CPU 核心数很少）
-      if (parallelCount === 0 && cpuCount > 0) {
-        parallelCount = 1
-      }
-    } catch (error) {
-      // 如果获取 CPU 信息失败，使用默认值 1
-      parallelCount = 1
-    }
-  }
   const cgAlgo = Config.cgAlgo || 'unknown'
   const dumpAllCG = Config.dumpAllCG || false
   const dumpAST = Config.dumpAST || false
@@ -396,7 +395,7 @@ function generateScanSummary(
     projectName: getProjectName(projectPath),
     projectPath: projectPath || '',
     yasaVersion,
-    parallelWorkers: parallelCount,
+    parallelWorkers: parallelWorkerCount(performanceTracker),
     cgAlgorithm: cgAlgo,
     dumpAllCG,
     dumpAST,

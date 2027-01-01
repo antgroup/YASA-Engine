@@ -46,6 +46,9 @@ class PerformanceTracker {
     'Execution times 70%/99%/100%',
   ]
 
+  /** File parser pool size selected for this scan. Zero indicates no parser children. */
+  parserWorkerCount = 0
+
   private startTime: number = 0
 
   private enableDetailedInstructionStats: boolean = false
@@ -112,6 +115,7 @@ class PerformanceTracker {
    */
   start(stage?: string): void {
     if (stage === undefined) {
+      this.parserWorkerCount = 0
       if (!this.hasTotalStage) {
         this.startTime = Date.now()
         this.hasTotalStage = true
@@ -1184,6 +1188,7 @@ class PerformanceTracker {
     this.instructionStats.monitoringOverhead = 0
     this.instructionStats.updateStatsOverhead = 0
     this.instructionStats.executionStack = []
+    this.parserWorkerCount = 0
   }
 }
 

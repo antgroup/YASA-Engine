@@ -1,5 +1,7 @@
 /* eslint-disable max-classes-per-file */
 /* eslint-disable complexity */
+import workerBudget = require('../../util/parser-worker-budget')
+
 const fs = require('fs-extra')
 const path = require('path')
 const globby = require('fast-glob')
@@ -10,7 +12,7 @@ const { md5 } = require('../../util/hash-util')
 const Config = require('../../config')
 const logger = require('../../util/logger')(__filename)
 const { performanceTracker } = require('../../util/performance-tracker')
-const { yasaLog } = require('../../util/format-util')
+const { yasaLog, yasaWarning } = require('../../util/format-util')
 const {
   parseFile: parseFileCore,
   processParsedAst: processParsedAstCore,
@@ -24,7 +26,7 @@ const SourceLine = require('../analyzer/common/source-line')
 // ===================== 常量定义 =====================
 const PREPROCESS_PARSE_CODE_STAGE = 'preProcess.parseCode'
 const CPU_COUNT = os.cpus().length
-const DEFAULT_WORKER_COUNT = Math.min(Math.ceil(CPU_COUNT * 0.4), 16)
+const DEFAULT_WORKER_COUNT = workerBudget.autoWorkerCount(CPU_COUNT)
 const MAX_CONCURRENCY = Math.max(CPU_COUNT, 16) * 2
 
 // ================ 语言解析器配置接口 ================
@@ -109,6 +111,29 @@ class ParserRegistry {
 }
 
 // =================== Worker Pool 管理 ===================
+
+/**
+ * Select the worker count before forking. A zero result must bypass WorkerPool's automatic default.
+ * @param pendingFiles Files left after looking up cached ASTs
+ * @returns {number | undefined} Pool size, zero for inline parsing, or undefined for the existing CPU default
+ */
+function selectWorkerCount(pendingFiles: number): number | undefined {
+  if (Config.workerCount > 0) return Config.workerCount
+  if (!workerBudget.usesWorkerBudget(Config)) return undefined
+
+  const count = workerBudget.budgetedWorkerCount(Config.parserWorkerBudget, pendingFiles)
+  if (count === null) {
+    yasaWarning(
+      'parserWorkerBudget requires positive integer totalMB and perWorkerMB values. Parsing in the main process.',
+      PREPROCESS_PARSE_CODE_STAGE
+    )
+    return 0
+  }
+  if (count === 0) {
+    yasaLog('Worker budget below per-worker estimate. Parsing in the main process.', PREPROCESS_PARSE_CODE_STAGE)
+  }
+  return count
+}
 
 /**
  * 智能 Worker 路径解析：使用 child_process.fork 启动子进程
@@ -541,9 +566,10 @@ class BaseParser {
 
   /**
    * 获取或创建 Worker Pool
+   * @param pendingFiles 未命中缓存的文件数
    * @returns {any} Worker Pool 实例
    */
-  private getWorkerPool(): any {
+  private getWorkerPool(pendingFiles: number): any {
     // eslint-disable-next-line sonarjs/no-duplicate-string
     const SINGLE_THREADED_FALLBACK_MSG = 'falling back to single-threaded mode'
     if (!this.workerPool && this.useWorkers) {
@@ -561,7 +587,8 @@ class BaseParser {
 
         // 从配置读取 workerCount：0表示自动计算，>0表示使用设置的值
         const workerCount = Config.workerCount || 0
-        const maxWorkers = workerCount > 0 ? workerCount : undefined
+        const maxWorkers = selectWorkerCount(pendingFiles)
+        if (maxWorkers === 0) return null
         this.workerPool = new WorkerPool(maxWorkers)
 
         const maxWorkersValue = this.workerPool.getMaxWorkers()
@@ -570,6 +597,8 @@ class BaseParser {
         if (workerCount > 0) {
           // 手动设置worker数量
           WORKER_INIT_MESSAGE = `Using ${maxWorkersValue} workers (manually configured)`
+        } else if (workerBudget.usesWorkerBudget(Config)) {
+          WORKER_INIT_MESSAGE = `Using ${maxWorkersValue} workers (automatic, limited by parserWorkerBudget and available CPUs)`
         } else {
           // 自动计算worker数量
           WORKER_INIT_MESSAGE = `Auto-calculated ${maxWorkersValue} workers from ${CPU_COUNT} CPU cores (min(${CPU_COUNT}*0.4,16) = ${maxWorkersValue})`
@@ -1039,6 +1068,7 @@ class BaseParser {
     type FileContent = { file: string; content: string }
     type ParseResult = { file: string; content: string; ast: any }
 
+    performanceTracker.parserWorkerCount = 0
     if (files.length === 0) {
       return []
     }
@@ -1046,11 +1076,12 @@ class BaseParser {
     // 根据文件数量决定使用 Worker 线程还是 Promise 并发解析
     const MIN_FILES_FOR_WORKER = 10
     const shouldUseWorkers = this.useWorkers && files.length >= MIN_FILES_FOR_WORKER
-    const workerPool = shouldUseWorkers ? this.getWorkerPool() : null
+    const workerPool = shouldUseWorkers ? this.getWorkerPool(files.length) : null
 
     let parsedResults: ParseResult[] = []
 
     if (shouldUseWorkers && workerPool) {
+      performanceTracker.parserWorkerCount = workerPool.getMaxWorkers()
       // 使用子进程模式
       const parsePromises = files.map(async (file: FileContent): Promise<ParseResult> => {
         // OOM 降级：累计 2 次非正常退出后，后续文件走主线程

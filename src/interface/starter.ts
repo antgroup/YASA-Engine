@@ -287,6 +287,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   let contextEnvironmentDirExplicitlySet = false
 
   // load the basic configuration from e.g. 'config.json'
+  delete Config.parserWorkerBudget
   resetDataflowCliConfig()
   loadConfig(Config.configFilePath)
   const program = new Command()
