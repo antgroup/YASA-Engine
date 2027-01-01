@@ -26,6 +26,7 @@ const {
 } = require('../../common')
 
 const MemState = require('../../common/memState')
+const { unionAllValues } = require('../../common/memStateBVT')
 const Scope = require('../../common/scope')
 const StateUtil = require('../../../util/state-util')
 const Uuid = require('node-uuid')
@@ -1166,6 +1167,116 @@ class PhpAnalyzer extends Analyzer {
     return super.processNewExpression(scope, node, state)
   }
 
+  private isMatchCall(node: any): boolean {
+    if (node._meta?.synthetic !== true || node.callee?.type !== 'Identifier' || node.callee.name !== 'match') return false
+    const [subject, arms] = node.arguments
+    if (node.arguments.length !== 2 || !subject || arms?.type !== 'TupleExpression') return false
+    return Array.isArray(arms.elements) && arms.elements.every((arm: any) => {
+      if (arm?.type !== 'ObjectExpression' || arm.properties?.length !== 2) return false
+      const [conds, body] = arm.properties
+      return conds?.type === 'ObjectProperty' && conds.key?.name === 'conds' &&
+        conds.value?.type === 'TupleExpression' && Array.isArray(conds.value.elements) &&
+        conds.value.elements.length > 0 && body?.type === 'ObjectProperty' && body.key?.name === 'body' && body.value
+    })
+  }
+
+  // PHP 严格比较区分 int 和 float，但 UAST 将两者都存为 number。
+  private matchLiteralType(value: any): string | undefined {
+    if (value?.vtype !== 'primitive' || value.taint?.isTaintedRec) return
+    const literal = value.ast?.node
+    if (literal?.type !== 'Literal' || literal.value !== value.value) return
+    const { start, end, sourcefile } = literal.loc || {}
+    const lines = this.sourceCodeCache.get(sourcefile)
+    if (!lines || !start || !end || start.line !== end.line) return
+    const raw = lines[start.line - 1]?.slice(start.column - 1, end.column - 1)
+    if (!raw) return
+    if (typeof value.value === 'number') {
+      if (Number(raw) !== value.value) return
+      if (/^(0|[1-9]\d*)$/.test(raw) && Number.isSafeInteger(value.value)) return 'int'
+      if (/^\d+\.\d+$/.test(raw) && Number.isFinite(value.value)) return 'float'
+    } else if (typeof value.value === 'string') {
+      if (/^(['"])[^\\]*\1$/.test(raw) && raw.slice(1, -1) === value.value) return 'string'
+    } else if (typeof value.value === 'boolean' || value.value === null) {
+      if (lines.some(line => /\buse\b.*\bconst\b/i.test(line))) return
+      if (raw.toLowerCase() === String(value.value)) return literal.literalType
+    }
+  }
+
+  // 不能从调用或类型转换的结果反推原字面量。局部变量只接受紧邻的直接赋值。
+  private knownMatchSubject(node: any, value: any): boolean {
+    const [subject, arms] = node.arguments
+    if (subject.type === 'Literal') return true
+    if (subject.type !== 'Identifier') return false
+    if (arms.elements.some((arm: any) =>
+      arm.properties[0].value.elements.some((cond: any) => cond.type !== 'Literal')
+    )) return false
+    const expr = node.parent?.type === 'AssignmentExpression' && node.parent.right === node ? node.parent : node
+    const statement = expr.parent
+    const statements = statement?.parent?.body
+    if (statement?.type !== 'ExpressionStatement' || !Array.isArray(statements)) return false
+    const prev = statements[statements.indexOf(statement) - 1]?.expression
+    return prev?.type === 'AssignmentExpression' && prev.operator === '=' &&
+      prev.left?.type === 'Identifier' && prev.left.name === subject.name &&
+      prev.right?.type === 'Literal' && value?.ast?.node === prev.right
+  }
+
+  private processMatch(scope: any, node: any, state: any): any {
+    const [subject, arms] = node.arguments
+    const value = this.processInstruction(scope, subject, state)
+    if (this._throwSignal) return new UndefinedValue()
+    const lines = this.sourceCodeCache.get(node.loc?.sourcefile)
+    // 动态变量名可能被解析为内部字面量。
+    const dynamic = lines?.slice(node.loc.start.line - 1, node.loc.end.line).some(line => /\$\s*[{$]/.test(line))
+    const type = !dynamic && this.knownMatchSubject(node, value) && this.matchLiteralType(value)
+    const results = []
+    const forks = []
+    let fallback
+    let selected
+    outer: for (const arm of arms.elements) {
+      const [conds, body] = arm.properties
+      if (arm._meta?.default) {
+        fallback = body.value
+        continue
+      }
+      for (const cond of conds.value.elements) {
+        const candidate = this.processInstruction(scope, cond, state)
+        if (this._throwSignal) break outer
+        const other = type && cond.type === 'Literal' && this.matchLiteralType(candidate)
+        if (other) {
+          if (type !== other || value.value !== candidate.value) continue
+          selected = body.value
+          break outer
+        }
+
+        // 未知条件分出命中路径。后续条件及其副作用只在未命中路径上执行。
+        const miss = MemState.cloneScope(scope, state)
+        const pair = MemState.forkStates(state)
+        forks.push({ scopes: [scope, miss], pair, brs: state.brs })
+        const result = this.processInstruction(scope, body.value, pair[0])
+        if (!this._throwSignal) results.push(result)
+        this._throwSignal = false
+        scope = miss
+        state = pair[1]
+      }
+    }
+    const last = selected ?? fallback
+    if (last && !this._throwSignal) {
+      const result = this.processInstruction(scope, last, state)
+      if (!this._throwSignal) results.push(result)
+    }
+    for (const fork of forks.reverse()) MemState.unionValues(fork.scopes, fork.pair, fork.brs)
+    // 没有命中且无 default 时 PHP 抛出 UnhandledMatchError。
+    this._throwSignal = results.length === 0
+    if (this._throwSignal) return new UndefinedValue()
+    // 被调函数或转换表达式可能沿用转换前的字面量。保留其数据，但不据此剪枝。
+    // PHP 的 "0" 也不能交给按 JS 真值处理字面量的 if。
+    if (forks.length === 0 && last?.type === 'Literal' && !dynamic &&
+        this.matchLiteralType(results[0]) && results[0].value !== '0') {
+      return results[0]
+    }
+    return unionAllValues(results, state)
+  }
+
   /**
    * 处理调用表达式：增强基类逻辑，支持 PHP 变量函数、call_user_func、array_map、返回值常量分析
    * 核心原则：特殊 case 单独处理，其余调用委托给 super.processCallExpression 保持完整的污点传播
@@ -1195,6 +1306,8 @@ class PhpAnalyzer extends Analyzer {
         const fclos = this.resolveVariableFunction(scope, calleeName, state)
         if (fclos) return fclos
       }
+
+      if (this.isMatchCall(node)) return this.processMatch(scope, node, state)
 
       // --- call_user_func / call_user_func_array 特殊处理 ---
       if (calleeName === 'call_user_func' || calleeName === 'call_user_func_array') {
