@@ -1140,7 +1140,7 @@ class PerformanceTracker {
    */
   getExecutionStack(): Array<{ startTime: number; nestedTime: number }> {
     if (!this.enableDetailedInstructionStats) return []
-    return this.instructionStats.executionStack
+    return this.instructionStats.executionStack.map((frame) => ({ ...frame }))
   }
 
   /**
