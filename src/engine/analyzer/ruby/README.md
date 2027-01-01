@@ -65,7 +65,10 @@ All project files contribute definitions, independently of load order.
 Literal require paths can link to project files. The analyzer tracks possible
 receiver classes and block definitions to a fixed point, including implicit
 returns, arguments, instance variables and simple accessors. Lookup handles
-lexical namespaces, static mixins and superclass methods. Direct class and
+lexical namespaces, static mixins and superclass methods. Inherited class methods track
+the actual receiver separately from the declaring class. For example,
+`Child.build` calling `new` in an inherited factory produces a Child instance,
+while the graph still points to the original factory definition. Direct class and
 module body declarations using `alias` or literal `alias_method` can refer to
 already indexed methods and local accessors. Dynamic names and aliases that
 depend on a later file's load order may remain unresolved. Definitions in

@@ -9,6 +9,8 @@ export interface Procedure {
   node: RubyCompileUnit | FunctionDefinition
   name: string
   owner: string
+  receiver?: string
+  definition?: Procedure
   file: string
   parent?: Procedure
   variables: Frame
@@ -50,6 +52,10 @@ export class RubyFlow {
   private bases = new Map<string, string>()
   private classes = new Set<string>()
   private fields: Frame = new Map()
+  // Keep graph nodes tied to the source definition, but separate inherited
+  // class method summaries by the actual class on which the method ran.
+  private specializations = new Map<Procedure, Map<string, Procedure>>()
+  private specializedBodies: Procedure[] = []
   private sites = new Map<CallExpression, Call>()
   get calls() {
     return this.sites.values()
@@ -198,9 +204,32 @@ export class RubyFlow {
     while (depth-- > 0 && proc.parent) proc = proc.parent
     return proc.variables
   }
+  private specialize(fn: Procedure, receiver: string): Procedure {
+    if (!receiver.endsWith('.') || fn.owner === receiver || !fn.owner.endsWith('.')) return fn
+    let byClass = this.specializations.get(fn)
+    if (!byClass) {
+      byClass = new Map()
+      this.specializations.set(fn, byClass)
+    }
+    let context = byClass.get(receiver)
+    if (!context) {
+      context = {
+        ...fn,
+        receiver,
+        definition: fn,
+        variables: new Map(),
+        result: new Set(),
+        parent: fn.parent ? this.specialize(fn.parent, receiver) : undefined,
+      }
+      byClass.set(receiver, context)
+      this.specializedBodies.push(context)
+      this.changed = true
+    }
+    return context
+  }
   private read(proc: Procedure, name: string): Values {
-    if (name === 'self') return new Set([proc.owner])
-    if (name.startsWith('@')) return slot(this.fields, proc.owner + name)
+    if (name === 'self') return new Set([proc.receiver ?? proc.owner])
+    if (name.startsWith('@')) return slot(this.fields, (proc.receiver ?? proc.owner) + name)
     const klass = this.resolveClass(name, proc.owner)
     if (this.classes.has(klass)) return new Set([klass + '.'])
     return proc.variables.get(name) ?? (proc.parent ? this.read(proc.parent, name) : new Set<Value>())
@@ -208,7 +237,7 @@ export class RubyFlow {
   private invoke(site: CallExpression, caller: Procedure): Values {
     let edge = this.sites.get(site)
     if (!edge) {
-      edge = { site, caller, targets: new Set() }
+      edge = { site, caller: caller.definition ?? caller, targets: new Set() }
       this.sites.set(site, edge)
     }
     const callee = site.callee
@@ -225,8 +254,7 @@ export class RubyFlow {
     })
     let block = site._meta.block ? args.pop() : undefined
     const result: Values = new Set()
-    let receivers =
-      callee.type === 'MemberAccess' ? this.evaluate(callee.object, caller) : new Set<Value>([caller.owner])
+    let receivers = callee.type === 'MemberAccess' ? this.evaluate(callee.object, caller) : this.read(caller, 'self')
     if (callee.type === 'Identifier') {
       if (name === 'yield') receivers = this.read(caller, '<block>')
       if (name === 'super') {
@@ -250,9 +278,11 @@ export class RubyFlow {
         return result
       }
     }
+    // Graph edges accumulate across contexts; only consume the current dispatch here.
+    const dispatch = new Set<Procedure>()
     for (const value of receivers) {
       if (typeof value !== 'string') {
-        if (name === 'yield' || name === 'call' || name === '[]') edge.targets.add(value)
+        if (name === 'yield' || name === 'call' || name === '[]') dispatch.add(value)
         continue
       }
       const reader = this.readers.get(value + name)
@@ -267,10 +297,15 @@ export class RubyFlow {
       if (name === 'new' && value.endsWith('.')) {
         const instance = value.slice(0, -1) + '#'
         result.add(instance)
-        for (const fn of this.lookup(instance, 'initialize') ?? []) edge.targets.add(fn)
-      } else for (const fn of this.lookup(value, name) ?? []) edge.targets.add(fn)
+        for (const fn of this.lookup(instance, 'initialize') ?? []) dispatch.add(fn)
+      } else {
+        const isSuper = callee.type === 'Identifier' && callee.name === 'super'
+        const actual = isSuper ? (caller.receiver ?? caller.owner) : value
+        for (const fn of this.lookup(value, name) ?? []) dispatch.add(this.specialize(fn, actual))
+      }
     }
-    for (const fn of edge.targets) {
+    for (const fn of dispatch) {
+      edge.targets.add(fn.definition ?? fn)
       if (fn.node.type !== 'FunctionDefinition') continue
       fn.node.parameters.forEach((param, i) => {
         const kind = param._meta.parameter
@@ -300,7 +335,7 @@ export class RubyFlow {
         return this.read(proc, n.name)
       case 'FunctionDefinition': {
         const fn = this.blocks.get(n)
-        return new Set(fn ? [fn] : [])
+        return new Set(fn ? [proc.receiver ? this.specialize(fn, proc.receiver) : fn] : [])
       }
       case 'ClassDefinition':
         this.sequence(n.body, proc)
@@ -346,7 +381,7 @@ export class RubyFlow {
           id = identifier(n.left)
         if (id) {
           const frame = this.lexicalFrame(proc, n.left._meta.depth ?? 0)
-          const target = id.startsWith('@') ? slot(this.fields, proc.owner + id) : slot(frame, id)
+          const target = id.startsWith('@') ? slot(this.fields, (proc.receiver ?? proc.owner) + id) : slot(frame, id)
           this.merge(target, value)
           if (n._meta.rubyAssignment === '||=' || n._meta.rubyAssignment === '&&=') return target
         }
@@ -359,7 +394,7 @@ export class RubyFlow {
     do {
       this.changed = false
       for (const mod of this.modules.values()) if (mod.node.type === 'CompileUnit') this.sequence(mod.node.body, mod)
-      for (const fn of this.functions)
+      for (const fn of [...this.functions, ...this.specializedBodies])
         if (fn.node.type === 'FunctionDefinition') {
           for (const p of fn.node.parameters)
             if (p.init) this.merge(slot(fn.variables, identifier(p.id)), this.evaluate(p.init, fn))

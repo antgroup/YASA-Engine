@@ -178,3 +178,33 @@ describe('Ruby static method aliases', () => {
     assert.deepEqual(edges, ['0.rb -> M#has_key?'])
   })
 })
+
+describe('Inherited Ruby class method receivers', () => {
+  it('keeps implicit new bound to the subclass across a helper call', () => {
+    const edges = analyze(
+      'class List;def self.cons; new;end;def self.wrap;cons;end;end;class Scope < List;def path;end;end;Scope.wrap.path'
+    )
+    assert.ok(edges.includes('0.rb -> Scope#path'))
+  })
+  it('does not propagate one subclass result into its sibling or parent', () => {
+    const edges = analyze(
+      'class A;def self.build;self.new;end;end;class B < A;def only_b;end;end;class C < A;end; B.build.only_b; C.build.only_b; A.build.only_b'
+    )
+    assert.equal(edges.filter((edge) => edge.endsWith(' -> B#only_b')).length, 1)
+  })
+  it('keeps the lookup origin of super distinct from the runtime self', () => {
+    const edges = analyze(
+      'class A;def self.build;new;end;end;class B < A;def self.build;super;end;end;class C < B;def run;end;end;C.build.run'
+    )
+    assert.ok(edges.includes('0.rb -> C#run'))
+    assert.ok(edges.includes('B.build -> A.build'))
+  })
+  it('does not reinterpret an explicitly named base class as self', () => {
+    const edges = analyze('class A;def self.make;A.new;end;end;class B < A;def run;end;end;B.make.run')
+    assert.ok(!edges.includes('0.rb -> B#run'))
+  })
+  it('retains self in an inherited factory block', () => {
+    const edges = analyze('class A;def self.build; f=-> {new}; f.call;end;end;class B < A;def run;end;end;B.build.run')
+    assert.ok(edges.includes('0.rb -> B#run'))
+  })
+})
