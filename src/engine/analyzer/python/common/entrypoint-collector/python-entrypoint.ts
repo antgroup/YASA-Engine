@@ -1,5 +1,6 @@
 const { findFlaskEntryPointAndSource } = require('../../flask/entrypoint-collector/flask-default-entrypoint')
 const { findFastApiEntryPointAndSource } = require('../../fastapi/entrypoint-collector/fastapi-entrypoint')
+const { findAiohttpEntryPointAndSource } = require('../../aiohttp/entrypoint-collector/aiohttp-entrypoint')
 const {
   findInferenceAiStudioTplEntryPointAndSource,
   findInferenceTritonEntryPointAndSource,
@@ -108,6 +109,14 @@ const { tornadoEntryPointArray, tornadoEntryPointSourceArray } = findTornadoEntr
   }
   if (tornadoEntryPointSourceArray) {
     pyFcEntryPointSourceArray.push(...tornadoEntryPointSourceArray)
+  }
+
+  const { aiohttpEntryPointArray, aiohttpEntryPointSourceArray } = findAiohttpEntryPointAndSource(filenameAstObj, dir)
+  if (aiohttpEntryPointArray) {
+    pyFcEntryPointArray.push(...aiohttpEntryPointArray)
+  }
+  if (aiohttpEntryPointSourceArray) {
+    pyFcEntryPointSourceArray.push(...aiohttpEntryPointSourceArray)
   }
 
   const { gradioEntryPointArray, gradioEntryPointSourceArray } = findGradioEntryPointAndSource(filenameAstObj, dir)
