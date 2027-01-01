@@ -49,6 +49,61 @@ const { handleException } = require('../../common/exception-handler')
 const constValue = require('../../../../util/constant')
 const config = require('../../../../config')
 
+// Only require() treats a local directory's package.json as an entry point.
+function resolveCommonJsDirectory(directory: string, root: string, request: string): string | undefined {
+  const extensions = ['.js', '.json', '.ts', '.mjs', '.cjs']
+  const inside = (base: string, file: string) => {
+    const relative = path.relative(base, file)
+    return !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)
+  }
+  if (!inside(root, directory)) return
+  let realRoot: string
+  try {
+    realRoot = fs.realpathSync(root)
+  } catch {
+    return
+  }
+  const isFile = (file: string) => {
+    try {
+      return inside(root, file) && fs.statSync(file).isFile() && inside(realRoot, fs.realpathSync(file))
+    } catch {
+      return false
+    }
+  }
+  const withExtension = (base: string) => extensions.map(ext => base + ext).find(isFile)
+
+  // require('./pkg') tries a sibling file first, whereas require('./pkg/') forces a directory.
+  if (!/[\\/]$/.test(request) && !/(^|[\\/])\.{1,2}$/.test(request)) {
+    const sibling = withExtension(directory)
+    if (sibling) return sibling
+  }
+
+  try {
+    if (!inside(realRoot, fs.realpathSync(directory))) return
+  } catch {
+    return
+  }
+  const manifest = path.join(directory, 'package.json')
+  if (isFile(manifest)) {
+    try {
+      const main = JSON.parse(fs.readFileSync(manifest, 'utf8').replace(/^\uFEFF/, ''))?.main
+      if (typeof main === 'string' && main && !path.win32.parse(main).root && !main.includes('\0')) {
+        const target = path.resolve(directory, main)
+        if (inside(root, target) && target !== directory) {
+          if (extensions.includes(path.extname(target)) && isFile(target)) return target
+          // Node tries an index here, without following a second package.json.
+          const entry = withExtension(target) || withExtension(path.join(target, 'index'))
+          if (entry) return entry
+        }
+      }
+    } catch {
+      // A malformed or unreadable manifest must not abort static analysis.
+    }
+  }
+  const index = globby.sync('(i|I)ndex.(js|ts|mjs|cjs)', { cwd: directory, caseSensitiveMatch: false })
+  return index.map((file: string) => path.join(directory, file)).find(isFile)
+}
+
 /**
  *
  */
@@ -887,7 +942,7 @@ class JsAnalyzer extends Analyzer {
    * @param state
    * @returns {*}
    */
-  processImportDirect(scope: Scope, node: any, state: State): Value {
+  processImportDirect(scope: Scope, node: any, state: State, commonJS = false): Value {
     if (node?.from) {
       node = node.from
     }
@@ -916,8 +971,12 @@ class JsAnalyzer extends Analyzer {
     }
 
     let pathname = path.resolve(path.dirname(sourcefile.toString()), fname)
-    // handle ext
-    if (!fs.existsSync(pathname) || !fs.statSync(pathname).isFile()) {
+    const localRequire = commonJS && /^\.{1,2}([\\/]|$)/.test(fname) && this.options?.maindir && !this.options.single
+    if (localRequire && fs.existsSync(pathname) && fs.statSync(pathname).isDirectory()) {
+      const entry = resolveCommonJsDirectory(pathname, this.options.maindir, fname)
+      if (!entry) return this.loadPredefinedModule(scope, pathname, node, state)
+      pathname = entry
+    } else if (!fs.existsSync(pathname) || !fs.statSync(pathname).isFile()) {
       let isExist = false
       let cwd
       let filename
