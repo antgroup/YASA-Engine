@@ -323,7 +323,8 @@ class PerformanceTracker {
           startTime = Date.now()
         },
         end: () => {
-          if (startTime === null) {
+          // 重置前拿到的计时器不能把耗时写入新一轮的同名阶段。
+          if (startTime === null || this.timers.get(stage) !== timer) {
             return
           }
           const elapsed = Date.now() - startTime
@@ -333,9 +334,7 @@ class PerformanceTracker {
           stageData.hasRecorded = true
 
           // 如果正在 start/end 计时，停止计时并转换为 record 模式
-          if (stageData.currentStartTime > 0) {
-            stageData.currentStartTime = 0
-          }
+          stageData.currentStartTime = 0
 
           if (stageData.startTime === 0) {
             stageData.startTime = startTime
@@ -1171,10 +1170,13 @@ class PerformanceTracker {
     this.instructionStats.instructionNetTimes.get(locationKey)!.push(netExecutionTime)
   }
 
-  /** 重置所有计时器 */
+  /** 清除本轮计时和分析概览，保留详细统计开关。 */
   reset(): void {
     this.startTime = 0
     this.hasTotalStage = false
+    this.hasLoggedPerformance = false
+    this.cachedAnalysisOverview = null
+    this.timers.clear()
     this.stages = {}
     this.instructionStats.instructionTimes.clear()
     this.instructionStats.instructionCounts.clear()
