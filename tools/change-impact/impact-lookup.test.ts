@@ -346,6 +346,70 @@ describe('ManualChangeImpactCases', () => {
     assert.strictEqual(new Set(epIds(result)).size, epIds(result).length)
   })
 
+  it('matches dot-prefixed project paths without mutating the change', () => {
+    const change = Object.freeze({ file: './src/routes/a.ts', startLine: 15, endLine: 15 })
+    assertCase([change], ['EP_A'], 'entrypoint_body: ./src/routes/a.ts:15-15')
+    assert.deepStrictEqual(epIds(runLookup(dbPath, [{ ...change, file: './other/a.ts' }])), [])
+  })
+
+  it('matches Windows relative paths for both direct and expanded evidence', () => {
+    const file = path.win32.join('src', 'routes', 'a.ts')
+    assertCase([{ file, startLine: 15, endLine: 15 }], ['EP_A'], 'entrypoint_body:')
+    const helper = '.\\' + path.win32.join('src', 'lib', 'helper.ts')
+    const result = runLookup(dbPath, [{ file: helper, startLine: 52, endLine: 52 }])
+    assert.strictEqual(result.stats.enclosing_function_dirty_ranges, 1)
+    assert.deepStrictEqual(epIds(result), ['EP_C', 'EP_M'])
+  })
+
+  it('prefers a stored literal backslash even outside its line range', () => {
+    const file = path.win32.join('src', 'routes', 'a.ts')
+    const db = new Database(dbPath)
+    try {
+      db.prepare('UPDATE entrypoints SET file = ?, start_line = 20 WHERE ep_id = ?').run(file, 'EP_B')
+    } finally {
+      db.close()
+    }
+    assertCase([{ file, startLine: 21, endLine: 21 }], ['EP_B'], 'entrypoint_body:')
+    assert.deepStrictEqual(epIds(runLookup(dbPath, [{ file, startLine: 15, endLine: 15 }])), [])
+    assertCase([{ file: './' + file, startLine: 21, endLine: 21 }], ['EP_B'], 'entrypoint_body:')
+  })
+
+  it('keeps an existing Windows suffix match ahead of the slash spelling', () => {
+    const file = path.win32.join('src', 'routes', 'a.ts')
+    const db = new Database(dbPath)
+    try {
+      db.prepare('UPDATE entrypoints SET file = ? WHERE ep_id = ?').run(path.win32.join('C:\\repo', file), 'EP_B')
+    } finally {
+      db.close()
+    }
+    assertCase([{ file, startLine: 15, endLine: 15 }], ['EP_B'], 'entrypoint_body:')
+  })
+
+  it('reads line ranges from accessors on the change prototype', () => {
+    class Edit implements Change {
+      file = 'src/routes/a.ts'
+      get startLine() {
+        return 15
+      }
+      get endLine() {
+        return 15
+      }
+    }
+    assertCase([new Edit()], ['EP_A'], 'entrypoint_body:')
+  })
+
+  it('does not introduce matches solely through LIKE patterns or case folding', () => {
+    for (const file of ['./%', './src/routes/_.ts', './Src/routes/a.ts', './not-src/routes/a.ts']) {
+      assert.deepStrictEqual(epIds(runLookup(dbPath, [{ file, startLine: 15, endLine: 15 }])), [], file)
+    }
+  })
+
+  it('does not turn roots or parent paths into project-relative matches', () => {
+    for (const file of ['./', '.\\', 'C:\\src\\routes\\a.ts', '\\src\\routes\\a.ts', 'other/../src/routes/a.ts']) {
+      assert.deepStrictEqual(epIds(runLookup(dbPath, [{ file, startLine: 15, endLine: 15 }])), [], file)
+    }
+  })
+
   it('added entrypoint file multi-line change', () => {
     assertCase(
       [{ file: 'src/routes/new.ts', startLine: 1, endLine: 120 }],
