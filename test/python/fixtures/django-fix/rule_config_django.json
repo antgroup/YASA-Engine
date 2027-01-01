@@ -1,0 +1,18 @@
+[
+  {
+    "checkerIds": [
+      "taint_flow_python_django_input"
+    ],
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "fsig": "os.system",
+          "args": [
+            "0"
+          ],
+          "attribute": "PythonCommandInjection"
+        }
+      ]
+    }
+  }
+]
