@@ -1,0 +1,104 @@
+[
+  {
+    "checkerIds": ["taint_flow_python_sanic_input"],
+    "sinks": {
+      "FuncCallTaintSink": [
+        {
+          "args": ["0"],
+          "attribute": "PythonCodeExec",
+          "fsig": "eval"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCodeExec",
+          "fsig": "exec"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "os.system"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "os.popen"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.call"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.run"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.Popen"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonCommandInjection",
+          "fsig": "subprocess.check_output"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "cursor.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "session.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "engine.execute"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSqlInjection",
+          "fsig": "db.execute_sql"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "open"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "fsig": "requests.get"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "fsig": "requests.post"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonSSRF",
+          "fsig": "urllib.request.urlopen"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "pickle.loads"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "yaml.load"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "Template.render"
+        }
+      ]
+    }
+  }
+]
