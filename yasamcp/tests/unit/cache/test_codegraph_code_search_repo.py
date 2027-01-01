@@ -160,8 +160,16 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
         "import_nodes_by_file",
         "import_nodes_by_file_suffix",
     }
+    callee_templates = {
+        "callee_type_nodes_by_fqn",
+        "callee_type_nodes_by_short_name",
+        "callee_direct_subtypes_by_target_id",
+        "callee_methods_by_owner_and_name",
+        "callee_method_nodes_by_fqn",
+        "callee_method_nodes_by_suffix",
+    }
     assert set(repository._statements) == (
-        generic_templates | interface_templates | import_templates
+        generic_templates | interface_templates | import_templates | callee_templates
     )
     assert all(
         repository._statements[name].count("{conditions}") == 1
@@ -169,7 +177,7 @@ def test_named_sql_loader_has_expected_semantic_templates(repository: CodeGraphA
     )
     assert all(
         "{conditions}" not in repository._statements[name]
-        for name in interface_templates | import_templates
+        for name in interface_templates | import_templates | callee_templates
     )
 
 

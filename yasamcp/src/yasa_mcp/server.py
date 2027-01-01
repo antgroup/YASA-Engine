@@ -13,13 +13,19 @@ from yasa_mcp.core.cache_manager import set_project_cache_dir
 from yasa_mcp.core.context_manager import get_project_context
 from yasa_mcp.config import log_config
 from yasa_mcp.config import global_config
-from yasa_mcp.service import code_search_service, callgraph_service, authscan_service
+from yasa_mcp.service import (
+    code_search_service,
+    callgraph_service,
+    authscan_service,
+    method_callees_service,
+)
 from yasa_mcp.service.models import (
     YasaMcpResults,
     GetClassDefOutput,
     GetFunctionDefOutput,
     GetFileContentByKeywordOutput,
     GetCallGraphOutput,
+    FindCalleesByMethodOutput,
     GetFunctionDefByFunctionCallOutput,
     GetFunctionReferenceOutput,
     ImportResult,
@@ -413,6 +419,71 @@ async def get_api_by_name(
         use_regex=use_regex,
         max_results=max_results,
         max_output_tokens=max_output_tokens,
+    )
+
+
+@mcp.tool()
+async def find_callees_by_method_name(
+    ctx: Context,
+    repository_path: Annotated[
+        str,
+        Field(
+            description="仓库本地绝对路径（必填）；若尚未生成分析缓存，会提示先通过 yasamcp init 初始化"
+        ),
+    ],
+    method_full_name: Annotated[
+        str,
+        Field(
+            description="调用方法的全限定名，例如 com.example.service.UserService.getUserOrThrow 或 com.example.service::UserService::getUserOrThrow"
+        ),
+    ],
+    parameter_types: Annotated[
+        list[str] | str | None,
+        Field(
+            description="可选形参类型列表，用于重载消歧，例如 [\"java.lang.Long\"] 或 [\"String\", \"int\"]"
+        ),
+    ] = None,
+    resolve_polymorphic: Annotated[
+        bool,
+        Field(
+            description="是否把接口/抽象类调用展开为所有具体实现方法，默认 true"
+        ),
+    ] = True,
+    include_jdk_calls: Annotated[
+        bool,
+        Field(
+            description="是否包含 java.* / javax.* 等 JDK 标准库调用，默认 false"
+        ),
+    ] = False,
+    max_depth: Annotated[
+        int,
+        Field(
+            description="最大正向调用展开深度，默认 1（仅直接被调方法）"
+        ),
+    ] = 1,
+) -> FindCalleesByMethodOutput:
+    """正向查询方法体内直接（或按 max_depth 展开）调用到的所有下游方法（callee）。
+
+    正确处理实例调用、静态调用、构造器调用、方法引用与链式调用，跳过未实际触发的
+    lambda / 方法引用，并支持按继承索引展开接口/抽象类的全部具体实现。
+
+    输入参数:
+        - repository_path: 仓库本地绝对路径（必填）
+        - method_full_name: 调用方法的全限定名（必填）
+        - parameter_types: 形参类型列表（可选，用于重载消歧）
+        - resolve_polymorphic: 是否展开接口/抽象类多态实现，默认 true
+        - include_jdk_calls: 是否包含 JDK 标准库调用，默认 false
+        - max_depth: 最大展开深度，默认 1
+    """
+    context = get_project_context(repository_path)
+    context.set_default_task()
+    return await method_callees_service.find_callees_by_method_name(
+        context=context,
+        method_full_name=method_full_name,
+        parameter_types=parameter_types,
+        resolve_polymorphic=resolve_polymorphic,
+        include_jdk_calls=include_jdk_calls,
+        max_depth=max_depth,
     )
 
 
