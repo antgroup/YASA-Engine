@@ -885,6 +885,13 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "page.goto"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "NodejsTemplateInjection",
