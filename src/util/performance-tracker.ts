@@ -514,14 +514,22 @@ class PerformanceTracker {
       }
     }
 
-    // 获取 findings 数量（只统计 taintflow，不包括 callgraph）
+    // 内存护栏刷盘后会清空当前批次，已导出的结果只在 SARIF 累积器里计一次。
     let findingCount = 0
-    if (analyzer?.checkerManager?.resultManager) {
-      const findings = analyzer.checkerManager.resultManager.getFindings?.() || {}
-      // 只统计实际的 findings，排除 callgraph（callgraph 是调用图数据，不是 findings）
-      for (const key in findings) {
+    const resultManager = analyzer?.checkerManager?.resultManager
+    if (resultManager) {
+      const findings = resultManager.getFindings?.() || {}
+      for (const key of Object.keys(findings)) {
         if (key !== 'callgraph' && Array.isArray(findings[key])) {
           findingCount += findings[key].length
+        }
+      }
+      const reports = resultManager.sarifResultsAccumulator ?? {}
+      for (const key of Object.keys(reports)) {
+        const runs = reports[key]?.runs
+        if (key === 'callgraph' || !Array.isArray(runs)) continue
+        for (const run of runs) {
+          if (Array.isArray(run?.results)) findingCount += run.results.length
         }
       }
     }
