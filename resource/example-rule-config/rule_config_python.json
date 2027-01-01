@@ -259,6 +259,11 @@
           "scopeFunc": "all"
         },
         {
+          "path": "query_string",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
           "path": "cookies",
           "scopeFile": "all",
           "scopeFunc": "all"
@@ -320,6 +325,11 @@
         },
         {
           "path": "path_params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "query_string",
           "scopeFile": "all",
           "scopeFunc": "all"
         },
@@ -569,6 +579,16 @@
         },
         {
           "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "sanic.response.file"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "sanic.response.file_stream"
+        },
+        {
+          "args": ["*"],
           "attribute": "PythonSSRF",
           "fsig": "requests.get"
         },
@@ -611,6 +631,11 @@
           "args": ["*"],
           "attribute": "PythonXSS",
           "fsig": "fastapi.responses.HTMLResponse"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonXSS",
+          "fsig": "sanic.response.html"
         },
         {
           "args": ["*"],
@@ -661,6 +686,21 @@
           "args": ["*"],
           "attribute": "PythonResponseWrite",
           "fsig": "django.http.HttpResponse"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonResponseWrite",
+          "fsig": "sanic.response.raw"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonResponseWrite",
+          "fsig": "sanic.response.text"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonOpenRedirect",
+          "fsig": "sanic.response.redirect"
         },
         {
           "args": ["*"],
