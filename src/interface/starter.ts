@@ -288,6 +288,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
 
   // load the basic configuration from e.g. 'config.json'
   resetDataflowCliConfig()
+  // File detection and --single only apply to the current invocation.
+  delete Config.single
   loadConfig(Config.configFilePath)
   const program = new Command()
   let reportPath = ''
