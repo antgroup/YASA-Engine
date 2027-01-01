@@ -397,19 +397,24 @@ class TaintOutputStrategy extends OutputStrategy {
     let reportFilePath
     if (resultManager) {
       const allFindings = resultManager.getFindings()
-      let taintFindings = allFindings[TaintOutputStrategy.outputStrategyId]
-      const rawFindingCount = Array.isArray(taintFindings) ? taintFindings.length : 0
-      let callgraphFindings
-      if (taintFindings) {
+      const taintCategory = allFindings[TaintOutputStrategy.outputStrategyId]
+      // 内存护栏会在写入检查点后清空当前批次，不能用空报告覆盖本次扫描的累积结果。
+      if (!taintCategory?.length && resultManager.sarifResultsAccumulator?.[TaintOutputStrategy.outputStrategyId]) {
+        return undefined
+      }
+      // 污点检查的空结果也应替换上次扫描的报告，不依赖其他类别是否有结果。
+      let taintFindings = taintCategory ?? []
+      if (Array.isArray(taintFindings)) {
+        const rawFindingCount = taintFindings.length
         const dedupStartedAt = Date.now()
         const deduped = dedupBySourceSinkShortestTrace(taintFindings as TaintFinding[])
         logger.info(`[outputFindings] strategy=taintflow phase=dedup raw=${rawFindingCount} output=${deduped.length} elapsed=${Date.now() - dedupStartedAt}ms`)
-        allFindings[TaintOutputStrategy.outputStrategyId] = deduped
+        if (taintCategory) allFindings[TaintOutputStrategy.outputStrategyId] = deduped
         taintFindings = deduped
         if (printf) {
           TaintFindingUtil.outputCheckerResultToConsole(taintFindings, printf)
         }
-        callgraphFindings = allFindings[CallgraphOutputStrategy.outputStrategyId]
+        const callgraphFindings = allFindings[CallgraphOutputStrategy.outputStrategyId]
         const sarifStartedAt = Date.now()
         const results = this.getTaintFlowAsSarif(taintFindings, callgraphFindings)
         const sarifElapsed = Date.now() - sarifStartedAt
