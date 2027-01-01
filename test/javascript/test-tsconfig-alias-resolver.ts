@@ -100,6 +100,47 @@ describe('TypeScriptAliasResolver', () => {
     assert.strictEqual(resolver?.resolveScannedModulePath('linked/util', modules), undefined)
   })
 
+  it('prefers scanned TypeScript sources for emitted .js imports', () => {
+    const root = createProject({ compilerOptions: { baseUrl: '.', paths: { 'x/*': ['src/*'] } } })
+    const resolver = TypeScriptAliasResolver.load(root)
+    const file = (name: string) => path.join(root, 'src', name)
+    const modules = new Map(['only.ts', 'both.ts', 'both.js', 'pure.js'].map((name) => [file(name), {}]))
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/only.js', modules), file('only.ts'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/both.js', modules), file('both.ts'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/pure.js', modules), file('pure.js'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('src/both.js', modules), file('both.ts'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/only.mjs', modules), undefined)
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/missing.js', modules), undefined)
+  })
+
+  it('searches mapped sources before JS fallback but honors explicit .js targets', () => {
+    const paths = { 'x/*': ['first/*', 'second/*'], 'js/*': ['first/*.js'] }
+    const root = createProject({ compilerOptions: { paths } })
+    const resolver = TypeScriptAliasResolver.load(root)
+    const js = path.join(root, 'first/util.js')
+    const ts = path.join(root, 'second/util.ts')
+    const modules = new Map([[js, {}], [ts, {}]])
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/util.js', modules), ts)
+    modules.set(path.join(root, 'first/util.ts'), {})
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/util.js', modules), path.join(root, 'first/util.ts'))
+    assert.strictEqual(resolver?.resolveScannedModulePath('js/util', modules), js)
+    modules.delete(js)
+    assert.strictEqual(resolver?.resolveScannedModulePath('js/util', modules), path.join(root, 'first/util.ts'))
+  })
+
+  it('keeps JS fallback order when a later mapping has an explicit .js suffix', () => {
+    const paths = { 'x/*': ['first/*', 'second/*', 'missing/*.js'] }
+    const root = createProject({ compilerOptions: { paths } })
+    const resolver = TypeScriptAliasResolver.load(root)
+    const first = path.join(root, 'first/util.mjs/index.js')
+    const second = path.join(root, 'second/util.mjs')
+    const modules = new Map([[first, {}], [second, {}]])
+
+    assert.strictEqual(resolver?.resolveScannedModulePath('x/util.mjs', modules), first)
+  })
+
   it('returns undefined for unresolved bare specifiers so callers preserve third-party fallback', () => {
     const root = createProject({ compilerOptions: { baseUrl: './app' } })
     const resolver = TypeScriptAliasResolver.load(root)
