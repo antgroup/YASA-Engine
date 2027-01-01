@@ -1,0 +1,65 @@
+[
+  {
+    "checkerIds": ["taint_flow_nestjs_input"],
+    "sources": {
+      "TaintSource": [
+        { "path": "req.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.cookies", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.url", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.originalUrl", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.file", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "req.files", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.query", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.params", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.body", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.headers", "scopeFile": "all", "scopeFunc": "all" },
+        { "path": "request.cookies", "scopeFile": "all", "scopeFunc": "all" }
+      ]
+    },
+    "sinks": {
+      "FuncCallTaintSink": [
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "child_process.exec" },
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "child_process.execSync" },
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "child_process.spawn" },
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "child_process.spawnSync" },
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "exec" },
+        { "args": ["0"], "attribute": "NodejsCommandInjection", "fsig": "execSync" },
+        { "args": ["0"], "attribute": "NodejsCodeExec", "fsig": "eval" },
+        { "args": ["0"], "attribute": "NodejsCodeExec", "fsig": "vm.runInNewContext" },
+        { "args": ["0"], "attribute": "NodejsCodeExec", "fsig": "vm.runInContext" },
+        { "args": ["0"], "attribute": "NodejsCodeExec", "fsig": "vm.runInThisContext" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "sequelize.query" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "prisma.$queryRawUnsafe" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "prisma.$executeRawUnsafe" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "connection.query" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "dataSource.query" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "entityManager.query" },
+        { "args": ["0"], "attribute": "NodejsSqlInjection", "fsig": "knex.raw" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "fs.readFileSync" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "fs.readFile" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "fs.writeFileSync" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "fs.createReadStream" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "res.sendFile" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "response.sendFile" },
+        { "args": ["0"], "attribute": "NodejsPathTraversal", "fsig": "reply.sendFile" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "axios" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "axios.get" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "axios.post" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "httpService.get" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "httpService.post" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "httpService.axiosRef.get" },
+        { "args": ["0"], "attribute": "NodejsSSRF", "fsig": "fetch" },
+        { "args": ["0"], "attribute": "NodejsOpenRedirect", "fsig": "res.redirect" },
+        { "args": ["0"], "attribute": "NodejsOpenRedirect", "fsig": "response.redirect" },
+        { "args": ["0"], "attribute": "NodejsOpenRedirect", "fsig": "reply.redirect" },
+        { "args": ["0"], "attribute": "NodejsTemplateInjection", "fsig": "ejs.render" },
+        { "args": ["0"], "attribute": "NodejsTemplateInjection", "fsig": "pug.renderFile" },
+        { "args": ["0"], "attribute": "NodejsTemplateInjection", "fsig": "handlebars.compile" },
+        { "args": ["0"], "attribute": "NodejsModuleDeserialize", "fsig": "node-serialize.unserialize" }
+      ]
+    }
+  }
+]
