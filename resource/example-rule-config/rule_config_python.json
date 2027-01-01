@@ -385,6 +385,31 @@
         {
           "args": ["0"],
           "attribute": "PythonDeserialization",
+          "fsig": "pickle.load"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "cloudpickle.loads"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "dill.loads"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "joblib.load"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
+          "fsig": "torch.load"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonDeserialization",
           "fsig": "yaml.load"
         },
         {
@@ -430,6 +455,16 @@
         {
           "args": ["0"],
           "attribute": "PythonCommandExec",
+          "fsig": "subprocess.check_output"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
+          "fsig": "subprocess.check_call"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonCommandExec",
           "fsig": "os.execl"
         },
         {
@@ -471,6 +506,11 @@
           "args": ["0"],
           "attribute": "PythonTemplateInjection",
           "fsig": "flask.render_template"
+        },
+        {
+          "args": ["0"],
+          "attribute": "PythonTemplateInjection",
+          "fsig": "flask.render_template_string"
         },
         {
           "args": ["*"],
@@ -550,6 +590,16 @@
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
+          "fsig": "shutil.copy"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "shutil.rmtree"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
           "fsig": "os.rename"
         },
         {
@@ -560,7 +610,17 @@
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
+          "fsig": "os.unlink"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
           "fsig": "Flask.send_from_directory"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "flask.send_file"
         },
         {
           "args": ["*"],
