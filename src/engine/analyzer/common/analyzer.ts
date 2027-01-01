@@ -2976,6 +2976,16 @@ class Analyzer extends BaseAnalyzer {
    * @param state
    */
   processCallExpression(scope: ScopeType, node: CallExpression, state: State): any {
+    return this.processCallWithArguments(scope, node, state)
+  }
+
+  // A language-specific handler may have evaluated the first argument before falling back.
+  protected processCallWithArguments(
+    scope: ScopeType,
+    node: CallExpression,
+    state: State,
+    firstArg?: { value: any }
+  ): any {
     /* { callee,
         arguments,
       }
@@ -3001,8 +3011,9 @@ class Analyzer extends BaseAnalyzer {
     // prepare the function arguments
     let argvalues = []
     let same_args = true // minor optimization to save memory
-    for (const arg of node.arguments) {
-      let argv = this.processInstruction(scope, arg, state)
+    for (let i = 0; i < node.arguments.length; i++) {
+      const arg = node.arguments[i]
+      let argv = i === 0 && firstArg ? firstArg.value : this.processInstruction(scope, arg, state)
       // 处理参数是 箭头函数或匿名函数
       // 参数类型必须是函数定义,且fclos找不到定义或未建模适配
       // 如果参数适配建模，则会进入相应的逻辑模拟执行，例如array.push
