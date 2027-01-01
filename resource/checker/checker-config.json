@@ -41,6 +41,11 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_sanitizer_for_java_example.json"
   },
   {
+    "checkerId": "ruby_duplicate_hash_key",
+    "checkerPath": "checker/quality/ruby-duplicate-hash-key-checker.ts",
+    "description": "Report repeated static keys in Ruby hashes"
+  },
+  {
     "checkerId": "cobra.Command-builtIn",
     "checkerPath": "checker/taint/go/cobra-command-checker.ts",
     "description": "为第三方库方法cobra.command做建模，添加entryPoints"

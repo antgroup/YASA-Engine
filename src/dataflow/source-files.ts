@@ -11,6 +11,7 @@ const DEFAULT_SOURCE_EXTENSIONS = new Set([
   '.py',
   '.java',
   '.php',
+  '.rb',
   '.vue',
 ])
 

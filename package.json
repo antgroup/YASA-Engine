@@ -20,6 +20,7 @@
     "@babel/preset-env": "^7.14.7",
     "@babel/preset-react": "^7.16.7",
     "@babel/preset-typescript": "^7.16.7",
+    "@ruby/prism": "2.3.0",
     "better-sqlite3": "11.10.0",
     "chalk": "^2.4.2",
     "commander": "^14.0.0",
@@ -86,6 +87,7 @@
     "webpack-obfuscator": "^3.4.1"
   },
   "scripts": {
+    "test-ruby": "mocha --require tsx/cjs \"test/ruby/*.test.ts\"",
     "test-js": "npx mocha --require tsx/cjs test/javascript/test-js-benchmark.ts",
     "test-java": "npx mocha --require tsx/cjs test/java/test-java-benchmark.ts",
     "test-go": "npx mocha --require tsx/cjs test/go/test-go-benchmark.ts",
@@ -201,6 +203,7 @@
       "resource/**/*",
       "deps/uast4go/uast4go",
       "deps/uast4py/uast4py",
+      "node_modules/@ruby/prism/src/prism.wasm",
       "node_modules/tree-sitter-php/*.wasm",
       "node_modules/web-tree-sitter/web-tree-sitter.wasm"
     ],
