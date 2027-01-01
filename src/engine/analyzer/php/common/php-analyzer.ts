@@ -717,6 +717,64 @@ class PhpAnalyzer extends Analyzer {
     return null
   }
 
+  private isDirectVariableAssignment(node: any): boolean {
+    if (node?.type !== 'AssignmentExpression' || node.left?.type !== 'Identifier') return false
+    // 动态变量 $$x 也可能解析成 Identifier，但左侧位置从第二个 $ 开始。
+    const start = node.loc?.start
+    const left = node.left.loc?.start
+    return !!start && !!left && start.line === left.line && start.column === left.column
+  }
+
+  private canKeepCoalesceValue(scope: any, node: any, current: any): boolean {
+    if (current?.value == null || current.taint?.isTaintedRec) return false
+    if (current.vtype !== 'primitive' && current.vtype !== 'object') return false
+    // 写回只同步直接别名，多级引用或重新绑定后，旧值可能已经失效。
+    const aliases = this.findFunctionScope(scope)?._refAliases
+    const neighbors = aliases?.get(node.left.name)
+    if (neighbors) {
+      if (neighbors.size > 1) return false
+      for (const name of neighbors) {
+        if (aliases.get(name)?.size > 1) return false
+      }
+    }
+
+    // 嵌套表达式中，较早求值的实参等可能已间接改写变量。
+    const statement = node.parent
+    const direct = (statement?.type === 'ExpressionStatement' && statement.expression === node) ||
+      (statement?.type === 'IfStatement' && statement.test === node) ||
+      (statement?.type === 'ReturnStatement' && statement.argument === node)
+    if (!direct) return false
+
+    // 只信任同一语句块内已执行的直接赋值，避免误用外层同名变量或 unset 后的旧值。
+    const origin = current.ast?.node
+    const value = origin?.parent?.type === 'NewExpression' ? origin.parent : origin
+    const assignment = value?.parent
+    if (!this.isDirectVariableAssignment(assignment) || assignment.right !== value || assignment.operator !== '=') return false
+    const initial = assignment.parent
+    const block = initial?.parent
+    if (initial?.type !== 'ExpressionStatement' || !Array.isArray(block?.body)) return false
+    if (statement.parent !== block) return false
+    const from = block.body.indexOf(initial)
+    const to = block.body.indexOf(statement)
+    if (from < 0 || to <= from) return false
+    // unset 可解除引用，不能只凭旧别名表把另一变量的写入当成当前变量的值。
+    let assigned = assignment.left.name === node.left.name
+    for (let i = from + 1; i < to; i++) {
+      const expr = block.body[i].expression
+      if (!this.isDirectVariableAssignment(expr)) return false
+      if (expr._meta?.rawOperator === '??=' && expr.left.name === node.left.name) continue
+      if (expr.operator !== '=' || !['Identifier', 'Literal'].includes(expr.right?.type)) return false
+      if (expr.left.name === node.left.name && expr.right.type === 'Identifier' && expr.right.name === assignment.left.name) {
+        const { start, end, sourcefile } = expr.loc ?? {}
+        if (!start || !end || start.line !== end.line) return false
+        const text = this.sourceCodeCache.get(sourcefile)?.[start.line - 1]?.slice(start.column - 1, end.column - 1)
+        const ref = expr._meta?.byref ? '&' : ''
+        assigned = text?.replace(/\s/g, '') === `$${expr.left.name}=${ref}$${expr.right.name}`
+      }
+    }
+    return assigned
+  }
+
   /**
    * PHP 变量函数解析：当 fclos 是字符串（函数名），在 scope 中查找对应的函数定义
    */
@@ -1559,6 +1617,11 @@ class PhpAnalyzer extends Analyzer {
    * 赋值：global/static 同步 + $GLOBALS 写入 + self:: 静态属性 + TupleExpression 解构 + __set 魔术方法
    */
   override processAssignmentExpression(scope: any, node: any, state: any): any {
+    if (node._meta?.rawOperator === '??=' && this.isDirectVariableAssignment(node)) {
+      const current = this.lookupVariableInScope(scope, node.left.name)
+      if (this.canKeepCoalesceValue(scope, node, current)) return current
+    }
+
     // --- 引用赋值 $b = &$a：建立别名关系 ---
     if (node.operator === '=' && node._meta?.byref
         && node.left?.type === 'Identifier' && node.right?.type === 'Identifier') {
