@@ -142,6 +142,15 @@
     "description": "Python Skill Script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-python-zipslip",
+    "checkerIds": [
+      "taint_flow_python_zipslip",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python Zip-Slip / Tar-Slip archive extraction path traversal checker pack (CWE-22)"
+  },
+  {
     "checkerPackId": "antql-dataflow-inner",
     "checkerIds": [
       "antql_getbaseclass",
