@@ -259,6 +259,21 @@
           "scopeFunc": "all"
         },
         {
+          "path": "match_info",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "rel_url",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "raw_path",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
           "path": "cookies",
           "scopeFile": "all",
           "scopeFunc": "all"
@@ -320,6 +335,21 @@
         },
         {
           "path": "path_params",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "match_info",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "rel_url",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "path": "raw_path",
           "scopeFile": "all",
           "scopeFunc": "all"
         },
@@ -569,6 +599,11 @@
         },
         {
           "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "web.FileResponse"
+        },
+        {
+          "args": ["*"],
           "attribute": "PythonSSRF",
           "fsig": "requests.get"
         },
@@ -586,6 +621,21 @@
           "args": ["*"],
           "attribute": "PythonSSRF",
           "fsig": "httpx.AsyncClient.get"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonSSRF",
+          "fsig": "aiohttp.ClientSession.get"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonSSRF",
+          "fsig": "aiohttp.ClientSession.post"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonSSRF",
+          "fsig": "aiohttp.ClientSession.request"
         },
         {
           "args": ["*"],
@@ -661,6 +711,11 @@
           "args": ["*"],
           "attribute": "PythonResponseWrite",
           "fsig": "django.http.HttpResponse"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonResponseWrite",
+          "fsig": "web.Response"
         },
         {
           "args": ["*"],
