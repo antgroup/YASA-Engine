@@ -93,6 +93,11 @@ type JavaAnalyzerWithTypeResolver = {
   typeResolver?: JavaTypeResolverLike
 }
 
+function entryPointPath(value: string): string {
+  // A backslash can be part of a filename on POSIX.
+  return process.platform === 'win32' ? value.replace(/\\/g, '/') : value
+}
+
 function toOptionalNumber(value: unknown): number | undefined {
   return typeof value === 'number' ? value : undefined
 }
@@ -328,8 +333,11 @@ class JavaTaintAbstractChecker extends TaintCheckerJava {
     const configuredOwnerName = configuredPackageName?.startsWith('.')
       ? configuredPackageName.slice(1)
       : configuredPackageName
-    if (!configuredFilePath || !configuredOwnerName || !analyzer.classMap || !analyzer.symbolTable) return []
+    if (typeof configuredFilePath !== 'string' || !configuredFilePath || !configuredOwnerName) return []
+    if (!analyzer.classMap || !analyzer.symbolTable) return []
 
+    const target = entryPointPath(configuredFilePath)
+    const suffix = target.startsWith('/') ? target : '/' + target
     const matched: FunctionClosureLike[] = []
     const seen = new Set<FunctionClosureLike>()
     for (const classRef of analyzer.classMap.values()) {
@@ -338,9 +346,9 @@ class JavaTaintAbstractChecker extends TaintCheckerJava {
       const owner = classValue as JavaOwnerLike
       const classNode = owner.ast?.node
       const sourceFile = classNode?.loc?.sourcefile
-      const normalizedFile = this.normalizeAstSourceFilePath(sourceFile)
-      const isTargetFile = normalizedFile === configuredFilePath || sourceFile === configuredFilePath ||
-        (typeof sourceFile === 'string' && sourceFile.endsWith(configuredFilePath))
+      if (typeof sourceFile !== 'string') continue
+      const file = entryPointPath(sourceFile)
+      const isTargetFile = file === target || file.endsWith(suffix)
       const ownerQid = owner.logicalQid ?? owner.qid ?? ''
       const isTargetOwner = isTargetFile &&
         (ownerQid === configuredOwnerName || ownerQid.startsWith(`${configuredOwnerName}.`) || ownerQid.startsWith(`${configuredOwnerName}$`) || ownerQid.startsWith(`${configuredOwnerName}<`))
