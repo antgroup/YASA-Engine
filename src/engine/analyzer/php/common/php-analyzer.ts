@@ -1208,17 +1208,31 @@ class PhpAnalyzer extends Analyzer {
             targetFclos = firstArg
           }
           if (targetFclos) {
-            const restArgs = node.arguments.slice(1)
+            const packed = calleeName === 'call_user_func_array' && node.arguments.length === 2
+              ? this.packedArgumentIndexes(node.arguments[1])
+              : undefined
             const argvalues: any[] = []
-            for (const arg of restArgs) {
-              const argv = this.processInstruction(scope, arg, state)
-              if (Array.isArray(argv)) {
-                argvalues.push(...argv)
-              } else {
-                argvalues.push(argv)
+            if (packed) {
+              // Evaluate even overwritten values once, after validating the entire literal.
+              const properties = node.arguments[1].properties
+              const values = properties.map((prop: any) => this.processInstruction(scope, prop.value, state))
+              for (const index of packed) argvalues.push(values[index])
+            } else {
+              for (const arg of node.arguments.slice(1)) {
+                const argv = this.processInstruction(scope, arg, state)
+                if (Array.isArray(argv)) argvalues.push(...argv)
+                else argvalues.push(argv)
               }
             }
-            const callInfo = { callArgs: this.buildCallArgs(node, argvalues, targetFclos) }
+            const callArgs = this.buildCallArgs(node, argvalues, targetFclos)
+            if (packed) {
+              for (const arg of callArgs.args) {
+                arg.node = node.arguments[1].properties[packed[arg.index]].value
+                arg.kind = 'positional'
+                arg.name = undefined
+              }
+            }
+            const callInfo = { callArgs }
             const res = this.executeCall(node, targetFclos, state, scope, callInfo)
             if (res && this.checkerManager?.checkAtFunctionCallAfter) {
               this.checkerManager.checkAtFunctionCallAfter(this, scope, node, state, {
@@ -1452,6 +1466,30 @@ class PhpAnalyzer extends Analyzer {
     } catch (e) {
       return new UndefinedValue()
     }
+  }
+
+  // PHP iterates integer keys in insertion order. Overwriting a key keeps its original position.
+  private packedArgumentIndexes(array: any): number[] | undefined {
+    if (array?.type !== 'ObjectExpression' || !array._meta?.isArray || !Array.isArray(array.properties)) return
+
+    const positions = new Map<number, number>()
+    let next = 0
+    for (const [index, property] of array.properties.entries()) {
+      if (property?.type !== 'ObjectProperty' || !property.value || property.value.type === 'SpreadElement') return
+      const key = property.key
+      const signed = key?.type === 'UnaryExpression' && (key.operator === '-' || key.operator === '+')
+      const literal = signed ? key.argument : key
+      if (literal?.type !== 'Literal' || !Number.isSafeInteger(literal.value)) return
+      // Explicit keys have a source span. Avoid ambiguous spellings such as legacy octal 010.
+      const loc = literal.loc
+      if (loc?.start && loc.end?.column - loc.start.column !== String(literal.value).length) return
+      let number = loc?.start ? literal.value : next
+      if (signed && key.operator === '-') number = -literal.value
+      if (!Number.isSafeInteger(number)) return
+      if (!positions.size || number >= next) next = number + 1
+      positions.set(number, index)
+    }
+    return Array.from(positions.values())
   }
 
   // ─── PHP 魔术方法支持 + $_SERVER 白名单 ───
