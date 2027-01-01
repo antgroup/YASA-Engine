@@ -671,6 +671,48 @@
           "args": [
             "0"
           ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got.get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "got.post"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.get"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsSSRF",
+          "fsig": "ky.post"
+        },
+        {
+          "args": [
+            "0"
+          ],
           "attribute": "NodejsVm2Run",
           "fsig": "vm2.VM.run"
         },
