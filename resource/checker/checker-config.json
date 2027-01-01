@@ -125,6 +125,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_js.json"
   },
   {
+    "checkerId": "taint_flow_js_nosql_injection",
+    "checkerPath": "checker/taint/js/nosql/js-nosql-injection-checker.ts",
+    "description": "JavaScript/TypeScript NoSQL注入检测checker（CWE-943，支持MongoDB/Mongoose/NeDB导入溯源、操作符/$where/$regex分级及类型强转/守卫净化识别）",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_js_nosql.json"
+  },
+  {
     "checkerId": "taint_flow_js_input",
     "checkerPath": "checker/taint/js/js-taint-checker.ts",
     "description": "JavaScript原生污点分析checker，会使用CallGraph边界制作entrypoint",
