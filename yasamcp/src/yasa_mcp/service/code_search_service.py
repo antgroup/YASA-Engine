@@ -405,95 +405,104 @@ def get_function_by_code(
     # 这里按 (file_path, line) 排序，使结果顺序与 offset/limit 选取均跨进程稳定。
     matches = sorted(matches, key=lambda m: (str(m.file_path), m.line))
 
-    # 将命中的行号按文件分组
+    # 将命中的行号按文件分组；命中文件不是最终函数结果，不能在此阶段截断。
     limit = max_results if max_results > 0 else 0
     file_to_lines: dict[str, list[int]] = {}
     for file_line_result in matches:
-        # 对结果进行截断，避免大量数据进入后续计算
-        if limit and len(file_to_lines) >= 5 * (limit + offset):
-            break
         file_path = str(file_line_result.file_path.relative_to(context.project_path))
         file_to_lines.setdefault(file_path, []).append(file_line_result.line)
 
-    # 阶段 2: 批量获取相关文件的函数定义
-    stage2_start = time.perf_counter()
-    func_rows = FunctionAnalysisProcessor.for_files(
-        repo,
-        context.project_path,
-        list(file_to_lines.keys()),
-    ).search_files()
-    # search_files 返回扁平 list[FunctionRecord]，按 file_path 分组还原成 {path: [records]}
-    file_functions: dict[str, list[FunctionRecord]] = {}
-    for row in func_rows:
-        file_functions.setdefault(row["file_path"], []).append(row)
-    stage2_ms = (time.perf_counter() - stage2_start) * 1000
-    log_util.info(
-        f"get_function_by_code 阶段2(函数查询): "
-        f"files={len(file_functions)}, duration={stage2_ms:.1f}ms",
-        logger=logger,
-    )
-
-    # 阶段 3: 匹配最近函数 + 提取内容
-    stage3_start = time.perf_counter()
+    # 按稳定顺序分批查询函数定义，直到收集到足够的去重函数结果。
+    # 每批最多 128 个文件，避免对大量候选文件生成一个巨大的 SQL 条件。
+    file_paths = list(file_to_lines)
+    max_batch_size = 128
+    # 小结果页先沿用原来的候选规模，再在不足时扩展，避免常见查询退化。
+    batch_size = min(max_batch_size, 5 * (limit + max(offset, 0))) if limit else max_batch_size
     results: list[models.GetFunctionDefOutput] = []
     seen_functions: set[tuple[str, int]] = set()
-    skipped = 0  # 用于实现 offset 跳过
+    skipped = 0
+    queried_files = 0
+    stage2_ms = 0.0
+    stage3_start = time.perf_counter()
 
-    for file_path_str, hit_lines in file_to_lines.items():
+    batch_start = 0
+    while batch_start < len(file_paths):
         if limit and len(results) >= limit:
             break
+        batch = file_paths[batch_start:batch_start + batch_size]
+        batch_start += len(batch)
+        batch_size = max_batch_size
+        stage2_start = time.perf_counter()
+        func_rows = FunctionAnalysisProcessor.for_files(
+            repo, context.project_path, batch,
+        ).search_files()
+        file_functions: dict[str, list[FunctionRecord]] = {}
+        for row in func_rows:
+            file_functions.setdefault(row["file_path"], []).append(row)
+        queried_files += len(batch)
+        stage2_ms += (time.perf_counter() - stage2_start) * 1000
 
-        func_rows = file_functions.get(file_path_str, [])
-        if not func_rows:
-            continue
-
-        func_rows_sorted = sorted(func_rows, key=lambda r: r["start_line"])
-        start_lines = [r["start_line"] for r in func_rows_sorted]
-
-        for hit_line in sorted(hit_lines):
+        for file_path_str in batch:
+            hit_lines = file_to_lines[file_path_str]
             if limit and len(results) >= limit:
                 break
 
-            nearest = _find_nearest_function_from_rows(
-                func_rows_sorted, start_lines, hit_line
-            )
-            if nearest is None:
+            func_rows = file_functions.get(file_path_str, [])
+            if not func_rows:
                 continue
 
-            key = (nearest["file_path"], nearest["start_line"])
-            if key in seen_functions:
-                continue
-            seen_functions.add(key)
+            func_rows_sorted = sorted(func_rows, key=lambda r: r["start_line"])
+            start_lines = [r["start_line"] for r in func_rows_sorted]
 
-            # 先跳过 offset 条结果，再收集 max_results 条
-            if skipped < offset:
-                skipped += 1
-                continue
+            for hit_line in sorted(hit_lines):
+                if limit and len(results) >= limit:
+                    break
 
-            location = _dict_to_location(nearest)
-            content = file_util.get_file_content_by_location(
-                context.project_path, location
-            )
-            f_annos, p_annos = extract_annotations(
-                context.project_path,
-                location.file_path,
-                location.start_line,
-                content,
-            )
-
-            results.append(
-                models.GetFunctionDefOutput(
-                    function_fqn=nearest["function_fqn"],
-                    function_signature=nearest["function_signature"],
-                    file_path=location.file_path.as_posix(),
-                    location=location,
-                    content=content,
-                    function_annotations=f_annos,
-                    parameter_annotations=p_annos,
+                nearest = _find_nearest_function_from_rows(
+                    func_rows_sorted, start_lines, hit_line
                 )
-            )
+                if nearest is None:
+                    continue
 
-    stage3_ms = (time.perf_counter() - stage3_start) * 1000
+                key = (nearest["file_path"], nearest["start_line"])
+                if key in seen_functions:
+                    continue
+                seen_functions.add(key)
+
+                # 先跳过 offset 条结果，再收集 max_results 条
+                if skipped < offset:
+                    skipped += 1
+                    continue
+
+                location = _dict_to_location(nearest)
+                content = file_util.get_file_content_by_location(
+                    context.project_path, location
+                )
+                f_annos, p_annos = extract_annotations(
+                    context.project_path,
+                    location.file_path,
+                    location.start_line,
+                    content,
+                )
+
+                results.append(
+                    models.GetFunctionDefOutput(
+                        function_fqn=nearest["function_fqn"],
+                        function_signature=nearest["function_signature"],
+                        file_path=location.file_path.as_posix(),
+                        location=location,
+                        content=content,
+                        function_annotations=f_annos,
+                        parameter_annotations=p_annos,
+                    )
+                )
+
+    log_util.info(
+        f"get_function_by_code 阶段2(函数查询): "
+        f"files={queried_files}, duration={stage2_ms:.1f}ms",
+        logger=logger,
+    )
+    stage3_ms = (time.perf_counter() - stage3_start) * 1000 - stage2_ms
     log_util.info(
         f"get_function_by_code 阶段3(匹配+内容提取): "
         f"results={len(results)}, duration={stage3_ms:.1f}ms",
