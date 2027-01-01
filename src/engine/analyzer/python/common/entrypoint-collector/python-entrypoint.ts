@@ -1,5 +1,6 @@
 const { findFlaskEntryPointAndSource } = require('../../flask/entrypoint-collector/flask-default-entrypoint')
 const { findFastApiEntryPointAndSource } = require('../../fastapi/entrypoint-collector/fastapi-entrypoint')
+const { findSanicEntryPointAndSource } = require('../../sanic/entrypoint-collector/sanic-entrypoint')
 const {
   findInferenceAiStudioTplEntryPointAndSource,
   findInferenceTritonEntryPointAndSource,
@@ -63,6 +64,14 @@ function findPythonFcEntryPointAndSource(dir: string, fileManager: FileManager, 
   }
   if (fastApiLifespanAssignments) {
     lifespanGlobalAssignments.push(...fastApiLifespanAssignments)
+  }
+
+  const { sanicEntryPointArray, sanicEntryPointSourceArray } = findSanicEntryPointAndSource(filenameAstObj, dir)
+  if (sanicEntryPointArray) {
+    pyFcEntryPointArray.push(...sanicEntryPointArray)
+  }
+  if (sanicEntryPointSourceArray) {
+    pyFcEntryPointSourceArray.push(...sanicEntryPointSourceArray)
   }
 
   const { inferenceAiStudioTplEntryPointArray, inferenceAiStudioTplEntryPointSourceArray } =
