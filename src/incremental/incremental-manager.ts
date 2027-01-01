@@ -3,7 +3,7 @@ import path from 'path'
 import crypto from 'crypto'
 import type Database from 'better-sqlite3'
 import { createSqliteDatabase } from '../util/better-sqlite3-loader'
-import { buildFindingsIndexFromSarif, mergeSarifFindingFiles, type SarifLog } from '../util/incremental-findings'
+import { buildFindingsIndexFromSarif, canonicalizeEntrypointKey, mergeSarifFindingFiles, type SarifLog } from '../util/incremental-findings'
 import type { EntryPoint } from '../engine/analyzer/common/entrypoint/entrypoint'
 import type { EntryPointMetric } from '../util/entrypoint-metrics'
 
@@ -28,7 +28,7 @@ interface IndexRunRecord {
   sarif: string
   findingIndex: string
   entrypoints: string
-  scanSummary: string
+  scanSummary?: string
   entrypointMetrics?: string
   skippedEntrypoints?: number
   createdAt: string
@@ -312,13 +312,13 @@ export function applyIncrementalEntrypointAllowlist(
 export function completeIncrementalRun(config: IncrementalConfig, sourcePath: string, reportDir: string, entrypointMetrics?: readonly EntryPointMetric[]): void {
   const plan = getIncrementalPlan(config, sourcePath, reportDir)
   if (!plan) return
-  if (!plan.baselineOnly) publishHeadReportAsSelectedRerun(plan)
   completeIncrementalPlan(plan, sourcePath, reportDir, plan.baselineOnly ? 'base' : 'head', entrypointMetrics)
 }
 
 export interface IncrementalConsumerResult {
   completed: boolean
   finalFindings: number
+  error?: string
 }
 
 export function tryCompleteIncrementalConsumerRun(config: IncrementalConfig, sourcePath: string, reportDir: string): IncrementalConsumerResult {
@@ -326,12 +326,36 @@ export function tryCompleteIncrementalConsumerRun(config: IncrementalConfig, sou
   if (!plan || plan.baselineOnly) return { completed: false, finalFindings: 0 }
   prepareIncrementalPlan(plan)
   if (!canCompleteWithoutHeadAnalysis(plan)) return { completed: false, finalFindings: 0 }
-  const headEntrypoints = readConsumerHeadEntrypoints(plan)
+  // An empty selection has no fresh head report to use if the baseline cannot be read.
+  const baseSarif = readBaselineSarif(plan)
+  if (!baseSarif) {
+    writeAudit(plan, { event: 'consumer_baseline_sarif_missing_or_invalid' })
+    return failConsumerRun(plan, 'Missing or invalid baseline SARIF for incremental output')
+  }
+  const deleted = new Set(plan.epChanges.filter((change) => change.status === 'deleted').map((change) => canonicalizeEntrypointKey(change.epKey)))
+  const headEntrypoints = readConsumerHeadEntrypoints(plan).filter((entry) => !deleted.has(canonicalizeEntrypointKey(entry.epKey)))
+  writeEntrypointsFile(path.join(plan.outputDir, 'entrypoints.json'), headEntrypoints)
   writeIncrementalOutputs(plan, headEntrypoints)
-  writePartialMergedOutputs(plan)
-  publishMergedSarifAsPublicReport(plan)
-  completeIncrementalPlan(plan, sourcePath, reportDir, 'output')
+  if (!writePartialMergedOutputs(plan, 'consumer', baseSarif) || !publishMergedSarifAsPublicReport(plan)) {
+    return failConsumerRun(plan, 'Failed to publish incremental SARIF')
+  }
+  completeIncrementalPlan(plan, sourcePath, reportDir, 'output', [])
   return { completed: true, finalFindings: readFinalFindingsCount(plan) }
+}
+
+function clearReusedOutput(index: IncrementalIndex, plan: IncrementalPlan): boolean {
+  if (index.lastOutput?.mergedSarif !== relativeToCache(plan.cacheDir, plan.outputPaths.mergedSarif)) return false
+  delete index.lastOutput
+  return true
+}
+
+function failConsumerRun(plan: IncrementalPlan, error: string): IncrementalConsumerResult {
+  const index = readIndex(plan.indexPath, plan.project)
+  if (clearReusedOutput(index, plan)) {
+    index.updatedAt = new Date().toISOString()
+    writeJson(plan.indexPath, index)
+  }
+  return { completed: false, finalFindings: 0, error }
 }
 
 function completeIncrementalPlan(plan: IncrementalPlan, sourcePath: string, reportDir: string, kind: 'base' | 'head' | 'output', entrypointMetrics?: readonly EntryPointMetric[]): void {
@@ -347,8 +371,8 @@ function completeIncrementalPlan(plan: IncrementalPlan, sourcePath: string, repo
     sarif: relativeToCache(plan.cacheDir, path.join(reportDir, 'report.sarif')),
     findingIndex: relativeToCache(plan.cacheDir, path.join(plan.outputDir, 'findings-index.json')),
     entrypoints: relativeToCache(plan.cacheDir, path.join(plan.outputDir, 'entrypoints.json')),
-    scanSummary: relativeToCache(plan.cacheDir, path.join(reportDir, 'scan_summary.json')),
-    entrypointMetrics: relativeToCache(plan.cacheDir, path.join(reportDir, 'entrypoint-metrics.json')),
+    scanSummary: kind === 'output' ? undefined : relativeToCache(plan.cacheDir, path.join(reportDir, 'scan_summary.json')),
+    entrypointMetrics: kind === 'output' ? undefined : relativeToCache(plan.cacheDir, path.join(reportDir, 'entrypoint-metrics.json')),
     skippedEntrypoints: skippedSummary.count,
     createdAt: new Date().toISOString(),
   }
@@ -357,12 +381,23 @@ function completeIncrementalPlan(plan: IncrementalPlan, sourcePath: string, repo
     writeBaselineFindingsIndex(plan)
     index.latestBase = run.runId
   } else {
-    index.lastOutput = toRelativeOutputPaths(plan.cacheDir, plan.outputPaths)
+    let merged = kind === 'output'
     if (kind !== 'output') {
-      if (isFullHeadOutput(plan)) writeFullHeadMergedOutputs(plan)
-      else writePartialMergedOutputs(plan)
-      publishMergedSarifAsPublicReport(plan)
+      const hasHeadReport = publishHeadReportAsSelectedRerun(plan)
+      if (isFullHeadOutput(plan)) {
+        if (hasHeadReport) {
+          writeFullHeadMergedOutputs(plan)
+          merged = true
+        } else {
+          writeAudit(plan, { event: 'full_head_merged_sarif_missing_or_invalid', source: path.join(reportDir, 'report.sarif') })
+          writeAudit(plan, { event: 'public_report_sarif_missing_or_invalid', source: plan.outputPaths.mergedSarif })
+        }
+      } else if (hasHeadReport || hasEmptySelection(plan)) {
+        merged = writePartialMergedOutputs(plan, hasHeadReport ? 'head' : 'consumer') && publishMergedSarifAsPublicReport(plan)
+      }
     }
+    if (merged) index.lastOutput = toRelativeOutputPaths(plan.cacheDir, plan.outputPaths)
+    else clearReusedOutput(index, plan)
   }
   mergeSkippedEntrypointSummary(plan.outputPaths.summary, skippedSummary)
   index.updatedAt = new Date().toISOString()
@@ -1100,79 +1135,94 @@ function isFullHeadOutput(plan: IncrementalPlan): boolean {
   return raw.fullHead === true
 }
 
+function hasEmptySelection(plan: IncrementalPlan): boolean {
+  if (!fs.existsSync(plan.outputPaths.allowlist)) return false
+  const raw = JSON.parse(fs.readFileSync(plan.outputPaths.allowlist, 'utf8')) as Partial<AllowlistFile>
+  return raw.allowlist?.length === 0
+}
+
 function writeFullHeadMergedOutputs(plan: IncrementalPlan): void {
+  // The current public report and index are already the complete head result.
   const headSarifPath = path.join(plan.reportDir, 'report.sarif')
-  const headSarif = readValidSarifOrNull(headSarifPath)
-  if (!headSarif) {
-    writeAudit(plan, { event: 'full_head_merged_sarif_missing_or_invalid', source: headSarifPath })
-    return
-  }
   ensureDir(path.dirname(plan.outputPaths.mergedSarif))
   fs.copyFileSync(headSarifPath, plan.outputPaths.mergedSarif)
-  writeJson(plan.outputPaths.findingIndex, buildFindingsIndexFromSarif(headSarif, plan.project, plan.runId))
   writeAudit(plan, { event: 'full_head_merged_sarif_written', source: headSarifPath, target: plan.outputPaths.mergedSarif })
 }
 
-function publishHeadReportAsSelectedRerun(plan: IncrementalPlan): void {
+function publishHeadReportAsSelectedRerun(plan: IncrementalPlan): boolean {
   const headSarifPath = path.join(plan.reportDir, 'report.sarif')
   const selectedSarif = readValidSarifOrNull(headSarifPath)
   if (!selectedSarif) {
     writeAudit(plan, { event: 'selected_rerun_sarif_missing_or_invalid', source: headSarifPath })
-    return
+    return false
   }
   ensureDir(path.dirname(plan.outputPaths.selectedRerunReport))
   fs.copyFileSync(headSarifPath, plan.outputPaths.selectedRerunReport)
   writeJson(plan.outputPaths.findingIndex, buildFindingsIndexFromSarif(selectedSarif, plan.project, plan.runId))
   writeAudit(plan, { event: 'selected_rerun_sarif_written', source: headSarifPath, target: plan.outputPaths.selectedRerunReport })
+  return true
 }
 
-function writePartialMergedOutputs(plan: IncrementalPlan): void {
-  if (!plan.baseRun) return
+function readBaselineSarif(plan: IncrementalPlan): SarifLog | null {
+  const file = plan.baseRun?.sarif
+  return typeof file === 'string' && file ? readValidSarifOrNull(resolveFromCache(plan.cacheDir, file)) : null
+}
+
+function writePartialMergedOutputs(plan: IncrementalPlan, source: 'consumer' | 'head', baseSarif = readBaselineSarif(plan)): boolean {
+  if (!plan.baseRun || !baseSarif) return false
   const baseSarifPath = resolveFromCache(plan.cacheDir, plan.baseRun.sarif)
-  if (!fs.existsSync(baseSarifPath) || !fs.existsSync(plan.outputPaths.epChanges)) return
-  const selectedSarifPath = ensureSelectedRerunSarif(plan)
+  if (!fs.existsSync(plan.outputPaths.epChanges)) return false
+  // The consumer ran no entrypoints. Neither the previous selection nor its index belongs to this merge.
+  const selectedSarifPath = plan.outputPaths.selectedRerunReport
+  if (source === 'consumer') {
+    writeJson(plan.outputPaths.selectedRerunSummary, { reservedFor: 'incremental-merge' })
+    writeJson(selectedSarifPath, { version: '2.1.0', runs: [{ results: [] }] })
+  }
   const baseFindingsIndexPath = resolveFromCache(plan.cacheDir, plan.baseRun.findingIndex)
   mergeSarifFindingFiles({
     baseSarifPath,
     selectedSarifPath,
     baseFindingsIndexPath: fs.existsSync(baseFindingsIndexPath) ? baseFindingsIndexPath : undefined,
-    selectedFindingsIndexPath: fs.existsSync(plan.outputPaths.findingIndex) ? plan.outputPaths.findingIndex : undefined,
+    selectedFindingsIndexPath: source === 'head' && fs.existsSync(plan.outputPaths.findingIndex) ? plan.outputPaths.findingIndex : undefined,
     epChangesPath: plan.outputPaths.epChanges,
     outputDir: plan.outputDir,
     project: plan.project,
     commit: plan.runId,
     baseSourcePath: plan.baseRun.sourcePath,
     headSourcePath: plan.sourcePath,
-  })
+  }, baseSarif)
   writeAudit(plan, { event: 'partial_merged_sarif_written', base: baseSarifPath, selected: selectedSarifPath, target: plan.outputPaths.mergedSarif })
+  return true
 }
 
-function publishMergedSarifAsPublicReport(plan: IncrementalPlan): void {
+function publishMergedSarifAsPublicReport(plan: IncrementalPlan): boolean {
   if (!readValidSarifOrNull(plan.outputPaths.mergedSarif)) {
     writeAudit(plan, { event: 'public_report_sarif_missing_or_invalid', source: plan.outputPaths.mergedSarif })
-    return
+    return false
   }
   const publicReportPath = path.join(plan.reportDir, 'report.sarif')
   fs.copyFileSync(plan.outputPaths.mergedSarif, publicReportPath)
   writeAudit(plan, { event: 'public_report_sarif_written', source: plan.outputPaths.mergedSarif, target: publicReportPath })
+  return true
 }
 
 function readValidSarifOrNull(filePath: string): SarifLog | null {
   if (!fs.existsSync(filePath)) return null
   try {
     const sarif = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<SarifLog>
-    if (sarif.version !== '2.1.0' || !Array.isArray(sarif.runs)) return null
+    if (sarif?.version !== '2.1.0' || !Array.isArray(sarif.runs)) return null
+    for (const run of sarif.runs) {
+      if (!isPlainObject(run)) return null
+      if (run.results === undefined) {
+        // SARIF allows a tool run to omit results when it has no findings.
+        const driver = isPlainObject(run.tool) ? run.tool.driver : undefined
+        if (!isPlainObject(driver) || typeof driver.name !== 'string' || !driver.name.trim()) return null
+      } else if (!Array.isArray(run.results) || !run.results.every(isPlainObject)) return null
+    }
     return sarif as SarifLog
   } catch (_err) {
     return null
   }
-}
-
-function ensureSelectedRerunSarif(plan: IncrementalPlan): string {
-  if (!fs.existsSync(plan.outputPaths.selectedRerunReport)) {
-    writeJson(plan.outputPaths.selectedRerunReport, { version: '2.1.0', runs: [{ results: [] }] })
-  }
-  return plan.outputPaths.selectedRerunReport
 }
 
 function applyImpactEntrypointInput(plan: IncrementalPlan): void {
