@@ -179,6 +179,11 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_jwt",
+    "checkerPath": "checker/taint/python/python-jwt-taint-checker.ts",
+    "description": "Python configuration-aware and context-aware JWT signature verification checker (CWE-347)"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
