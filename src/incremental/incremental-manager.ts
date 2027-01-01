@@ -1250,7 +1250,11 @@ function buildOutputPaths(outputDir: string): IncrementalOutputPaths {
 
 function buildEpChangesFile(plan: IncrementalPlan, totalHeadEntrypoints: number): EpChangesFile {
   const selected = plan.allowlistKeys.size
-  const deleted = plan.epChanges.filter((change) => change.status === 'deleted').length
+  // A deleted range and the head comparison can report the same entrypoint.
+  // Keep unkeyed changes separate because their identity is unknown.
+  const deleted = new Set(plan.epChanges
+    .filter((change) => change.status === 'deleted')
+    .map((change, index) => change.epKey || index)).size
   const added = plan.epChanges.filter((change) => change.status === 'added').length
   const modified = plan.epChanges.filter((change) => change.status === 'modified').length
   const unknown = plan.epChanges.filter((change) => change.status === 'unknown').length

@@ -583,6 +583,10 @@ function testNewEntrypointTouchingAddedRangeStaysAdded(): void {
 }
 
 function testDeletedEntrypointBodyStaysNonRerunDeleted(): void {
+  checkDeletedEntrypoints(['handler'], false)
+}
+
+function checkDeletedEntrypoints(functions: string[], includeJson: boolean): void {
   const root = makeTempDir('cia-deleted-ep-body')
   const sourcePath = path.join(root, 'src')
   const reportDir = path.join(root, 'report')
@@ -598,23 +602,63 @@ function testDeletedEntrypointBodyStaysNonRerunDeleted(): void {
     '',
   ].join('\n'))
   writeEmptyDataflowDb(dbPath)
+  const entries = functions.map((functionName) => ({
+    epKey: epKey('src/api.ts', functionName, 10, 20),
+    epId: 'ep-' + functionName, filePath: 'src/api.ts', functionName, type: 'http', attribute: 'GET',
+    funcLocStart: 10, funcLocEnd: 20,
+  }))
   const db = new Database(dbPath)
   try {
-    db.prepare('INSERT INTO entrypoints (id, ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(1, 'ep-api', 'src/api.ts', 'handler', 10, 20, 'http', 'express', 'GET')
+    const insert = db.prepare('INSERT INTO entrypoints (id, ep_id, file, func_name, start_line, end_line, ep_type, framework, attribute) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    entries.forEach((ep, i) => insert.run(i + 1, ep.epId, ep.filePath, ep.functionName, 10, 20, ep.type, 'express', ep.attribute))
   } finally {
     db.close()
   }
-  writeJson(path.join(baseReportDir, 'incremental', 'entrypoints.json'), { schemaVersion: 1, entryPoints: [{ epKey: epKey('src/api.ts', 'handler', 10, 20), epId: 'ep-api', filePath: 'src/api.ts', functionName: 'handler', type: 'http', attribute: 'GET', funcLocStart: 10, funcLocEnd: 20 }] })
   writeBaseIncrementalIndex(cacheDir, sourcePath, baseReportDir)
+  if (includeJson) {
+    writeJson(path.join(baseReportDir, 'incremental', 'entrypoints.json'), { schemaVersion: 1, entryPoints: entries })
+  }
 
   const filtered = applyIncrementalEntrypointAllowlist([], { cacheDir, diffFile, mode: 'auto' }, sourcePath, reportDir)
   const allowlist = readJson<{ allowlist: unknown[] }>(path.join(reportDir, 'incremental', 'entrypoint-allowlist.json'))
-  const epChanges = readJson<{ epChanges: Array<{ status: string; rerun: boolean; reasons: string[] }> }>(path.join(reportDir, 'incremental', 'ep-changes.json'))
+  const { epChanges, stats } = readJson<{
+    epChanges: Array<{ epKey: string; status: string; rerun: boolean; reasons: string[] }>
+    stats: { deletedEntrypoints: number; selectedRerunEntrypoints: number }
+  }>(path.join(reportDir, 'incremental', 'ep-changes.json'))
 
   assert.strictEqual(filtered.length, 0)
   assert.strictEqual(allowlist.allowlist.length, 0)
-  assert.strictEqual(epChanges.epChanges.some((change) => change.status === 'deleted' && change.rerun === false && change.reasons.includes('deleted_base_coordinate: src/api.ts:12-12')), true)
+  assert.strictEqual(stats.selectedRerunEntrypoints, 0)
+  const reasons = ['deleted_base_coordinate: src/api.ts:12-12']
+  if (includeJson) reasons.push('head_entrypoint_compare')
+  assert.strictEqual(epChanges.length, entries.length * reasons.length)
+  for (const ep of entries) {
+    const changes = epChanges.filter((change) => change.epKey === ep.epKey)
+    assert.ok(changes.every((change) => change.status === 'deleted' && change.rerun === false))
+    assert.deepStrictEqual(changes.map((change) => change.reasons), reasons.map((reason) => [reason]))
+  }
+  assert.strictEqual(stats.deletedEntrypoints, entries.length)
+}
+
+function testCountsDeletedEntrypointOnceAcrossReasons(): void {
+  checkDeletedEntrypoints(['handler'], true)
+}
+
+function testCountsDistinctDeletedEntrypointsAtSameRange(): void {
+  checkDeletedEntrypoints(['handler', 'sibling'], true)
+}
+
+function testCountsUnkeyedDeletionsSeparately(): void {
+  const root = makeTempDir('cia-deleted-keys')
+  const reportDir = path.join(root, 'report')
+  const impactEntrypointFile = path.join(root, 'impact.json')
+  const epChanges = ['', '', '0', '0'].map((key) => ({
+    status: 'deleted', epKey: key, rerun: false, reasons: ['external'], fallbackLevel: 'L0',
+  }))
+  writeJson(impactEntrypointFile, { schemaVersion: 1, allowlistKeys: [], epChanges })
+  applyIncrementalEntrypointAllowlist([], { cacheDir: path.join(root, 'cache'), impactEntrypointFile }, path.join(root, 'src'), reportDir)
+  const result = readJson<{ stats: { deletedEntrypoints: number } }>(path.join(reportDir, 'incremental', 'ep-changes.json'))
+  assert.strictEqual(result.stats.deletedEntrypoints, 3)
 }
 
 function testPythonClassBridgeSelectsImpactedEntrypoints(): void {
@@ -988,6 +1032,9 @@ function main(): void {
   testCoordinateDriftEntrypointStaysModifiedOnly()
   testNewEntrypointTouchingAddedRangeStaysAdded()
   testDeletedEntrypointBodyStaysNonRerunDeleted()
+  testCountsDeletedEntrypointOnceAcrossReasons()
+  testCountsDistinctDeletedEntrypointsAtSameRange()
+  testCountsUnkeyedDeletionsSeparately()
   testPythonClassBridgeSelectsImpactedEntrypoints()
   testPythonClassBridgeSkipsWeakNames()
   testKeptBaseSarifLocationsRemapToHeadCoordinates()
