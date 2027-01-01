@@ -666,13 +666,14 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       } else {
         maindir = path.resolve(path.join(process.cwd(), sourcePath))
       }
-      if (!maindir.endsWith('/') && !Config.single) {
+      if (!maindir.endsWith('/') && !maindir.endsWith('\\') && !Config.single) {
         maindir += '/'
       }
       // record the main directory
       yasaLog(`Source path: ${maindir}`, 'init')
       Config.maindir = maindir
-      Config.maindirPrefix = maindir.substring(0, maindir.lastIndexOf('/'))
+      const lastSepIndex = Math.max(maindir.lastIndexOf('/'), maindir.lastIndexOf('\\'))
+      Config.maindirPrefix = lastSepIndex >= 0 ? maindir.substring(0, lastSepIndex) : maindir
     } catch (e: any) {
       logger.info(e)
       logger.info(`directory = [${dir}]`)
