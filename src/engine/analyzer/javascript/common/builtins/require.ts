@@ -19,7 +19,7 @@ module.exports = {
     } else {
       argNode = argvalues[0]
     }
-    const importMod = this.processImportDirect(this.topScope, argNode, state)
+    const importMod = this.processImportDirect(this.topScope, argNode, state, true)
     return importMod || {}
   },
 }
