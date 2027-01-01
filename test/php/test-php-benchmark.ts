@@ -379,10 +379,9 @@ describe('YASA test All PhpBenchmarks', function () {
       })
     }
 
-    for (const caseKey of Object.keys(actualRes).sort()) {
-      it(`新增case:${caseKey}`, function () {
-        assert.ok(_.has(expectedRes, caseKey), `链路:${caseKey}未记录在预期结果中`)
-      })
-    }
+    it('新增case检查', function () {
+      const unexpected = Object.keys(actualRes).filter(key => !_.has(expectedRes, [key])).sort()
+      assert.strictEqual(unexpected.length, 0, `未记录在预期结果中的链路: ${unexpected.join(', ')}`)
+    })
   }
 })
