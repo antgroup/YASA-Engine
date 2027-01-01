@@ -1268,6 +1268,47 @@ export class ChangeImpactLookup {
     return result
   }
 
+  // A backslash can be part of a POSIX filename. Check paths independently of
+  // the changed lines so a range miss cannot redirect a query to another file.
+  private hasStoredPath(file: string, mode: 'original' | 'candidate'): boolean {
+    const sources = [
+      ['entrypoints', 'file'],
+      ['nodes', 'file'],
+      ['callgraph', 'call_site_file'],
+      ['builtin_sources', 'file'],
+      ['symbols', 'file'],
+      ['module_deps', 'imported_file'],
+      ['mutating_receiver_alias', 'call_site_file'],
+      ['decl_use_impact_edges', 'changed_file'],
+      ['go_interface_bindings', 'impl_method_file'],
+      ['callgraph', 'impl_method_file'],
+    ]
+    return sources.some(([table, column]) => {
+      if (!this.tableColumns(table).has(column)) return false
+      if (mode === 'original') {
+        // Preserve the same suffix and case semantics as the existing evidence queries.
+        const sql = `SELECT 1 FROM ${table} WHERE ltrim(${column}, '/') LIKE '%' || ? LIMIT 1`
+        return !!this.db.prepare(sql).get(file)
+      }
+      const sql = `SELECT 1 FROM ${table} WHERE ${column} = ? OR substr(${column}, -length(?)) = ? LIMIT 1`
+      return !!this.db.prepare(sql).get(file, '/' + file, '/' + file)
+    })
+  }
+
+  private resolveChangePath(file: string): string {
+    if (typeof file !== 'string' || (!file.startsWith('./') && !file.includes('\\'))) return file
+    const relative = file.replace(/^(?:\.\/)+/, '')
+    if (!relative || /^[\\/]|^[a-z]:/i.test(relative)) return file
+    const candidate = relative.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '')
+    if (/^[a-z]:/i.test(candidate) || candidate.split('/').some((part) => !part || part === '.' || part === '..')) {
+      return file
+    }
+    if (this.hasStoredPath(file, 'original')) return file
+    if (relative !== file && relative !== candidate && this.hasStoredPath(relative, 'candidate')) return relative
+    // Never create a new suffix pattern from a spelling with no literal database counterpart.
+    return this.hasStoredPath(candidate, 'candidate') ? candidate : file
+  }
+
   /** 主流程：11 类 candidate 一跳并集 → downstream 回补 → 单 change/entrypoint_body 精度收紧。 */
   private findAffectedEntrypoints(changes: Change[]): LookupResult {
     const candidateNames = [
@@ -1291,7 +1332,11 @@ export class ChangeImpactLookup {
     let changedNodesTotal = 0
     let enclosingFunctionDirtyRanges = 0
 
-    for (const change of changes) {
+    const paths = new Map<string, string>()
+    for (const input of changes) {
+      const file = paths.get(input.file) ?? this.resolveChangePath(input.file)
+      paths.set(input.file, file)
+      const change = { file, startLine: input.startLine, endLine: input.endLine }
       const changedNodes = this.countChangedNodes(change)
       changedNodesTotal += changedNodes
 
@@ -1348,7 +1393,7 @@ export class ChangeImpactLookup {
         if (bucket) {
           for (const id of filtered) bucket.add(id)
         }
-        const reason = `${name}: ${change.file}:${change.startLine}-${change.endLine}`
+        const reason = `${name}: ${input.file}:${change.startLine}-${change.endLine}`
         for (const epId of filtered) getOrCreateSet(epReasons, epId).add(reason)
       }
 
@@ -1358,7 +1403,7 @@ export class ChangeImpactLookup {
         .map((c) => `${c.file}:${c.startLine}-${c.endLine}`)
         .join(', ')
       process.stderr.write(
-        `[DEBUG] Change ${change.file}:${change.startLine}-${change.endLine} matched ${changedNodes} nodes; enclosing_function_dirty=[${dirtyDetail}]; ${detail}\n`,
+        `[DEBUG] Change ${input.file}:${change.startLine}-${change.endLine} matched ${changedNodes} nodes; enclosing_function_dirty=[${dirtyDetail}]; ${detail}\n`,
       )
     }
 
