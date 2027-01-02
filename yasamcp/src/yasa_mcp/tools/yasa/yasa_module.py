@@ -48,7 +48,8 @@ class Location(BaseModel):
         if not isinstance(project_root, Path):
             return v
 
-        return str(path_util.get_relative_path_by_appname(v, project_root))
+        rel = path_util.get_relative_path_by_appname(v, project_root)
+        return rel.as_posix() if isinstance(rel, Path) else str(rel).replace("\\", "/")
 
     @property
     def file_path(self) -> Path:

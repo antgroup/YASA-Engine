@@ -203,11 +203,17 @@ def _make_call_site_id(sourcefile: str, start_line: int, start_col: int) -> str:
 
 
 def _relative_path(abs_path: str, project_path: Path) -> str:
-    """将绝对路径转为相对于 project_path 的 POSIX 路径；转换失败时返回原路径。"""
+    """将绝对路径转为相对于 project_path 的 POSIX 路径；转换失败时归一化分隔符为 POSIX。"""
+    candidate = Path(abs_path)
     try:
-        return Path(abs_path).relative_to(project_path).as_posix()
+        return candidate.relative_to(project_path).as_posix()
     except ValueError:
-        return abs_path
+        if candidate.is_absolute():
+            try:
+                return candidate.resolve().relative_to(project_path.resolve()).as_posix()
+            except (OSError, ValueError):
+                pass
+        return abs_path.replace("\\", "/")
 
 
 def _normalize_full_name(raw: str | None) -> str:
