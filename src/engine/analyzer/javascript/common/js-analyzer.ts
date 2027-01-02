@@ -650,12 +650,14 @@ class JsAnalyzer extends Analyzer {
       const argAny = node.argument as any
       const target = this.getDeleteTargetInScopeField(scope, argAny?.object ?? node.argument)
       if (target != null) {
-        const index = argAny?.computed ? argAny?.property?.value : argAny?.property?.name
+        const property = argAny?.property
+        const index = argAny?.computed || property?.type === 'Literal' ? property?.value : property?.name
         const indexKey = index != null ? String(index) : null
         const targetMember = indexKey != null ? target?.members?.get(indexKey) : null
         if (targetMember != null) {
-          target.setFieldValue(
-            index,
+          // A literal key such as 'a.b' names one member, not a path.
+          target.setMemberValue(
+            indexKey,
             new UndefinedValue({
               sid: targetMember.sid,
               qid: targetMember.qid,
@@ -743,6 +745,21 @@ class JsAnalyzer extends Analyzer {
    */
   override processVariableDeclaration(scope: Scope, node: VariableDeclaration, state: State): SymbolValueType {
     const res = super.processVariableDeclaration(scope, node, state)
+
+    // Object rest is lowered to a cloned declaration followed by deletes on the new binding.
+    if (node.cloned && node.id?.type === 'Identifier' && isPlainRestSource(res)) {
+      const rest = new ObjectValue(scope.qid, {
+        sid: node.id.name,
+        parent: scope,
+        ast: res.ast.node,
+        _skipRegister: true,
+      })
+      rest._this = rest
+      res.members.forEach((value: Value, key: string) => rest.members.set(key, value))
+      if (res.taint?.isTainted) rest.taint.mergeFrom([res])
+      this.saveVarInCurrentScope(scope, node.id, rest, state)
+      return rest
+    }
 
     // Array内置函数适配，由于array的构造不需要构造方法，因此无法像promise、map、set一样在初始化的时候填充内置函数
     // 只能在数组初始化以后往proto里填充内置的函数和方法
@@ -1068,6 +1085,21 @@ class JsAnalyzer extends Analyzer {
     }
     return retVal
   }
+}
+
+function isPlainRestSource(value: any): boolean {
+  // Array rest also sets cloned, and array literals use ObjectExpression.
+  if (!(value instanceof ObjectValue)) return false
+  const node = value.ast.node
+  if (node?.type !== 'ObjectExpression' || node._meta?.isArray || value.members.has('__proto__')) return false
+
+  return Array.isArray(node.properties) && node.properties.every((prop: any) => {
+    // Computed keys and accessors do not start at the property's first token.
+    const start = prop.key?.loc?.start
+    return prop.type === 'ObjectProperty' && start &&
+      start.line === prop.loc?.start?.line && start.column === prop.loc?.start?.column &&
+      (prop.key.name ?? prop.key.value) !== '__proto__'
+  })
 }
 
 export = JsAnalyzer
