@@ -112,6 +112,7 @@ def generate_project_cache_with_incremental(
     if cache_status is None:
         _, cache_status = check_cache_update_required(
             project_path,
+            binary_path,
             cache_dir_path,
         )
     mode = build_mode_for_cache_status(cache_status)
