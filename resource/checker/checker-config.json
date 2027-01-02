@@ -137,6 +137,12 @@
     "demoRuleConfigPath": "resource/example-rule-config/rule_config_nodejs_cli.json"
   },
   {
+    "checkerId": "taint_flow_js_ssrf",
+    "checkerPath": "checker/taint/js/js-ssrf-taint-checker.ts",
+    "description": "JavaScript/TypeScript URL主机守卫与协议走私感知SSRF检查器（CWE-918）",
+    "demoRuleConfigPath": "resource/example-rule-config/rule_config_js_ssrf.json"
+  },
+  {
     "checkerId": "taint_flow_python_input",
     "checkerPath": "checker/taint/python/python-default-taint-checker.ts",
     "description": "Python污点分析checker，会使用CallGraph边界制作entrypoint",
