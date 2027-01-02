@@ -1,4 +1,4 @@
-import { getLegacyArgValues } from '../../../engine/analyzer/common/call-args'
+import { getLegacyArgValues, type CallInfo } from '../../../engine/analyzer/common/call-args'
 
 const { PythonTaintAbstractChecker } = require('./python-taint-abstract-checker')
 const Config = require('../../../config')
@@ -47,6 +47,71 @@ function getTornadoRoutePath(value: unknown): unknown {
 }
 
 /**
+ * Resolve a Tornado route-table argument from keyword arguments first, then positional arguments.
+ * @param callInfo - Call site argument metadata from the analyzer.
+ * @param positionalIndex - Positional index for the route table when passed positionally.
+ * @param keywordNames - Accepted Python keyword parameter names for the target API.
+ * @returns {unknown} The evaluated route-table value, or undefined when not supplied.
+ */
+function getRouteArgValue(
+  callInfo: CallInfo | undefined,
+  positionalIndex: number,
+  keywordNames: readonly string[],
+): unknown {
+  const args = callInfo?.callArgs?.args
+  if (!Array.isArray(args)) return undefined
+  const keywordArg = args.find(
+    (arg) => arg.kind === 'keyword' && typeof arg.name === 'string' && keywordNames.includes(arg.name),
+  )
+  if (keywordArg) return keywordArg.value
+  const positionalArgs = args.filter((arg) => !arg.kind || arg.kind === 'positional')
+  return positionalArgs[positionalIndex]?.value
+}
+
+/**
+ * Verify that an Application call or explicit Application.__init__/_CTOR_ targets real Tornado Application.
+ * @param node - CallExpression node.
+ * @param fclos - Resolved callee symbol or closure.
+ * @param isInit - Whether the call invokes __init__ or _CTOR_.
+ * @returns {boolean} True when the target resolves to tornado.web.Application or a direct local subclass.
+ */
+function isVerifiedTornadoApplicationCall(node: unknown, fclos: unknown, isInit: boolean): boolean {
+  if (!isTornadoCall(node, 'Application')) return false
+  if (isTornadoFrameworkCall(node, 'Application', fclos)) return true
+  if (!isInit || typeof fclos !== 'object' || fclos === null) return false
+  const initCallable = fclos as { _this?: unknown; parent?: unknown; qid?: unknown; node_module?: unknown }
+  if (initCallable._this && isTornadoFrameworkCall(node, 'Application', initCallable._this)) return true
+  if (initCallable.parent && isTornadoFrameworkCall(node, 'Application', initCallable.parent)) return true
+  return (
+    initCallable.node_module === true &&
+    typeof initCallable.qid === 'string' &&
+    /(?:^|\.)tornado\.web\.Application\.(?:__init__|_CTOR_)$/.test(initCallable.qid)
+  )
+}
+
+/**
+ * Extract the route-table argument from a Tornado Application, RuleRouter, or add_handlers call.
+ * @param callInfo - Call site argument metadata from the analyzer.
+ * @param isApp - Whether the call targets Tornado Application.
+ * @param isRouter - Whether the call targets Tornado RuleRouter.
+ * @param isAdd - Whether the call targets add_handlers.
+ * @param isInit - Whether the call invokes __init__ or _CTOR_.
+ * @returns {unknown} The evaluated route-table value, or undefined when absent.
+ */
+function resolveCallRoutes(
+  callInfo: CallInfo | undefined,
+  isApp: boolean,
+  isRouter: boolean,
+  isAdd: boolean,
+  isInit: boolean,
+): unknown {
+  if (isApp) return getRouteArgValue(callInfo, isInit ? 1 : 0, ['handlers'])
+  if (isRouter) return getRouteArgValue(callInfo, isInit ? 1 : 0, ['rules'])
+  if (isAdd) return getRouteArgValue(callInfo, 1, ['host_handlers'])
+  return undefined
+}
+
+/**
  * Tornado Taint Checker - Simplified
  */
 class TornadoTaintChecker extends PythonTaintAbstractChecker {
@@ -84,20 +149,13 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
     const { fclos, callInfo } = info
     const argvalues = getLegacyArgValues(callInfo)
     if (Config.entryPointMode === 'ONLY_CUSTOM' || !fclos || !argvalues) return
-    const isApp = isTornadoCall(node, 'Application')
+    const isInit = ['__init__', '_CTOR_'].includes(node.callee?.property?.name || node.callee?.name)
+    const isApp = isVerifiedTornadoApplicationCall(node, fclos, isInit)
     const isRouter = isTornadoCall(node, 'RuleRouter')
     const isAdd = isTornadoCall(node, 'add_handlers')
-    if (isApp || isRouter || isAdd) {
-      let routes: any = null
-      if (isApp || isRouter) {
-        const isInit = ['__init__', '_CTOR_'].includes(node.callee?.property?.name || node.callee?.name)
-        routes = (isInit && argvalues[1]) || argvalues[0]
-      } else {
-        routes = argvalues[1] // isAdd case
-      }
-      if (routes) {
-        this.registerRoutesFromValue(analyzer, scope, state, routes)
-      }
+    const routes = resolveCallRoutes(callInfo, isApp, isRouter, isAdd, isInit)
+    if (routes) {
+      this.registerRoutesFromValue(analyzer, scope, state, routes)
     }
   }
 
@@ -107,14 +165,22 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
    * @param scope
    * @param state
    * @param val
+   * @param visited - Set of already-visited route values to prevent infinite recursion on cycles.
    */
-  private registerRoutesFromValue(analyzer: any, scope: any, state: any, val: any) {
-    if (!val) return
+  private registerRoutesFromValue(
+    analyzer: any,
+    scope: any,
+    state: any,
+    val: any,
+    visited: Set<object> = new Set(),
+  ) {
+    if (!val || typeof val !== 'object' || visited.has(val)) return
+    visited.add(val)
     // 1. Handle recording optimization (tornadoRoute)
     if (tornadoRouteMap.has(val)) {
       const handler = tornadoRouteMap.get(val)
       if (handler) {
-        this.finishRoute(analyzer, scope, state, handler)
+        this.finishRoute(analyzer, scope, state, handler, visited)
         return
       }
     }
@@ -122,9 +188,9 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
     if (val.vtype === 'union' && Array.isArray(val.value)) {
       const handler = val.value.find((v: any) => v.vtype === 'class' || v.vtype === 'symbol' || v.vtype === 'fclos')
       if (handler) {
-        this.finishRoute(analyzer, scope, state, handler)
+        this.finishRoute(analyzer, scope, state, handler, visited)
       }
-      val.value.forEach((v: any) => this.registerRoutesFromValue(analyzer, scope, state, v))
+      val.value.forEach((v: any) => this.registerRoutesFromValue(analyzer, scope, state, v, visited))
       return
     }
     // 3. Handle raw tuple (path, handler)
@@ -134,14 +200,14 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
         const pathArg = val.value['0']
         const path = pathArg?.value || pathArg?.ast?.node?.value
         if (typeof path === 'string') {
-          this.finishRoute(analyzer, scope, state, handler)
+          this.finishRoute(analyzer, scope, state, handler, visited)
           return
         }
       }
     }
     // 4. Handle direct class/symbol (likely a result of recursion or flattened tuple)
     if (val.vtype === 'class' || val.vtype === 'symbol' || val.vtype === 'fclos') {
-      this.finishRoute(analyzer, scope, state, val)
+      this.finishRoute(analyzer, scope, state, val, visited)
       return
     }
     // 5. Handle Collections (List/Object with numeric keys)
@@ -150,7 +216,7 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
       const items = Array.isArray(val.value) ? val.value : Object.values(val.value)
       const isLikelyCollection = Array.isArray(val.value) || Object.keys(val.value).some((k) => /^\d+$/.test(k))
       if (isLikelyCollection) {
-        items.forEach((item: any) => this.registerRoutesFromValue(analyzer, scope, state, item))
+        items.forEach((item: any) => this.registerRoutesFromValue(analyzer, scope, state, item, visited))
       }
     }
   }
@@ -161,14 +227,22 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
    * @param scope
    * @param state
    * @param h
+   * @param visited - Set of already-visited route values propagated across nested route lookups.
    */
-  private finishRoute(analyzer: any, scope: any, state: any, h: any) {
+  private finishRoute(
+    analyzer: any,
+    scope: any,
+    state: any,
+    h: any,
+    visited: Set<object> = new Set(),
+  ) {
     if (!h) return
     if (h.vtype === 'union' && Array.isArray(h.value)) h = h.value[0]
+    if (!h || typeof h !== 'object') return
     // 1. Check for recorded nested routes (Application/Router instances)
     const innerRoutes = tornadoRoutesMap.get(h) || (h.value && tornadoRoutesMap.get(h.value))
     if (innerRoutes) {
-      this.registerRoutesFromValue(analyzer, scope, state, innerRoutes)
+      this.registerRoutesFromValue(analyzer, scope, state, innerRoutes, visited)
       return
     }
     // 2. Handle Class Definition (Handler classes)
@@ -277,25 +351,28 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
       const handler = argvalues[1]
       tornadoRouteMap.set(ret, handler)
     }
-    // 2. Record internal routes for Application/RuleRouter instances
+    // 2. Record internal routes for Tornado Application/RuleRouter instances
     const isInit = ['__init__', '_CTOR_'].includes(name)
-    if (isInit && argvalues && argvalues.length >= 2) {
+    const isApp = isVerifiedTornadoApplicationCall(node, fclos, isInit)
+    const isRouter = isTornadoCall(node, 'RuleRouter')
+    if (isInit && argvalues && argvalues.length >= 2 && (isApp || isRouter)) {
       const self = argvalues[0]
-      const routes = argvalues[1]
+      const routes = resolveCallRoutes(callInfo, isApp, isRouter, false, true)
+      const routeObj = routes as { vtype?: string; value?: unknown } | undefined
       // Heuristic: if routes looks like a list/tuple of routes
       const isRouteList =
-        routes && (routes.vtype === 'object' || routes.vtype === 'symbol' || Array.isArray(routes.value))
+        routeObj && (routeObj.vtype === 'object' || routeObj.vtype === 'symbol' || Array.isArray(routeObj.value))
       if (isRouteList && self) {
-        tornadoRoutesMap.set(self, routes)
+        tornadoRoutesMap.set(self, routeObj)
       }
     }
-    const isApp = isTornadoCall(node, 'Application')
-    const isRouter = isTornadoCall(node, 'RuleRouter')
     if (!isInit && (isApp || isRouter)) {
-      const routes = argvalues[0]
-      tornadoRoutesMap.set(ret, routes)
-      if (routes && isTornadoFrameworkCall(node, 'Application', fclos)) {
-        this.registerHandlerApplications(routes, ret)
+      const routes = resolveCallRoutes(callInfo, isApp, isRouter, false, false)
+      if (routes) {
+        tornadoRoutesMap.set(ret, routes)
+        if (isApp) {
+          this.registerHandlerApplications(routes, ret)
+        }
       }
     }
     if (tornadoSourceAPIs.has(name)) {
