@@ -206,5 +206,14 @@
       "callchain_php"
     ],
     "description": "PHP callchain checker - 只检测sink匹配"
+  },
+  {
+    "checkerPackId": "taint-flow-python-llamaindex",
+    "checkerIds": [
+      "taint_flow_python_llamaindex_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python LlamaIndex Agent/RAG/Workflow 污点追踪规则包"
   }
 ]
