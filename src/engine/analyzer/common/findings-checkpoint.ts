@@ -12,7 +12,7 @@ export type FindingsCheckpointErrorCode = 'mkdir_failed' | 'open_failed' | 'writ
 export interface FindingsCheckpointError { code: FindingsCheckpointErrorCode; message: string; retriable: boolean }
 export interface FindingsCheckpointResult { status: FindingsCheckpointStatus; path?: string; error?: FindingsCheckpointError }
 export interface FindingsCheckpointOptions { filePath: string; reason: FindingsCheckpointReason; budgetMs?: number }
-export interface FindingsCheckpointFs { mkdirSync(path: string, options: { recursive: boolean }): void; openSync(path: string, flags: string, mode: number): number; writeSync(fd: number, data: string, position: undefined, encoding: 'utf8'): void; fsyncSync(fd: number): void; closeSync(fd: number): void; renameSync(oldPath: string, newPath: string): void; unlinkSync(path: string): void }
+export interface FindingsCheckpointFs { mkdirSync(path: string, options: { recursive: boolean }): void; openSync(path: string, flags: string, mode: number): number; writeSync(fd: number, data: Buffer): number | void; fsyncSync(fd: number): void; closeSync(fd: number): void; renameSync(oldPath: string, newPath: string): void; unlinkSync(path: string): void }
 const defaultFs: FindingsCheckpointFs = fs
 
 export function shouldRunOutputStrategies(reason: FindingsCheckpointReason): boolean {
@@ -64,6 +64,20 @@ export function createFindingsCheckpointDocument(resultManager: IResultManager, 
   return { version: 1, status: reason === 'normal' ? 'complete' : 'partial', reason, findings }
 }
 
+function writeCheckpointData(fileSystem: FindingsCheckpointFs, fd: number, document: FindingsCheckpointDocument): void {
+  const bytes = Buffer.from(JSON.stringify(document) + '\n', 'utf8')
+  let offset = 0
+  while (offset < bytes.length) {
+    const written = fileSystem.writeSync(fd, bytes.subarray(offset))
+    // Existing injected writers return void after consuming the entire input.
+    if (written === undefined) return
+    if (!Number.isInteger(written) || written <= 0 || written > bytes.length - offset) {
+      throw new Error(`Invalid checkpoint write count: ${written}`)
+    }
+    offset += written
+  }
+}
+
 export function writeFindingsCheckpoint(resultManager: IResultManager, options: FindingsCheckpointOptions, fileSystem: FindingsCheckpointFs = defaultFs): FindingsCheckpointResult {
   const directory = path.dirname(options.filePath)
   const temporaryPath = `${options.filePath}.${process.pid}.${Date.now()}.tmp`
@@ -72,7 +86,11 @@ export function writeFindingsCheckpoint(resultManager: IResultManager, options: 
   const fail = (code: FindingsCheckpointErrorCode, error: unknown): FindingsCheckpointResult => ({ status: 'error', error: { code, message: error instanceof Error ? error.message : String(error), retriable: code !== 'rename_failed' } })
   try { try { fileSystem.mkdirSync(directory, { recursive: true }) } catch (e) { return fail('mkdir_failed', e) }
     try { fd = fileSystem.openSync(temporaryPath, 'w', 0o600) } catch (e) { return fail('open_failed', e) }
-    try { fileSystem.writeSync(fd, `${JSON.stringify(createFindingsCheckpointDocument(resultManager, options.reason))}\n`, undefined, 'utf8') } catch (e) { return fail('write_failed', e) }
+    try {
+      writeCheckpointData(fileSystem, fd, createFindingsCheckpointDocument(resultManager, options.reason))
+    } catch (e) {
+      return fail('write_failed', e)
+    }
     try { fileSystem.fsyncSync(fd) } catch (e) { return fail('fsync_failed', e) }
     try { fileSystem.closeSync(fd); fd = undefined } catch (e) { closeError = { code: 'close_failed', message: e instanceof Error ? e.message : String(e), retriable: true } }
     if (closeError) return { status: 'error', error: closeError }
