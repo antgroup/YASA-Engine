@@ -136,6 +136,14 @@ class AgentUniverseTaintChecker extends PythonTaintAbstractChecker {
     super(resultManager, 'taint_flow_python_agentuniverse_input')
   }
 
+  /**
+   * 初始化：为来自共享 rule_config 的 sourceScope 和 ruleConfigContent 绑定 PYTHON_INPUT tag。
+   */
+  triggerAtStartOfAnalyze(): void {
+    this.addSourceTagForSourceScope('PYTHON_INPUT', this.sourceScope.value)
+    this.addSourceTagForcheckerRuleConfigContent('PYTHON_INPUT', this.checkerRuleConfigContent)
+  }
+
   triggerAtFunctionCallAfter(analyzer: any, scope: any, node: any, state: any, info: any): void {
     super.triggerAtFunctionCallAfter(analyzer, scope, node, state, info)
     const { fclos, ret, callInfo } = info

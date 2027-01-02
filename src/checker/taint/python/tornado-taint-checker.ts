@@ -68,6 +68,7 @@ class TornadoTaintChecker extends PythonTaintAbstractChecker {
    */
   triggerAtStartOfAnalyze(analyzer: any, scope: any, node: any, state: any, info: any): void {
     resetTornadoHandlerApplications()
+    this.addSourceTagForSourceScope('PYTHON_INPUT', this.sourceScope.value)
     this.addSourceTagForcheckerRuleConfigContent('PYTHON_INPUT', this.checkerRuleConfigContent)
   }
 

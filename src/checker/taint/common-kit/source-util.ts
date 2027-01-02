@@ -74,25 +74,48 @@ function markTaintSource(
   }
   setTaint(unit, kind)
   markedSourceCount++ // 统计实际标记的 source
-  // 显式返回值 source 可替换从 receiver 继承的边界；其他 source 保持原 canonical 行为。
+  const startLine = path?.loc?.start?.line
+  const endLine = path?.loc?.end?.line
+  const tline =
+    startLine === endLine || typeof startLine !== 'number' || typeof endLine !== 'number'
+      ? startLine
+      : _.range(startLine, endLine + 1)
+  const traceItem: TraceItem = {
+    file: path?.loc?.sourcefile,
+    line: tline,
+    node: path,
+    tag: 'SOURCE: ',
+    affectedNodeName: AstUtil.prettyPrint(path),
+  }
+  const sourceOwnerEp = entryPointConfig.getEntryPointOwnerKey()
+  if (sourceOwnerEp) traceItem.source_owner_ep = sourceOwnerEp
+
+  const stringKinds = (Array.isArray(kind) ? kind : [kind]).filter(
+    (k: any): k is string => typeof k === 'string' && k.length > 0
+  )
+
+  if (stringKinds.length > 0) {
+    for (const k of stringKinds) {
+      const tagTrace = unit.taint.getTrace(k)
+      if (!tagTrace || tagTrace.length === 0 || tagTrace[0]?.tag !== 'SOURCE: ' || replaceInheritedSource) {
+        if (tagTrace && tagTrace.length > 0) {
+          tagTrace.length = 0
+          tagTrace.push(traceItem)
+        } else {
+          unit.taint.materializeTagTrace(k, [traceItem])
+        }
+      }
+    }
+    return
+  }
+
+  // 无明确 string tag 时沿用原有默认逻辑
   const existingTrace = unit.taint.getFirstTrace()
   if (existingTrace && Array.isArray(existingTrace) &&
       (existingTrace[0]?.tag !== 'SOURCE: ' || replaceInheritedSource)) {
     unit.taint.clearTrace()
   }
   if (!unit.taint.hasTraces()) {
-    const start_line = path?.loc?.start?.line
-    const end_line = path?.loc?.end?.line
-    const tline = start_line === end_line ? start_line : _.range(start_line, end_line + 1)
-    const traceItem: TraceItem = {
-      file: path?.loc?.sourcefile,
-      line: tline,
-      node: path,
-      tag: 'SOURCE: ',
-      affectedNodeName: AstUtil.prettyPrint(path),
-    }
-    const sourceOwnerEp = entryPointConfig.getEntryPointOwnerKey()
-    if (sourceOwnerEp) traceItem.source_owner_ep = sourceOwnerEp
     unit.taint.setAllTraces([traceItem])
   }
 }
@@ -249,6 +272,107 @@ function introduceFuncArgTaintByRuleConfig(scope: any, node: any, callInfo: Call
 }
 
 /**
+ * 检查目标单元是否已包含任意一个指定的 taint tag。
+ * @param unit 待检查符号值
+ * @param kinds 待匹配 tag 列表
+ * @returns {boolean} 是否已包含任一 tag
+ */
+function hasAnyTaintTag(unit: any, kinds: string[]): boolean {
+  for (const k of kinds) {
+    if (unit?.taint?.containsTag(k)) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * 向上遍历当前词法作用域链，判断 identifier 是否为所在函数的形参。
+ * 兼容 UAST VariableDeclaration（p.id.name）与历史节点形态（p.name），
+ * 并兼容 try/if/for/with 等子块作用域内读取外层函数形参的场景。
+ * @param scope 当前词法作用域
+ * @param nodeName 标识符名称
+ * @returns {boolean} 是否为所在函数的形参
+ */
+function isEnclosingFunctionParameter(scope: any, nodeName: string | undefined): boolean {
+  if (!nodeName) return false
+  let cur = scope
+  const visited = new Set<any>()
+  while (cur && !visited.has(cur) && visited.size < 32) {
+    visited.add(cur)
+    const params = cur.ast?.fdef?.parameters ?? cur.ast?.node?.parameters
+    if (Array.isArray(params) && params.some((p: any) => (p?.id?.name ?? p?.name) === nodeName)) {
+      return true
+    }
+    cur = cur.parent
+  }
+  return false
+}
+
+/**
+ * 判断既有污点是否来自同一 AST 节点（多 Checker 重复命中）或来自更上游的不同来源变量。
+ * 若是，无需 clone 重置 SOURCE，以免破坏既有上游证据链或重复分配实例。
+ * @param target 当前符号值
+ * @param validKinds 当前规则对应的有效 tag 列表
+ * @param node 当前标识符 AST 节点
+ * @param nodeStart 当前节点起始行号
+ * @param rulePath 规则中配置的 path 名称
+ * @returns {boolean} 是否应保留既有污点源
+ */
+function shouldKeepExistingGlobalSource(
+  target: any,
+  validKinds: string[],
+  node: any,
+  nodeStart: number | undefined,
+  rulePath: string
+): boolean {
+  if (validKinds.length === 0) return false
+  if (!validKinds.every((k: string) => target.taint?.containsTag(k))) return false
+  const existingTrace = target.taint?.getTrace?.(validKinds[0])
+  const head = Array.isArray(existingTrace) ? existingTrace[0] : undefined
+  if (!head || head.tag !== 'SOURCE: ') return false
+  // 同一 AST 节点被多个 Checker 连续触发（如 python_default + django）
+  if (
+    head.node === node ||
+    (head.file === node.loc?.sourcefile && head.line === nodeStart && head.affectedNodeName === node.name)
+  ) {
+    return true
+  }
+  // 局部变量继承自更上游的不同污点源（如 filename = file.filename，上游 SOURCE 为 file）
+  return (
+    typeof head.affectedNodeName === 'string' &&
+    head.affectedNodeName.length > 0 &&
+    head.affectedNodeName !== node.name &&
+    head.affectedNodeName !== rulePath
+  )
+}
+
+/**
+ * clone 全局标识符时保留不属于本次重标 kind 的既有 tag/trace 与 sanitizerTags，
+ * 避免多 Checker 场景下后执行 Checker 清空前序 Checker 注入的污点标签。
+ * @param sourceUnit clone 前的原符号值
+ * @param clonedUnit clone 后的新符号值
+ * @param replacedKinds 本次准备重标的 tag 列表
+ */
+function preserveUnrelatedTaintTags(sourceUnit: any, clonedUnit: any, replacedKinds: string[]): void {
+  if (!sourceUnit?.taint || !clonedUnit?.taint) return
+  const existingTags: string[] = sourceUnit.taint.getTags?.() || []
+  for (const existingTag of existingTags) {
+    if (replacedKinds.includes(existingTag)) continue
+    const existingTrace = sourceUnit.taint.getTrace?.(existingTag)
+    if (Array.isArray(existingTrace) && existingTrace.length > 0) {
+      clonedUnit.taint.materializeTagTrace(existingTag, existingTrace)
+    } else {
+      clonedUnit.taint.addTag(existingTag)
+    }
+  }
+  const existingSanitizers: any[] = sourceUnit.taint.getSanitizerTags?.() || []
+  for (const st of existingSanitizers) {
+    clonedUnit.taint.addSanitizerTag(st)
+  }
+}
+
+/**
  *
  * @param analyzer
  * @param scope
@@ -295,19 +419,25 @@ function introduceTaintAtIdentifier(analyzer: any, scope: any, node: any, res: a
           // 只有全局标识符 source（如 request）才需要拷贝。
           // 路由函数参数等局部 source（locStart/locEnd 为具体行号）不需要拷贝。
           const isGlobalIdentifierSource = valStart === 'all' && valEnd === 'all'
-          // 局部 source：子值已持有该 kind 的 tag 时跳过，避免 φ 合并后重复标记
           const kinds = Array.isArray(val.kind) ? val.kind : [val.kind]
-          if (!isGlobalIdentifierSource && kinds.some((k: string) => target.taint?.containsTag(k))) {
+          const validKinds = kinds.filter((k: any): k is string => typeof k === 'string' && k.length > 0)
+          // 局部 source：子值已持有该 kind 的 tag 时跳过，避免 φ 合并后重复标记
+          if (!isGlobalIdentifierSource && hasAnyTaintTag(target, validKinds)) {
             continue
           }
-          // 函数参数（entrypoint）：作用域在当前函数，不需要 clone，保持 entrypoint SOURCE
-          // 全局变量：需要 clone + 重新标记，让每条路径有独立的 SOURCE 位置
-          if (isGlobalIdentifierSource && alreadyTainted && kinds.some((k: string) => target.taint?.containsTag(k))) {
-            const params = scope.ast?.fdef?.parameters
-            const isFuncParam = Array.isArray(params) && params.some((p: any) => p.name === node.name)
-            if (isFuncParam) {
+          // 函数参数（entrypoint）、同一节点多 Checker 重复命中、或继承自更上游不同源的局部变量：
+          // 保持原有 SOURCE 与证据链，避免 clone 重置
+          if (isGlobalIdentifierSource && alreadyTainted) {
+            if (hasAnyTaintTag(target, validKinds) && isEnclosingFunctionParameter(scope, node.name)) {
               continue
             }
+            if (shouldKeepExistingGlobalSource(target, validKinds, node, nodeStart, paths)) {
+              continue
+            }
+          }
+          // 未配置明确 kind 的规则不应对已带污点的对象执行清空式 clone，避免 __default__ 覆盖有效 tag
+          if (alreadyTainted && isGlobalIdentifierSource && validKinds.length === 0) {
+            continue
           }
           if (alreadyTainted && target === res && isGlobalIdentifierSource) {
             target = buildNewValueInstance(
@@ -320,6 +450,7 @@ function introduceTaintAtIdentifier(analyzer: any, scope: any, node: any, res: a
               1,
               { skipTagTraceMap: true }
             )
+            preserveUnrelatedTaintTags(res, target, validKinds)
           }
           markTaintSource(target, { path: node, kind: val.kind })
         }
