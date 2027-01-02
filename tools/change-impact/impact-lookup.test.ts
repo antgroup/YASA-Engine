@@ -317,6 +317,42 @@ describe('ManualChangeImpactCases', () => {
     )
   })
 
+  it('keeps mixed one-hop evidence without reading a file per candidate', () => {
+    const db = new Database(dbPath)
+    try {
+      // EP_C also has strong evidence, EP_E is in the changed file and EP_A is outside it.
+      db.exec(`
+        INSERT INTO edges VALUES (51, 3, 10, 10), (52, 5, 24, 13), (53, 1, 24, 13);
+        UPDATE entrypoints SET file = 'src/lib/helper.ts' WHERE id = 5;
+      `)
+    } finally {
+      db.close()
+    }
+
+    const lookup = new ChangeImpactLookup(dbPath)
+    try {
+      const connection = lookup['db']
+      let fileReads = 0
+      connection.prepare = new Proxy(connection.prepare, {
+        apply(prepare, receiver, args) {
+          if (/^\s*SELECT\s+file\s+FROM\s+entrypoints\s+WHERE\s+id\s*=/i.test(args[0])) fileReads++
+          return Reflect.apply(prepare, receiver, args)
+        },
+      })
+      const result = lookup.lookup([{ file: 'src/lib/helper.ts', startLine: 50, endLine: 50 }])
+      assert.deepStrictEqual(epIds(result), ['EP_A', 'EP_C', 'EP_D', 'EP_E', 'EP_M'])
+      assert.strictEqual(result.stats.candidate_counts.edges_one_hop, 4)
+      const edge = 'edges_one_hop: src/lib/helper.ts:50-50'
+      const callee = 'callee_qid: src/lib/helper.ts:50-50'
+      assert.deepStrictEqual(result.entrypoints.map(ep => ep.reached_via), [
+        [edge], [callee, edge], [edge], [edge], [callee],
+      ])
+      assert.strictEqual(fileReads, 0, 'unexpected per-candidate file query')
+    } finally {
+      lookup.dispose()
+    }
+  })
+
   it('line change expands to enclosing callee function (no edges fanout)', () => {
     const result = runLookup(dbPath, [{ file: 'src/lib/helper.ts', startLine: 52, endLine: 52 }])
     assert.deepStrictEqual(epIds(result), ['EP_C', 'EP_M'], JSON.stringify(result, null, 2))
