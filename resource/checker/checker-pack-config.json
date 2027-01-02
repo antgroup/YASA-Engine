@@ -142,6 +142,15 @@
     "description": "Python Skill Script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-python-insecure-tls",
+    "checkerIds": [
+      "taint_flow_python_insecure_tls",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python context-aware insecure TLS/SSL verification and weak protocol checker pack (CWE-295, CWE-327)"
+  },
+  {
     "checkerPackId": "antql-dataflow-inner",
     "checkerIds": [
       "antql_getbaseclass",

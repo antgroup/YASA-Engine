@@ -179,6 +179,11 @@
     "description": "python AgentUniverse框架 source标记"
   },
   {
+    "checkerId": "taint_flow_python_insecure_tls",
+    "checkerPath": "checker/taint/python/python-insecure-tls-checker.ts",
+    "description": "Python context-aware insecure TLS/SSL verification and weak protocol checker (CWE-295, CWE-327)"
+  },
+  {
     "checkerId": "taint_flow_php_input",
     "checkerPath": "checker/taint/php/php-default-taint-checker.ts",
     "description": "PHP污点分析checker，会使用CallGraph边界制作entrypoint",
