@@ -34,14 +34,9 @@ module.exports = {
    * @param scope
    */
   processFunctionApply(invoke: any, argvalues: any[], state: any, node: any, scope: any) {
-    if (argvalues.length <= 0) {
-      Errors.UnexpectedValue(`argvalues.length should greater than 0`, { no_throw: true })
-    }
-    if (argvalues.length <= 1) {
-      argvalues.push(new UndefinedValue())
-      argvalues.push(new UndefinedValue())
-    }
-    return processFunctionInvoke.call(this, invoke, argvalues[0], Object.values(argvalues[1].value), state, node, scope)
+    const [receiver = new UndefinedValue(), list] = argvalues
+    const args = list == null || list.vtype === 'undefine' || list.value === null ? [] : Object.values(list.value)
+    return processFunctionInvoke.call(this, invoke, receiver, args, state, node, scope)
   },
 }
 
