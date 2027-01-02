@@ -263,17 +263,15 @@ export class UnionValue extends DataValue {
     if (this.isUnionInBVT(this, val)) {
       return
     }
-    if (this.set.has(val) && uniqueFlag) {
-      return
-    }
-    const isEqual = this.value.some((ele: Unit) => {
-      return (
-        _.isEqual(ele, val) ||
-        (val.vtype === ele.vtype && val.vtype === 'symbol' && ele.hasOwnProperty('loc') && _.isEqual(ele.loc, val.loc))
-      )
-    })
-    if (isEqual && uniqueFlag) {
-      return
+    if (uniqueFlag) {
+      if (this.set.has(val)) return
+      const isEqual = this.value.some((ele: Unit) => {
+        return (
+          _.isEqual(ele, val) ||
+          (val.vtype === ele.vtype && val.vtype === 'symbol' && ele.hasOwnProperty('loc') && _.isEqual(ele.loc, val.loc))
+        )
+      })
+      if (isEqual) return
     }
 
     const valueToPush = val.uuid
