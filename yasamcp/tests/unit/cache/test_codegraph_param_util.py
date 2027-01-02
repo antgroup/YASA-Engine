@@ -67,6 +67,26 @@ def test_adapt_fqn_regex_preserves_package_dots_and_converts_type_boundaries():
     )
 
 
+def test_adapt_fqn_regex_preserves_dot_wildcards_and_character_classes():
+    cases = [
+        (".*Controller", "com.foo::OrderController::run"),
+        (".*UserService.*", "com.acme.user::UserService::getUser"),
+        ("User.*", "com.acme.user::UserService::getUser"),
+        ("User.+", "com.acme.user::UserService::getUser"),
+        ("get.?User", "com.acme.user::UserService::getAUser"),
+        ("User.{3}vice", "com.acme.user::UserService::getUser"),
+        ("com.example.UserService.get.*", "com.example::UserService::getUser"),
+        ("com.example.[A-Z].*Service.run", "com.example::UserService::run"),
+        ("com.example.UserService.get[a.b]", "com.example::UserService::geta"),
+    ]
+    for pattern, sample in cases:
+        adapted = CodeGraphParamUtil.adapt_fqn_regex(pattern)
+        compiled = re.compile(adapted)
+        assert compiled.search(sample) is not None, f"{pattern!r} -> {adapted!r} failed to match {sample!r}"
+    assert CodeGraphParamUtil.adapt_fqn_regex("com.example.UserService.get.*") == "com.example::UserService::get.*"
+    assert CodeGraphParamUtil.adapt_fqn_regex("pkg.Type") == "pkg::Type"
+
+
 def test_build_method_signature_inserts_missing_method_name():
     signature = CodeGraphParamUtil.build_method_signature(
         "checkUsedByCourse",

@@ -96,6 +96,46 @@ class CodeGraphParamUtil:
         return path.as_posix()
 
     @staticmethod
+    def _split_unescaped_fqn_dots(value: str) -> list[str]:
+        """仅在用作 FQN 段分隔符的 `.` 处切分，保留字符类及正则通配符（`.*`/`.+`/`.?`/`.{n}` 等）。"""
+        parts: list[str] = []
+        buf: list[str] = []
+        in_char_class = False
+        escaped = False
+        length = len(value)
+        for index, ch in enumerate(value):
+            if escaped:
+                buf.append(ch)
+                escaped = False
+                continue
+            if ch == "\\":
+                buf.append(ch)
+                escaped = True
+                continue
+            if ch == "[" and not in_char_class:
+                in_char_class = True
+                buf.append(ch)
+                continue
+            if ch == "]" and in_char_class:
+                in_char_class = False
+                buf.append(ch)
+                continue
+            if ch == "." and not in_char_class:
+                prev_ch = value[index - 1] if index > 0 else ""
+                next_ch = value[index + 1] if index + 1 < length else ""
+                is_regex_dot = (
+                    next_ch in ("*", "+", "?", "{", ")", "|", "$", "")
+                    or prev_ch in ("", "^", "(", "|", ".")
+                )
+                if not is_regex_dot:
+                    parts.append("".join(buf))
+                    buf = []
+                    continue
+            buf.append(ch)
+        parts.append("".join(buf))
+        return parts
+
+    @staticmethod
     def adapt_fqn_regex(pattern: str) -> str:
         """把调用方的点分 FQN 正则适配为 CodeGraph 存储分隔符。
 
@@ -107,8 +147,7 @@ class CodeGraphParamUtil:
         if not value or "::" in value:
             return value
         # CodeGraph 保留包名中的点，只把类型及其成员边界存成 ``::``。
-        separator = r"\." if r"\." in value else "."
-        parts = value.split(separator)
+        parts = value.split(r"\.") if r"\." in value else CodeGraphParamUtil._split_unescaped_fqn_dots(value)
         if len(parts) < 2:
             return value
         class_index = next(
