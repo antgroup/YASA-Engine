@@ -44,8 +44,8 @@ class PhpDefaultTaintChecker extends TaintChecker {
   /**
    * @param resultManager
    */
-  constructor(resultManager: any) {
-    super(resultManager, 'taint_flow_php_input')
+  constructor(resultManager: any, checkerId = 'taint_flow_php_input') {
+    super(resultManager, checkerId)
     this.entryPoints = []
   }
 
@@ -185,23 +185,19 @@ class PhpDefaultTaintChecker extends TaintChecker {
 
     const { topScope } = analyzer
     for (const entrypoint of ruleConfigEntryPoints) {
-      // PHP 函数是全局的，无包前缀，直接用函数名匹配
-      const entryPointSymVal = AstUtil.satisfy(
-        topScope.context.packages || topScope.context.funcs,
+      // PHP 全局函数直接挂在 context.funcs（Proxy<Record>）下，不是 packages 的 _field；
+      // 这里遍历函数表按文件 + 函数名精确匹配。
+      const funcTable = topScope.context.funcs || {}
+      const entryPointSymVal = Object.values(funcTable).filter(
         (n: any) =>
-          n.vtype === 'fclos' &&
+          n?.vtype === 'fclos' &&
           FileUtil.extractAfterSubstring(n?.ast?.node?.loc?.sourcefile, Config.maindirPrefix) === entrypoint.filePath &&
-          n?.ast?.node?.id?.name === entrypoint.functionName,
-        (node: any, prop: any) => prop === '_field',
-        null,
-        false
+          n?.ast?.node?.id?.name === entrypoint.functionName
       )
 
       if (_.isEmpty(entryPointSymVal)) continue
 
-      const symVals = Array.isArray(entryPointSymVal)
-        ? _.uniqBy(entryPointSymVal, (value: any) => value.ast.fdef)
-        : [entryPointSymVal]
+      const symVals = _.uniqBy(entryPointSymVal as any[], (value: any) => value.ast.fdef)
 
       const ep = new EntryPoint(Constant.ENGIN_START_FUNCALL)
       ep.scopeVal = symVals[0].parent
@@ -211,6 +207,9 @@ class PhpDefaultTaintChecker extends TaintChecker {
       ep.attribute = entrypoint.attribute
       ep.packageName = undefined
       ep.entryPointSymVal = symVals[0]
+      // PHP analyzer 只消费 mainEntryPoints，不会读取 ruleEntrypoints；
+      // 自定义入口必须同步进入 this.entryPoints，否则 --entrypointMode ONLY_CUSTOM 下入口不生效。
+      this.entryPoints.push(ep)
       analyzer.ruleEntrypoints = analyzer.ruleEntrypoints || []
       analyzer.ruleEntrypoints.push(ep)
     }
@@ -226,22 +225,17 @@ class PhpDefaultTaintChecker extends TaintChecker {
   resolveFrameworkEntryPoints(analyzer: any, frameworkEntryPoints: any[]): void {
     const { topScope } = analyzer
     for (const fep of frameworkEntryPoints) {
-      const entryPointSymVal = AstUtil.satisfy(
-        topScope.context.packages || topScope.context.funcs,
+      const funcTable = topScope.context.funcs || {}
+      const entryPointSymVal = Object.values(funcTable).filter(
         (n: any) =>
-          n.vtype === 'fclos' &&
+          n?.vtype === 'fclos' &&
           FileUtil.extractAfterSubstring(n?.ast?.node?.loc?.sourcefile, Config.maindirPrefix) === fep.filePath &&
-          n?.ast?.node?.id?.name === fep.functionName,
-        (n: any, prop: any) => prop === '_field',
-        null,
-        false
+          n?.ast?.node?.id?.name === fep.functionName
       )
 
       if (_.isEmpty(entryPointSymVal)) continue
 
-      const symVals = Array.isArray(entryPointSymVal)
-        ? _.uniqBy(entryPointSymVal, (value: any) => value.ast?.fdef)
-        : [entryPointSymVal]
+      const symVals = _.uniqBy(entryPointSymVal as any[], (value: any) => value.ast?.fdef)
 
       const ep = new EntryPoint(Constant.ENGIN_START_FUNCALL)
       ep.scopeVal = symVals[0].parent
