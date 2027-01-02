@@ -560,7 +560,12 @@
         {
           "args": ["*"],
           "attribute": "PythonPathTraversal",
-          "fsig": "Flask.send_from_directory"
+          "fsig": "flask.send_from_directory"
+        },
+        {
+          "args": ["*"],
+          "attribute": "PythonPathTraversal",
+          "fsig": "flask.send_file"
         },
         {
           "args": ["*"],
