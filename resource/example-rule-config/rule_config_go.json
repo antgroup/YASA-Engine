@@ -465,6 +465,22 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "fsig": "GetURLParams",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "fsig": "Param",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
@@ -965,6 +981,12 @@
         {
           "path": "Args",
           "className": "os",
+          "scopeFile": "all",
+          "scopeFunc": "all"
+        },
+        {
+          "className": "web.C",
+          "path": "URLParams",
           "scopeFile": "all",
           "scopeFunc": "all"
         }
