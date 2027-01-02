@@ -466,13 +466,17 @@ class TaintOutputStrategy extends OutputStrategy {
       // 依赖 trace 形态的折叠判据只比较原始链路节点，避免输出辅助节点改变去重结果。
       // 非 callstack-only 输出下 trace 通常不含 `_synthetic` 标记，过滤后与原数组等价。
       const findingTraceNoSynthetic = filterOutSyntheticSteps(getDedupTrace(finding))
+      const findingProjection = getJavaFindingProjection(finding as TracePreserveFinding)
+      const findingKey = findingProjection && getJavaProjectionKey(findingProjection)
       for (let i = 0; i < category.length; i++) {
         const issue = category[i]
-        const issueProjection = getJavaFindingProjection(issue as TracePreserveFinding)
-        const findingProjection = getJavaFindingProjection(finding as TracePreserveFinding)
-        if (issueProjection && findingProjection && getJavaProjectionKey(issueProjection) !== getJavaProjectionKey(findingProjection)) continue
+        // Java 签名已在上面跨行比较。后续规则只比较同行记录，跳过其他行的 trace 投影。
+        if (issue.line !== finding.line) continue
+        if (findingKey) {
+          const issueProjection = getJavaFindingProjection(issue as TracePreserveFinding)
+          if (issueProjection && getJavaProjectionKey(issueProjection) !== findingKey) continue
+        }
         if (
-          issue.line === finding.line &&
           isNodeEqual(issue.node, finding.node) &&
           issue.issuecause === finding.issuecause &&
           issue.entry_fclos?.qid === finding.entry_fclos?.qid &&
