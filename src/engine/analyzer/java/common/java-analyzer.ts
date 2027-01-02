@@ -3424,34 +3424,31 @@ class JavaAnalyzer extends Analyzer {
    * @returns {any} 一元表达式结果
    */
   override processUnaryExpression(scope: Scope, node: UnaryExpression, state: State): UnaryExprValue {
-    let res = super.processUnaryExpression(scope, node, state)
+    const res = super.processUnaryExpression(scope, node, state)
+    const arg = res.argument
+    if (node.operator !== '++' && node.operator !== '--') return res
+    if (arg?.vtype !== 'primitive' || arg.literalType !== 'number') return res
 
-    if (res.argument?.vtype === 'primitive' && res.argument?.literalType === 'number') {
-      const argValueNum = Number(res.argument.value)
-      if (node.operator === '++') {
-        res = new PrimitiveValue(
-          scope.qid,
-          `<operatorExp_${node.operator}_${node.loc.start?.line}_${node.loc.start?.column}_${node.loc.end?.line}_${node.loc.end?.column}>`,
-          argValueNum + 1,
-          null,
-          'Literal',
-          node.loc
-        )
-        this.saveVarInScope(scope, node.argument, res, state)
-      } else if (node.operator === '--') {
-        res = new PrimitiveValue(
-          scope.qid,
-          `<operatorExp_${node.operator}_${node.loc.start?.line}_${node.loc.start?.column}_${node.loc.end?.line}_${node.loc.end?.column}>`,
-          argValueNum - 1,
-          null,
-          'Literal',
-          node.loc
-        )
-        this.saveVarInScope(scope, node.argument, res, state)
-      }
-    }
+    const value = Number(arg.value)
+    const updated = value + (node.operator === '++' ? 1 : -1)
+    const owner = node.argument.type === 'Identifier' ? this.getDefScope(scope, node.argument) : undefined
+    const localInt =
+      (owner?.vtype === 'fclos' || owner?.vtype === 'scope') &&
+      arg.rtype?.definiteType?.name === 'int' &&
+      /^-?(0|[1-9]\d*)$/.test(String(arg.value)) &&
+      Math.min(value, updated) >= -2147483648 &&
+      Math.max(value, updated) <= 2147483647
 
-    return res
+    const next = new PrimitiveValue(scope.qid, res.sid, updated, localInt ? 'number' : null, 'Literal', node.loc)
+    if (localInt) next.rtype = arg.rtype
+    this.saveVarInScope(scope, node.argument, next, state)
+    if (!localInt) return next
+
+    // A declaration receiving the expression can assign its own type to the result.
+    const returned = node.isSuffix ? value : updated
+    const result = new PrimitiveValue(scope.qid, `${res.sid}_result`, returned, 'number', 'Literal', node.loc)
+    result.rtype = arg.rtype
+    return result
   }
 
   /**
