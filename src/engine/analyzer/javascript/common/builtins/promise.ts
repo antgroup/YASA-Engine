@@ -1,6 +1,6 @@
 const {
   valueUtil: {
-    ValueUtil: { FunctionValue, UndefinedValue },
+    ValueUtil: { FunctionValue, ObjectValue, UndefinedValue },
   },
 } = require('../../../common')
 
@@ -15,6 +15,27 @@ const {
 function processThen(this: any, fclos: any, argvalues: any[], state: any, node: any, scope: any): any {
   const handleFulfilled = argvalues && argvalues[0]
   const promise = fclos.parent
+  const handleRejected = argvalues?.[1]
+  if (handleRejected instanceof FunctionValue && promise?.getMisc) {
+    const settlement = promise.getMisc('promise')
+    // reject() records an undefined value. Both keys can be present after exploring different paths.
+    if (
+      settlement &&
+      Object.prototype.hasOwnProperty.call(settlement, 'reject') &&
+      !Object.prototype.hasOwnProperty.call(settlement, 'resolve')
+    ) {
+      const reason = settlement.reject ?? new UndefinedValue()
+      const callArgs = this.buildCallArgs(node, [reason], handleRejected)
+      const result = this.executeCall(node, handleRejected, state, scope, { callArgs })
+
+      // A recovered chain must not change the rejection seen by other subscribers.
+      const qid = `${promise.qid}.then@${node?._meta?.nodehash ?? 'recovery'}`
+      const next = new ObjectValue('', { sid: 'Promise<instance>', qid, ast: node })
+      installPromiseHandlers(next, qid)
+      next.setMisc('promise', { resolve: result })
+      return next
+    }
+  }
   if (handleFulfilled) {
     if (promise && (promise.sid === 'Promise' || promise.sid.includes('Promise<instance'))) {
       let resolve = promise.getMisc('promise')?.resolve
@@ -53,6 +74,30 @@ function processCatch(this: any, fclos: any, argvalues: any[], state: any, node:
     }
   }
   return promise
+}
+
+function installPromiseHandlers(promise: any, prefix = 'promise'): void {
+  promise.setFieldValue(
+    'then',
+    new FunctionValue('', {
+      sid: 'then',
+      qid: `${prefix}.then`,
+      runtime: { execute: processThen },
+      parent: promise,
+    })
+  )
+
+  // 创建promise的时候 要对该promise对象进行建模
+  // 新增对catch的建模以后就能执行到catch的处理
+  promise.setFieldValue(
+    'catch',
+    new FunctionValue('', {
+      sid: 'catch',
+      qid: `${prefix}.catch`,
+      runtime: { execute: processCatch },
+      parent: promise,
+    })
+  )
 }
 
 module.exports = {
@@ -111,27 +156,7 @@ module.exports = {
       }),
     ]
 
-    promise.setFieldValue(
-      'then',
-      new FunctionValue('', {
-        sid: 'then',
-        qid: 'promise.then',
-        runtime: { execute: processThen },
-        parent: promise,
-      })
-    )
-
-    // 创建promise的时候 要对该promise对象进行建模
-    // 新增对catch的建模以后就能执行到catch的处理
-    promise.setFieldValue(
-      'catch',
-      new FunctionValue('', {
-        sid: 'catch',
-        qid: 'promise.catch',
-        runtime: { execute: processCatch },
-        parent: promise,
-      })
-    )
+    installPromiseHandlers(promise)
 
     const executor = argvalues && argvalues[0]
     if (executor) {
