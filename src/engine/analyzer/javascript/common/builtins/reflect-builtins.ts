@@ -1,6 +1,6 @@
 const {
   valueUtil: {
-    ValueUtil: { ObjectValue },
+    ValueUtil: { ObjectValue, PrimitiveValue },
   },
 } = require('../../../common')
 const SourceLineReflect = require('../../../common/source-line')
@@ -47,6 +47,28 @@ function processReflectSetBuiltins(fclos: any, argvalues: any, state: any, node:
       'Reflect.set Pass: ',
       target.sid
     )
+    // The JS parser lowers accessors to function properties. A key starting
+    // after the property start can have a get/set prefix or a computed name.
+    const literal = target.ast?.node
+    if (
+      argvalues.length === 3 &&
+      propertyKey.vtype === 'primitive' &&
+      typeof index === 'string' &&
+      index !== '__proto__' &&
+      literal?.type === 'ObjectExpression' &&
+      !literal._meta?.isArray &&
+      literal.properties.every((prop: any) =>
+        prop.type === 'ObjectProperty' &&
+        (prop.key?.name ?? prop.key?.value) !== '__proto__' &&
+        (prop.value?.type !== 'FunctionDefinition' ||
+          (prop.key?.loc?.start && prop.key.loc.start.line === prop.loc?.start?.line &&
+            prop.key.loc.start.column === prop.loc.start.column))
+      )
+    ) {
+      // A dotted property name is one key, not a path.
+      target.setFieldValue([index], new_value)
+      return new PrimitiveValue('', 'true', true, 'boolean', 'Literal', node.loc)
+    }
     target.setFieldValue(
       index,
       new ObjectValue(target.qid, {
