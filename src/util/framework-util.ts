@@ -4,6 +4,14 @@ import fs from 'fs-extra'
 const logger = require('./logger')(__filename)
 const FileUtil = require('./file-util')
 
+function layoutEntry(root: string, name: string): fs.Stats | undefined {
+  try {
+    return fs.statSync(path.join(root, name))
+  } catch {
+    return undefined
+  }
+}
+
 /**
  egg sanity check, must follow the convention below
  | - app
@@ -17,25 +25,13 @@ const FileUtil = require('./file-util')
  * @param appEntryDir
  * */
 function eggSanityCheck(appEntryDir: string): boolean {
-  if (!fs.existsSync(appEntryDir)) {
-    return false
-  }
+  if (!appEntryDir) return false
 
-  // 传统 egg 目录结构：app/ + config/
-  const appDir = path.join(appEntryDir, 'app')
-  const configDir = path.join(appEntryDir, 'config')
-  if (fs.existsSync(appDir) && fs.existsSync(configDir)) {
+  // 传统 Egg 和 tegg 的目录结构分别判断，避免同名文件导致误识别。
+  if (layoutEntry(appEntryDir, 'app')?.isDirectory() && layoutEntry(appEntryDir, 'config')?.isDirectory()) {
     return true
   }
-
-  // tegg 新目录结构：src/ + module.yml
-  const srcDir = path.join(appEntryDir, 'src')
-  const moduleYml = path.join(appEntryDir, 'module.yml')
-  if (fs.existsSync(srcDir) && fs.existsSync(moduleYml)) {
-    return true
-  }
-
-  return false
+  return Boolean(layoutEntry(appEntryDir, 'src')?.isDirectory() && layoutEntry(appEntryDir, 'module.yml')?.isFile())
 }
 
 /**
