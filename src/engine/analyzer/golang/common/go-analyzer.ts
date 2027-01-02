@@ -3558,11 +3558,7 @@ class GoAnalyzer extends Analyzer {
    */
   override processIdentifier(scope: Scope, node: Identifier, state: State): SymbolValueType {
     if (node.name === 'nil') return new PrimitiveValue(scope.qid, 'nil', undefined, null, node.type, node.loc, node)
-    const res = super.processIdentifier(scope, node, state)
-    if (res && this.checkerManager) {
-      this.checkerManager.checkAtIdentifier(this, scope, node, state, { res })
-    }
-    return res
+    return super.processIdentifier(scope, node, state)
   }
 }
 

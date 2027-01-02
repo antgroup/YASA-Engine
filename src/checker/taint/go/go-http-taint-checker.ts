@@ -70,7 +70,10 @@ class GoHttpTaintChecker extends TaintChecker {
     state: State,
     info: { res: Value }
   ): void {
-    IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+    const result = IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+    if (result !== undefined) {
+      info.res = result
+    }
   }
 
   /**

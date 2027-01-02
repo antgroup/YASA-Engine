@@ -66,7 +66,10 @@ class EggTaintChecker extends TaintCheckerEgg {
       return
     }
     try {
-      IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+      const result = IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+      if (result !== undefined) {
+        info.res = result
+      }
     } catch (e: any) {
       handleExceptionEgg(
         e,
