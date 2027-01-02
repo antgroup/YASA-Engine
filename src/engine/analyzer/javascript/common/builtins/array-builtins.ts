@@ -1,3 +1,4 @@
+import { PrimitiveValue } from '../../../common/value/primitive'
 import { FunctionValue } from '../../../common/value/function'
 const { getDataFromScope } = require('../../../../../util/common-util')
 
@@ -10,20 +11,37 @@ const { getDataFromScope } = require('../../../../../util/common-util')
  * @param scope
  */
 function processVisitArrayBuiltins(this: any, fclos: any, argvalues: any[], state: any, node: any, scope: any): any[] {
-  // 拿到foreach的参数 该参数是一个functionvalue
-  const forEachHandle = argvalues && argvalues[0]
-  // 校验forEachHandle 是一个function value 不是则结束
-  if (forEachHandle.vtype !== 'fclos' || !(forEachHandle instanceof FunctionValue)) return []
-  const arrObj = fclos.parent
-  const arrItems = getDataFromScope(arrObj)
-  const resArray = []
-  if (forEachHandle && Array.isArray(arrItems) && arrItems.length > 0) {
-    for (const arrItem of arrItems) {
-      const res = (this as any).executeCall(node, forEachHandle, state, scope, { callArgs: (this as any).buildCallArgs(node, [arrItem], forEachHandle) })
-      resArray.push(res)
+  const callback = argvalues?.[0]
+  if (!(callback instanceof FunctionValue)) return []
+
+  const array = fclos.parent
+  const results = []
+  // Array members are stored in insertion order. Only canonical array indices participate.
+  const values = array.getRawValue()
+  const indices = Object.keys(values)
+    .filter(key => /^(0|[1-9]\d*)$/.test(key) && Number(key) < 0xffffffff)
+    .map(Number)
+    .sort((a, b) => a - b)
+  const location = array.ast?.node?.loc
+  for (const index of indices) {
+    const item = values[index]
+    // The JS parser represents an elision as a null literal spanning the array itself.
+    const literal = item?.value === null ? item.ast?.node : null
+    if (
+      literal?.type === 'Literal' &&
+      location?.start &&
+      literal.loc?.sourcefile === location.sourcefile &&
+      literal.loc?.start?.line === location.start.line &&
+      literal.loc?.start?.column === location.start.column
+    ) {
+      continue
     }
+
+    const position = new PrimitiveValue(array.qid, `<number_${index}>`, index, 'number')
+    const callArgs = this.buildCallArgs(node, [item, position, array], callback)
+    results.push(this.executeCall(node, callback, state, scope, { callArgs }))
   }
-  return resArray
+  return results
 }
 
 /**
