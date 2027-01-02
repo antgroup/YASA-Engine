@@ -61,7 +61,23 @@ export interface LookupStats {
   enclosing_function_dirty_ranges: number
 }
 
+interface CalleeQidEvidence {
+  change: Change
+  range: Change
+  qid: string
+  mode: 'range_symbol_filter' | 'name_fallback'
+  candidate_count: number
+  filtered_count: number
+  entrypoint_ids: string[]
+}
+
+interface PendingEvidence {
+  evidence: CalleeQidEvidence
+  accepted: number[]
+}
+
 export interface LookupResult {
+  callee_qid_evidence?: CalleeQidEvidence[]
   entrypoints: Entrypoint[]
   stats: LookupStats
 }
@@ -216,8 +232,8 @@ export class ChangeImpactLookup {
   }
 
   /** 主入口：5 类 evidence 一跳并集 + provenance fact + Go downstream EP 回补。 */
-  lookup(changes: Change[]): LookupResult {
-    return this.findAffectedEntrypoints(changes)
+  lookup(changes: Change[], options: { explain?: boolean } = {}): LookupResult {
+    return this.findAffectedEntrypoints(changes, options.explain)
   }
 
   // === schema feature detect ===
@@ -522,10 +538,10 @@ export class ChangeImpactLookup {
    * 精确 ID 路径可用 → 以 symbol_id eq-join 命中集合作白名单剪 FP；
    * 但 change 命中的 callgraph 行全无 symbol_id → 退回 qid 集合（不退化召回）。
    */
-  private lookupCalleeQid(change: Change): Set<number> {
+  private lookupCalleeQid(change: Change, original: Change, pending?: PendingEvidence[]): Set<number> {
     const qidRows = this.db
       .prepare(
-        `SELECT DISTINCT cg.ep_id
+        `SELECT DISTINCT cg.ep_id${pending ? ', cg.callee_qid' : ''}
          FROM callgraph cg
          WHERE cg.ep_id IS NOT NULL
            AND cg.callee_qid IN (
@@ -536,21 +552,41 @@ export class ChangeImpactLookup {
                  AND qid IS NOT NULL
            )`,
       )
-      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ ep_id: number }>
+      .all(normalizedChangeFile(change), change.startLine, change.endLine) as Array<{ ep_id: number; callee_qid?: string }>
     const qidEpIds = new Set(qidRows.map((r) => Number(r.ep_id)))
-    if (!this.hasCalleeSymbolId() || !this.hasSymbolsTable()) {
-      return qidEpIds
+    let mode: CalleeQidEvidence['mode'] = 'name_fallback'
+    let accepted = qidEpIds
+    if (this.hasCalleeSymbolId() && this.hasSymbolsTable()) {
+      const preciseEpIds = this.lookupCalleeSymbolId(change)
+      if (preciseEpIds.size || this.changeHasAnyCalleeSymbolId(change)) {
+        mode = 'range_symbol_filter'
+        accepted = new Set<number>()
+        for (const id of qidEpIds) {
+          if (preciseEpIds.has(id)) accepted.add(id)
+        }
+      }
     }
-    const preciseEpIds = this.lookupCalleeSymbolId(change)
-    if (preciseEpIds.size === 0) {
-      if (this.changeHasAnyCalleeSymbolId(change)) return new Set()
-      return qidEpIds
+
+    if (pending) {
+      // The whitelist applies to the entire range, not to individual call rows.
+      const groups = new Map<string, number[]>()
+      for (const row of qidRows) {
+        const qid = String(row.callee_qid)
+        if (!groups.has(qid)) groups.set(qid, [])
+        groups.get(qid)!.push(Number(row.ep_id))
+      }
+      for (const [qid, ids] of groups) {
+        const kept = ids.filter(id => accepted.has(id))
+        pending.push({
+          evidence: {
+            change: original, range: change, qid, mode,
+            candidate_count: ids.length, filtered_count: ids.length - kept.length, entrypoint_ids: [],
+          },
+          accepted: kept,
+        })
+      }
     }
-    const intersection = new Set<number>()
-    for (const id of qidEpIds) {
-      if (preciseEpIds.has(id)) intersection.add(id)
-    }
-    return intersection
+    return accepted
   }
 
   /** builtin source 归属 EP：bs.ep_id 关联 entrypoints.ep_id（注意字符串 ep_id）。 */
@@ -1241,7 +1277,7 @@ export class ChangeImpactLookup {
   // === EP 行回填 + 主流程 ===
 
   /** 按 ep_id 升序拉 entrypoints 行，挂上 sorted reached_via。 */
-  private fetchEpRows(epReasons: Map<number, Set<string>>): Entrypoint[] {
+  private fetchEpRows(epReasons: Map<number, Set<string>>, names?: Map<number, string>): Entrypoint[] {
     const result: Entrypoint[] = []
     const sortedIds = Array.from(epReasons.keys()).sort((a, b) => a - b)
     for (const epId of sortedIds) {
@@ -1253,6 +1289,7 @@ export class ChangeImpactLookup {
         )
         .get(epId) as Omit<EntrypointRow, 'id'> | undefined
       if (!row) continue
+      names?.set(epId, String(row.ep_id))
       result.push({
         ep_id: String(row.ep_id),
         file: String(row.file),
@@ -1269,7 +1306,8 @@ export class ChangeImpactLookup {
   }
 
   /** 主流程：11 类 candidate 一跳并集 → downstream 回补 → 单 change/entrypoint_body 精度收紧。 */
-  private findAffectedEntrypoints(changes: Change[]): LookupResult {
+  private findAffectedEntrypoints(changes: Change[], explain = false): LookupResult {
+    const pending: PendingEvidence[] | undefined = explain ? [] : undefined
     const candidateNames = [
       'entrypoint_body',
       'call_site',
@@ -1311,7 +1349,7 @@ export class ChangeImpactLookup {
       const expandedChanges = this.expandChangeToEnclosingFunctions(change)
       const calleeQidSet = perChange[2][1]
       for (const ec of expandedChanges) {
-        for (const id of this.lookupCalleeQid(ec)) calleeQidSet.add(id)
+        for (const id of this.lookupCalleeQid(ec, change, pending)) calleeQidSet.add(id)
       }
       enclosingFunctionDirtyRanges += Math.max(0, expandedChanges.length - 1)
 
@@ -1457,7 +1495,16 @@ export class ChangeImpactLookup {
       `[DEBUG] Multi-aspect one-hop reached ${epReasons.size} entrypoints\n`,
     )
 
-    const resultEps = this.fetchEpRows(epReasons)
+    const names = pending ? new Map<number, string>() : undefined
+    const resultEps = this.fetchEpRows(epReasons, names)
+    if (pending && names) {
+      for (const { evidence, accepted } of pending) {
+        for (const id of accepted.sort((a, b) => a - b)) {
+          const name = names.get(id)
+          if (name !== undefined) evidence.entrypoint_ids.push(name)
+        }
+      }
+    }
     const counts: CandidateCounts = {
       entrypoint_body: (candidateEpIds.get('entrypoint_body') ?? new Set()).size,
       call_site: (candidateEpIds.get('call_site') ?? new Set()).size,
@@ -1473,6 +1520,7 @@ export class ChangeImpactLookup {
     }
     return {
       entrypoints: resultEps,
+      ...(pending && { callee_qid_evidence: pending.map(item => item.evidence) }),
       stats: {
         changed_nodes_total: changedNodesTotal,
         candidate_counts: counts,
@@ -1520,11 +1568,12 @@ function runCli(argv: string[]): void {
     .description('变更影响分析（基于离线数据流 DB 的 evidence 并集）')
     .requiredOption('--db <path>', '离线 dataflow.db 路径')
     .requiredOption('--changes <json>', 'JSON 数组或 @file 路径')
-    .action((opts: { db: string; changes: string }) => {
+    .option('--explain', '输出 callee_qid 的区间筛选依据和返回入口')
+    .action((opts: { db: string; changes: string; explain?: boolean }) => {
       const changes = parseChangesArg(opts.changes)
       const lookup = new ChangeImpactLookup(opts.db)
       try {
-        const result = lookup.lookup(changes)
+        const result = lookup.lookup(changes, { explain: opts.explain })
         process.stdout.write(JSON.stringify(result, null, 2) + '\n')
       } finally {
         lookup.dispose()

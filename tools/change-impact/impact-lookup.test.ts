@@ -8,6 +8,7 @@
  */
 
 import * as assert from 'assert'
+import { execFileSync } from 'child_process'
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
@@ -589,5 +590,65 @@ describe('SymbolsConsumerCases', () => {
       ['EP_FP', 'EP_GT'],
       JSON.stringify(result, null, 2),
     )
+  })
+
+  function explain(changes: Change[]) {
+    const plain = runLookup(dbPath, changes)
+    const output = execFileSync(process.execPath, [
+      '-r', 'tsx/cjs', path.join(__dirname, 'impact-lookup.ts'),
+      '--db', dbPath, '--changes', JSON.stringify(changes), '--explain',
+    ], { encoding: 'utf8' })
+    const { callee_qid_evidence, ...result } = JSON.parse(output)
+    assert.deepStrictEqual(result, plain)
+    return callee_qid_evidence
+  }
+
+  const first = { file: 'src/lib/want.go', startLine: 50, endLine: 50 }
+
+  it('explains a symbol filter and its enclosing range without returning the collision', () => {
+    initSymbolsDb(dbPath, true, true)
+    const evidence = explain([first])
+    const hit = {
+      change: first, range: first, qid: 'pkg.DoSomething', mode: 'range_symbol_filter',
+      candidate_count: 2, filtered_count: 1, entrypoint_ids: ['EP_GT'],
+    }
+    assert.deepStrictEqual(evidence, [hit, { ...hit, range: { ...first, endLine: 55 } }])
+  })
+
+  it('distinguishes a rejected ID from a name fallback', () => {
+    initSymbolsDb(dbPath, true, true)
+    const db = new Database(dbPath)
+    db.exec("DELETE FROM symbols WHERE symbol_id = 'SYM-WANT'")
+    db.close()
+    const [hit] = explain([first])
+    assert.strictEqual(hit.mode, 'range_symbol_filter')
+    assert.strictEqual(hit.filtered_count, 2)
+    assert.deepStrictEqual(hit.entrypoint_ids, [])
+  })
+
+  it('keeps both explanations for a shared entrypoint', () => {
+    initSymbolsDb(dbPath, true, true)
+    const db = new Database(dbPath)
+    db.exec(`
+      INSERT INTO nodes VALUES (12, 1, 'pkg.Other', 'src/lib/want.go', 70, 1);
+      INSERT INTO callgraph VALUES (3, 1, 'pkg.Other', 'src/routes/want.go', 20, 70, 75, NULL);
+    `)
+    db.close()
+    const second = { ...first, startLine: 70, endLine: 70 }
+    const evidence = explain([first, second])
+    assert.deepStrictEqual(evidence.map((e: any) => [e.change.startLine, e.qid, e.mode, e.entrypoint_ids]), [
+      [50, 'pkg.DoSomething', 'range_symbol_filter', ['EP_GT']],
+      [50, 'pkg.DoSomething', 'range_symbol_filter', ['EP_GT']],
+      [70, 'pkg.Other', 'name_fallback', ['EP_GT']],
+      [70, 'pkg.Other', 'name_fallback', ['EP_GT']],
+    ])
+  })
+
+  it('explains legacy lookups without a symbol column', () => {
+    initSymbolsDb(dbPath, false, false)
+    const [hit] = explain([first])
+    assert.strictEqual(hit.mode, 'name_fallback')
+    assert.strictEqual(hit.filtered_count, 0)
+    assert.deepStrictEqual(hit.entrypoint_ids, ['EP_GT', 'EP_FP'])
   })
 })
