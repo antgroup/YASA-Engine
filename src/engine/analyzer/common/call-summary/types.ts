@@ -101,6 +101,10 @@ export interface CallSummaryStageCounters {
   riskKeyBuilds: number
 }
 
+export interface CallSummaryExecutionFrameSnapshot {
+  readonly nestedSideEffectObserved: boolean
+}
+
 export interface CallSummaryStageSnapshot<TStore = unknown> {
   readonly active: boolean
   readonly strategy: CallSummaryStrategy
@@ -109,6 +113,7 @@ export interface CallSummaryStageSnapshot<TStore = unknown> {
   readonly disabledReason: string
   readonly instructionTotal: number
   readonly prunedInstructionsEstimated: number
+  readonly executionStack?: ReadonlyArray<CallSummaryExecutionFrameSnapshot>
 }
 
 export interface CallSummaryDisplayOptions {
