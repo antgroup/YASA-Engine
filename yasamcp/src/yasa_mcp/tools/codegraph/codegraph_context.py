@@ -325,6 +325,7 @@ class CodeGraphContext(ToolContext):
         final_dir.parent.mkdir(parents=True, exist_ok=True)
         self._remove_path(backup_dir)
         moved_old = False
+        moved_new = False
         try:
             # staging、final、backup 是同级目录，因此 rename 不需要跨文件系统复制。
             # 先把旧 final 移到 backup，确保新 final 校验失败时仍有可恢复版本。
@@ -332,11 +333,13 @@ class CodeGraphContext(ToolContext):
                 final_dir.rename(backup_dir)
                 moved_old = True
             staging_dir.rename(final_dir)
+            moved_new = True
             self._validate_consumer_db(final_dir / "codegraph.db", remove_invalid=False)
         except Exception as exc:
-            # 新 final 无论完整与否都不能保留；恢复 backup 后再清理 staging。
-            self._remove_path(final_dir)
-            if moved_old and backup_dir.exists():
+            # 仅当新 staging 已切入 final_dir 时才清理 final_dir，避免在 backup rename 失败时误删仍在使用的旧缓存。
+            if moved_new:
+                self._remove_path(final_dir)
+            if moved_old and (backup_dir.exists() or backup_dir.is_symlink()):
                 backup_dir.rename(final_dir)
             self._remove_path(staging_dir)
             raise exceptions.InvalidCacheError(
