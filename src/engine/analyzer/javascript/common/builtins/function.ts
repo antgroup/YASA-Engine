@@ -25,6 +25,21 @@ module.exports = {
     return processFunctionInvoke.call(this, invoke, argvalues[0], argvalues.slice(1), state, node, scope)
   },
 
+  processReflectApply(_invoke: any, argvalues: any[], state: any, node: any, scope: any) {
+    const [target, receiver, list] = argvalues
+    const array = list?.ast?.node
+    if (target?.vtype !== 'fclos' || !array?._meta?.isArray) return new UndefinedValue()
+
+    // Only dense array indices form arguments. Named properties must not become extra arguments.
+    const values = list.value
+    const indices = Object.keys(values).filter(key => /^(0|[1-9]\d*)$/.test(key) && Number(key) < 0xffffffff)
+    if (indices.some((key, index) => Number(key) !== index)) return new UndefinedValue()
+
+    const args = indices.map(key => values[key])
+    const site = { ...node, arguments: indices.map(key => array.properties?.[key]?.value) }
+    return processFunctionInvoke.call(this, { parent: target }, receiver, args, state, site, scope)
+  },
+
   /**
    * function.apply()
    * @param invoke
