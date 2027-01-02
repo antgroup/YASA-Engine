@@ -2165,7 +2165,9 @@ class PhpAnalyzer extends Analyzer {
           MemState.unionValues([scope, rscope], substates, state.brs)
           this.postBranchProcessing(node, test, state, lstate, rstate)
         } else {
-          // 单分支：break/throw 传播，continue 不传播
+          // 单分支：break 传播，continue / throw 不传播
+          // 没有 else 时条件为假的路径会顺序执行到 if 之后，throw 只终止当前分支，不能让后续语句都跳过
+          //（Symfony 控制器常见的 if (!$x) { throw ... } 守卫之后才是真正的 sink）
           const substates = MemState.forkStates(state, 1)
           const lstate = substates[0]
           const { pcond } = state
@@ -2182,7 +2184,7 @@ class PhpAnalyzer extends Analyzer {
           this._continueSignal = false
           this.processInstruction(scope, node.consequent, lstate)
           this._breakSignal = savedBreak || this._breakSignal
-          this._throwSignal = savedThrow || this._throwSignal
+          this._throwSignal = savedThrow
           this._continueSignal = savedContinue
 
           MemState.unionValues([scope, scope], substates, lstate.brs)
