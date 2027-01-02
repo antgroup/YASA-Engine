@@ -92,6 +92,7 @@ function mergeSourceTrace(target: TaintCarrier | undefined, source: TaintCarrier
 }
 
 type ReceiverAliasValue = AnalyzerValue & {
+  length?: number
   getSymbolTable?: () => { getMap?: () => Map<string, ReceiverAliasValue> }
 }
 
@@ -115,6 +116,14 @@ function getReceiverAliases(receiver: ReceiverAliasValue): ReceiverAliasValue[] 
     }
   }
   return aliases
+}
+
+function setIndexedListLength(receiver: ReceiverAliasValue, length: number): void {
+  receiver.length = length
+  // cloneAlias shares the element store but copies the length.
+  for (const alias of getReceiverAliases(receiver)) {
+    if (alias.value === receiver.value) alias.length = length
+  }
 }
 
 function mergeReceiverBackToAliases(receiver: ReceiverAliasValue): void {
@@ -265,14 +274,14 @@ class List extends (Collection as any) {
       } else if (argvalues.length === 2) {
         const indexVal = argvalues[0]
         if (indexVal?.vtype === 'primitive' && indexVal?.type === 'Literal' && indexVal?.literalType === 'number') {
-          const index = parseInt(indexVal.value, 10)
-          if (index >= 0 && index <= _this.length) {
+          const index = Number(indexVal.value)
+          if (Number.isInteger(index) && index >= 0 && index <= _this.length) {
             const snapshot = snapshotListElement(argvalues[1], this)
-            _this.value[index] = snapshot
+            const elements = _this.value
+            for (let i = _this.length; i > index; i--) elements[i] = elements[i - 1]
+            elements[index] = snapshot
+            setIndexedListLength(_this, _this.length + 1)
             mergeSourceTrace(_this, snapshot)
-            if (index === _this.length) {
-              _this.length++
-            }
           }
         } else {
           _this.setMisc('precise', false)
@@ -755,6 +764,25 @@ class List extends (Collection as any) {
       return _this
     }
 
+    if (
+      argvalues[0]?.vtype === 'primitive' &&
+      argvalues[0]?.type === 'Literal' &&
+      argvalues[0]?.literalType === 'number'
+    ) {
+      const index = Number(argvalues[0].value)
+      const length = _this.length ?? 0
+      if (!Number.isInteger(index) || index < 0 || index >= length) return new UndefinedValue()
+
+      const elements = _this.value
+      const removed = elements[index]
+      for (let i = index; i < length - 1; i++) elements[i] = elements[i + 1]
+      delete elements[length - 1]
+      setIndexedListLength(_this, length - 1)
+      refreshListCarrierFromElements(_this)
+      clearListMethodCarrierTaint(_this)
+      return removed ?? new UndefinedValue()
+    }
+
     const tmpVal: any = {}
     const indexKeys: string[] = []
     for (const key in _this.value) {
@@ -765,31 +793,14 @@ class List extends (Collection as any) {
     }
 
     let removeKey: string = ''
-    let needReturnObj = false
-    let element: any
-    if (
-      argvalues[0]?.vtype === 'primitive' &&
-      argvalues[0]?.type === 'Literal' &&
-      argvalues[0]?.literalType === 'number'
-    ) {
-      removeKey = parseInt(argvalues[0].value, 10).toString()
-      needReturnObj = true
-    } else {
-      for (const indexKey of indexKeys) {
-        if (
-          _this.value[indexKey].logicalQid ===
-          argvalues[0].logicalQid
-        ) {
-          removeKey = indexKey
-          break
-        }
+    for (const indexKey of indexKeys) {
+      if (_this.value[indexKey].logicalQid === argvalues[0].logicalQid) {
+        removeKey = indexKey
+        break
       }
     }
 
     if (Number(removeKey) >= 0) {
-      if (needReturnObj) {
-        element = tmpVal[removeKey]
-      }
       delete tmpVal[removeKey]
       _this.length = _this.length ?? 0
       if (_this.length > 0) {
@@ -810,10 +821,7 @@ class List extends (Collection as any) {
       clearListMethodCarrierTaint(_this)
     }
 
-    if (!element) {
-      element = new UndefinedValue()
-    }
-    return element
+    return new UndefinedValue()
   }
 
   /**
