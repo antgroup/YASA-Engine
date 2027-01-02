@@ -105,7 +105,12 @@ def test_full_build_unlinks_project_state_symlink_without_deleting_target(tmp_pa
     external.mkdir()
     sentinel = external / "keep.txt"
     sentinel.write_text("keep")
-    (project / ".codegraph").symlink_to(external, target_is_directory=True)
+    try:
+        (project / ".codegraph").symlink_to(external, target_is_directory=True)
+    except OSError as error:
+        if getattr(error, "winerror", None) == 1314:
+            pytest.skip("Windows requires symlink creation privileges (WinError 1314)")
+        raise
 
     def initialize(project_path: Path):
         assert not (project_path / ".codegraph").exists()
