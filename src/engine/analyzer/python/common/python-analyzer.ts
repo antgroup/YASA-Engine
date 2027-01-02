@@ -76,6 +76,93 @@ const {
 const { getUniqueTornadoHandlerApplication } = require('../../../../checker/taint/python/tornado-util')
 
 /**
+ * Check whether assigning in `scope` vs writing to `targetScope` crosses a function boundary.
+ * Used to keep local rebindings of imported external modules (e.g. `flask = Dummy()`) local to the function.
+ * @param scope - Current execution scope where the assignment occurs
+ * @param targetScope - Resolved definition scope of the target identifier
+ * @returns {boolean} True when a function boundary separates `scope` and `targetScope`
+ */
+function crossesFunctionBoundary(scope: any, targetScope: any): boolean {
+  let cur: any = scope
+  const visited = new Set<any>()
+  while (cur && cur !== targetScope && !visited.has(cur)) {
+    visited.add(cur)
+    if (cur.vtype === 'fclos' || cur.ast?.node?.type === 'FunctionDefinition') {
+      return true
+    }
+    cur = cur.parent
+  }
+  return false
+}
+
+/**
+ * Dispatch member access checker hooks and return any replaced symbol value.
+ * @param analyzer - Active Python analyzer instance
+ * @param defscope - Receiver symbol value for the member access
+ * @param node - MemberAccess AST node
+ * @param state - Symbolic execution state
+ * @param res - Original resolved member symbol value
+ * @returns {SymbolValueType} Replaced symbol value if updated by a checker, otherwise the original `res`
+ */
+function dispatchMemberAccessCheck(
+  analyzer: any,
+  defscope: any,
+  node: MemberAccess,
+  state: State,
+  res: SymbolValueType
+): SymbolValueType {
+  if (!analyzer.checkerManager || !(analyzer.checkerManager as any).checkAtMemberAccess) {
+    return res
+  }
+  const info = { res }
+  analyzer.checkerManager.checkAtMemberAccess(analyzer, defscope, node, state, info)
+  return info.res !== undefined ? info.res : res
+}
+
+/**
+ * Persist an assignment target while keeping function-local rebindings of imported external
+ * modules isolated from the enclosing module scope.
+ * Preserves saveVarInScope rtype inheritance and branch index reset when taking the local path.
+ * @param analyzer - Active Python analyzer instance
+ * @param scope - Current execution scope
+ * @param left - Assignment left-hand AST node
+ * @param tmpVal - Evaluated right-hand symbolic value
+ * @param state - Symbolic execution state
+ * @param oldVal - Previous symbolic value resolved for `left`
+ * @param lscope - Optional definition scope resolved for `left`
+ */
+function saveAssignedVar(
+  analyzer: any,
+  scope: Scope,
+  left: any,
+  tmpVal: any,
+  state: State,
+  oldVal?: any,
+  lscope?: any
+): void {
+  const targetScope = lscope ?? analyzer.getDefScope(scope, left)
+  const resolvedOldVal =
+    oldVal ?? (left?.type === 'Identifier' ? targetScope?.getFieldValue?.(left.name) : undefined)
+  if (
+    left?.type === 'Identifier' &&
+    resolvedOldVal?.node_module === true &&
+    targetScope &&
+    targetScope !== scope &&
+    crossesFunctionBoundary(scope, targetScope)
+  ) {
+    if (tmpVal && !tmpVal.rtype && resolvedOldVal?.rtype) {
+      tmpVal.rtype = resolvedOldVal.rtype
+    }
+    if (state && (state as any).brs) {
+      ;(state as any).br_index = 0
+    }
+    analyzer.saveVarInCurrentScope(scope, left, tmpVal, state)
+    return
+  }
+  analyzer.saveVarInScope(scope, left, tmpVal, state, oldVal)
+}
+
+/**
  *
  */
 class PythonAnalyzer extends Analyzer {
@@ -1215,10 +1302,7 @@ class PythonAnalyzer extends Analyzer {
       // In Python semantics, super() only affects method dispatch, not self binding.
       res._this = this.thisFClos
     }
-    if (this.checkerManager && (this.checkerManager as any).checkAtMemberAccess) {
-      this.checkerManager.checkAtMemberAccess(this, defscope, node, state, { res })
-    }
-    return res
+    return dispatchMemberAccessCheck(this, defscope, node, state, res)
   }
 
   /**
@@ -1725,8 +1809,8 @@ class PythonAnalyzer extends Analyzer {
           if (typeof tmpVal.sid === 'string' && tmpVal.sid.includes('<object')) {
             tmpVal.sid = sid
           }
+          const lscope = this.getDefScope(scope, left)
           if (this.checkerManager && this.checkerManager.checkAtAssignment) {
-            const lscope = this.getDefScope(scope, left)
             this.checkerManager.checkAtAssignment(this, scope, node, state, {
               lscope,
               lvalue: oldVal,
@@ -1742,7 +1826,7 @@ class PythonAnalyzer extends Analyzer {
           if (!(left as any).name && sid) {
             ;(left as any).name = sid
           }
-          this.saveVarInScope(scope, left, tmpVal, state, oldVal)
+          saveAssignedVar(this, scope, left, tmpVal, state, oldVal, lscope)
         }
         return tmpVal
       }
@@ -1813,7 +1897,7 @@ class PythonAnalyzer extends Analyzer {
         // 直接 tuple：按索引 1-to-1 拆分
         const minLen = Math.min(left.elements.length, rightVal.value.length)
         for (let i = 0; i < minLen; i++) {
-          this.saveVarInScope(scope, left.elements[i], rightVal.value[i], state)
+          saveAssignedVar(this, scope, left.elements[i], rightVal.value[i], state)
         }
       } else {
         // union-of-returns：每个元素可能是 tuple 或单值，按位置提取后合并
@@ -1834,21 +1918,21 @@ class PythonAnalyzer extends Analyzer {
         }
         for (let i = 0; i < leftCount; i++) {
           const union = unionAllValues(perPos[i], state)
-          this.saveVarInScope(scope, left.elements[i], union, state)
+          saveAssignedVar(this, scope, left.elements[i], union, state)
         }
       }
     } else if (Array.isArray(rightVal.value) && rightVal.value.length >= 1) {
       const minLen = Math.min(left.elements.length, rightVal.value.length)
       for (let i = 0; i < minLen; i++) {
-        this.saveVarInScope(scope, left.elements[i], rightVal.value[i], state)
+        saveAssignedVar(this, scope, left.elements[i], rightVal.value[i], state)
       }
     } else if (isSequentialNumericKeysMembers(rightVal)) {
       const minLen = Math.min(left.elements.length, rightVal.members.size)
       for (let i = 0; i < minLen; i++) {
-        this.saveVarInScope(scope, left.elements[i], rightVal.members.get(String(i)), state)
+        saveAssignedVar(this, scope, left.elements[i], rightVal.members.get(String(i)), state)
       }
     } else {
-      for (const i in left.elements) this.saveVarInScope(scope, left.elements[i], rightVal, state)
+      for (const i in left.elements) saveAssignedVar(this, scope, left.elements[i], rightVal, state)
     }
 
     /**

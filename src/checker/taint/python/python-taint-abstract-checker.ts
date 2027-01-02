@@ -1,5 +1,5 @@
 import type { CallInfo } from '../../../engine/analyzer/common/call-args'
-import { getLegacyArgValues } from '../../../engine/analyzer/common/call-args'
+import { buildNewValueInstance } from '../../../util/clone-util'
 
 const _ = require('lodash')
 const commonUtil = require('../../../util/common-util')
@@ -18,6 +18,73 @@ const FileUtil = require('../../../util/file-util')
 const TAINT_TAG_NAME_PYTHON = 'PYTHON_INPUT'
 
 /**
+ * Check whether a source rule applies globally to all files, functions, and locations.
+ * Module-qualified member-access tainting is intentionally restricted to global rules to avoid
+ * widening partial path/column matching semantics for custom scoped rules.
+ * @param rule - Source rule entry containing scopeFile, scopeFunc, locStart, and locEnd
+ * @returns {boolean} True when scopeFile, scopeFunc, locStart, and locEnd are all 'all'
+ */
+function isGlobalSourceRule(rule: any): boolean {
+  return (
+    rule?.scopeFile === 'all' &&
+    rule?.scopeFunc === 'all' &&
+    rule?.locStart === 'all' &&
+    rule?.locEnd === 'all'
+  )
+}
+
+/**
+ * Mark a module-qualified external member access (e.g. flask.request, fl.request) when its
+ * unified canonical qid exactly matches a dotted TaintSource rule path.
+ * Always clones the shared module symbol before tagging so each route keeps isolated SOURCE lines.
+ * @param analyzer - Active Python analyzer instance
+ * @param scope - Receiver symbol value for the member access
+ * @param node - MemberAccess AST node
+ * @param res - Resolved member symbol value
+ * @param sourceScopeVal - Checker source scope rule list
+ * @returns {any} Cloned tainted symbol value if matched, otherwise undefined
+ */
+function introduceTaintAtQualifiedMemberAccess(
+  analyzer: any,
+  scope: any,
+  node: any,
+  res: any,
+  sourceScopeVal: any
+): any {
+  if (!Array.isArray(sourceScopeVal) || sourceScopeVal.length === 0) {
+    return undefined
+  }
+  const unifiedQid = QidUnifyUtil.qidUnifyByRemoveAngleAndPrefix(res.qid)
+  if (!unifiedQid || !unifiedQid.includes('.')) {
+    return undefined
+  }
+  let target: any
+  for (const val of sourceScopeVal) {
+    const rulePath = val?.path
+    if (typeof rulePath !== 'string' || !rulePath.includes('.') || unifiedQid !== rulePath) {
+      continue
+    }
+    if (!isGlobalSourceRule(val)) {
+      continue
+    }
+    if (target === undefined) {
+      target = buildNewValueInstance(
+        analyzer,
+        res,
+        node,
+        scope,
+        () => false,
+        () => false,
+        0,
+        { skipTagTraceMap: true }
+      )
+    }
+    IntroduceTaint.markTaintSource(target, { path: node, kind: val.kind })
+  }
+  return target
+}
+
+/**
  *
  */
 class PythonTaintAbstractChecker extends TaintChecker {
@@ -31,6 +98,31 @@ class PythonTaintAbstractChecker extends TaintChecker {
    */
   triggerAtIdentifier(analyzer: any, scope: any, node: any, state: any, info: any) {
     const result = IntroduceTaint.introduceTaintAtIdentifier(analyzer, scope, node, info.res, this.sourceScope.value)
+    if (result !== undefined) {
+      info.res = result
+    }
+  }
+
+  /**
+   * Trigger at member access to mark module-qualified Python taint sources such as flask.request
+   * (including aliases like fl.request). Only dotted rule paths on external module symbols
+   * (node_module === true) match, preventing false positives on local objects, shadowed names,
+   * unimported variables, and unqualified source names such as "request".
+   * @param analyzer - Active Python analyzer instance
+   * @param scope - Receiver symbol value for the member access
+   * @param node - MemberAccess AST node
+   * @param state - Symbolic execution state
+   * @param info - Hook payload carrying res
+   */
+  triggerAtMemberAccess(analyzer: any, scope: any, node: any, state: any, info: any) {
+    if (!BasicRuleHandler.getPreprocessReady()) {
+      return
+    }
+    const res = info?.res
+    if (!res || typeof res !== 'object' || res.node_module !== true || scope?.node_module !== true) {
+      return
+    }
+    const result = introduceTaintAtQualifiedMemberAccess(analyzer, scope, node, res, this.sourceScope?.value)
     if (result !== undefined) {
       info.res = result
     }
