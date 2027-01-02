@@ -286,6 +286,14 @@ function getBeforeEdgeHook(): ((from: unknown) => void) | null {
   return _beforeEdgeHook
 }
 
+// setCurrentEntryPoint 在进入 executor 之前登记入口。只传递本次入口的行号，保留各自的写入缓存。
+function copyEntrypointId(ep: { filePath: string; functionName: string }, target: Map<string, number>): void {
+  if (!_sqliteEnabled || !db || !ep) return
+  const key = `${ep.filePath}:${ep.functionName}`
+  const id = getCurrentWriterContext()?.epIdCache.get(key) ?? epIdCache.get(key)
+  if (id !== undefined) target.set(key, id)
+}
+
 /** 将 per-executor context 的计数器聚合到 module-global（ALS scope 退出后调用） */
 function aggregateContextStats(ctx: { insertNodeTimeMs: number; insertEdgeTimeMs: number; insertNodeCount: number; insertEdgeCount: number; selfEdgeFiltered: number; edgeDedupFiltered: number; incrementalEdgeSkipped: number; sourceProbeSkipped: number }): void {
   insertNodeTimeMs += ctx.insertNodeTimeMs
@@ -472,7 +480,7 @@ function initSqlite(reportDir: string, projectRoot?: string): void {
       confidence                      INTEGER,
       provenance                      TEXT,
       callee_fdef_return_type         TEXT,
-      UNIQUE(caller_func, callee_dotted_path, call_site_file, call_site_line, ep_id)
+      UNIQUE(caller_func, callee_dotted_path, call_site_file, call_site_line, call_site_col, ep_id)
     );
     CREATE TABLE IF NOT EXISTS symbols (
       symbol_id    TEXT PRIMARY KEY,
@@ -1764,9 +1772,10 @@ function recordCallgraphEntry(node: unknown, fclos: unknown, scope: unknown, cal
         AND callee_dotted_path = ?
         AND call_site_file = ?
         AND call_site_line = ?
+        AND call_site_col = ?
         AND (ep_id IS ? OR ep_id = ?)
       ORDER BY id DESC LIMIT 1
-    `).get(ep?.functionName ?? '', calleeDottedPath, callFile, callLine, epRowId, epRowId) as { id?: number } | undefined
+    `).get(ep?.functionName ?? '', calleeDottedPath, callFile, callLine, callCol, epRowId, epRowId) as { id?: number } | undefined
 
     const callgraphRowId = typeof row?.id === 'number' ? row.id : null
 
@@ -2572,7 +2581,7 @@ function recordBuiltinSource(val: unknown, epId: string, framework: string, sour
  * 对标 runtime 在 executeCall 后的 `res`：checkAtFunctionCallAfter 收到 ret=res，
  * `markTaintSource(res, ...)` 打 taint。离线 BFS 起点必须是 ensureNode(res) 的节点。
  *
- * 查 callgraph 条目用 (caller_func, callee_dotted_path, call_site_file, call_site_line, ep_id)
+ * 查 callgraph 条目用 (caller_func, callee_dotted_path, call_site_file, call_site_line, call_site_col, ep_id)
  * —— 这组是 callgraph 的 UNIQUE 约束字段。
  */
 function updateCallgraphReturnNode(node: unknown, res: unknown, _fclos?: unknown): void {
@@ -2603,9 +2612,10 @@ function updateCallgraphReturnNode(node: unknown, res: unknown, _fclos?: unknown
         AND callee_dotted_path = ?
         AND call_site_file = ?
         AND call_site_line = ?
+        AND call_site_col = ?
         AND (ep_id IS ? OR ep_id = ?)
         AND (return_node_id IS NULL OR return_node_id = ?)
-    `).run(returnNodeId, callerFunc, calleeDottedPath, callFile, callLine, epRowId, epRowId, returnNodeId)
+    `).run(returnNodeId, callerFunc, calleeDottedPath, callFile, callLine, callLoc.col, epRowId, epRowId, returnNodeId)
   } catch (_e) {
     // 插桩不应影响正常分析流程
   }
@@ -2682,6 +2692,7 @@ module.exports = {
   recordFullCallgraph,
   setBeforeEdgeHook,
   getBeforeEdgeHook,
+  copyEntrypointId,
   flushEdgeBufferFrom,
   aggregateContextStats,
   getDataflowDbRuntimeState,
