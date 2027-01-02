@@ -1052,7 +1052,7 @@ class List extends (Collection as any) {
    * @param scope
    */
   static spliterator(fclos: any, argvalues: any[], state: any, node: any, scope: any) {
-    return List.iterator(fclos, argvalues, state, node, scope)
+    return List.iterator.call(this, fclos, argvalues, state, node, scope)
   }
 
   /**

@@ -32,7 +32,7 @@ class Timer {
    * @param scope
    */
   static scheduleAtFixedRate(fclos: any, argvalues: any[], state: any, node: any, scope: any): void {
-    Timer.schedule(fclos, argvalues, state, node, scope)
+    Timer.schedule.call(this, fclos, argvalues, state, node, scope)
   }
 }
 

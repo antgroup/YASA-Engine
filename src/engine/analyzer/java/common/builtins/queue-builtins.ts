@@ -151,7 +151,7 @@ class Queue extends Collection {
    * @param scope
    */
   static offer(fclos: any, argvalues: any[], state: any, node: any, scope: any): any {
-    return Queue.add(fclos, argvalues, state, node, scope)
+    return Queue.add.call(this, fclos, argvalues, state, node, scope)
   }
 
   /**
