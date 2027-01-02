@@ -49,6 +49,31 @@ const ctxBindFuncs = new Set<string>([
   'BindProtobuf',
 ])
 
+/**
+ * beego 包的导入路径有三代，路由注册 / 控制器 API 相同：
+ *   github.com/astaxie/beego            v1.11 及之前
+ *   github.com/beego/beego               v1.12.x（迁到 beego 组织后的单包版本）
+ *   github.com/beego/beego/v2/server/web v2
+ * 只认前后两代时，v1.12.x 的项目一个路由都采集不到。
+ */
+const BEEGO_PACKAGE_QIDS = [
+  'github.com/astaxie/beego',
+  'github.com/beego/beego/v2/server/web',
+  'github.com/beego/beego',
+]
+
+/**
+ * qid 是否指向 beego 包（或其包级标识符 suffix）。
+ * @param qid 被调符号的限定名，形如 <global>.packageManager.github.com/beego/beego.Router
+ * @param suffix 包级标识符名，空串表示任意包级符号
+ * @returns {boolean} 是否属于三代 beego 导入路径之一
+ */
+function isBeegoImportQid(qid: string | undefined, suffix: string = ''): boolean {
+  if (!qid) return false
+  // 带上了包名后的 "."：github.com/beego/beego 才不会误配 github.com/beego/beego-extra 之类的其它包
+  return BEEGO_PACKAGE_QIDS.some((pkg) => qid.includes(`${pkg}.${suffix}`))
+}
+
 /** Context 上返回用户输入的方法（c.Ctx.GetCookie() 等） */
 const ctxSourceFuncs = new Set<string>([
   'GetCookie',
@@ -118,10 +143,7 @@ class BeegoEntrypointCollectChecker extends Checker {
           processEntryPointAndTaintSource(analyzer, state, processedRouteRegistry, argvalues[0], '0', 'GO_INPUT')
         } else if (fclos._qid.includes('github.com/beego/beego/v2/server/web/filter/auth.NewBasicAuthenticator')) {
           processEntryPointAndTaintSource(analyzer, state, processedRouteRegistry, argvalues[0], '0, 1', 'GO_INPUT')
-        } else if (
-          fclos._qid.includes('github.com/beego/beego/v2/server/web') ||
-          fclos._qid.includes('github.com/astaxie/beego')
-        ) {
+        } else if (isBeegoImportQid(fclos._qid)) {
           this.handleHttpServerMethod(analyzer, scope, state, fclos.name, argvalues)
         }
       } else if (fclos.type === 'MemberAccess') {
@@ -218,10 +240,8 @@ class BeegoEntrypointCollectChecker extends Checker {
     if (config.entryPointMode === 'ONLY_CUSTOM') return
     const { rvalue } = info
     const { left } = node
-    if (
-      analyzer.processInstruction(scope, left.object, state)?._qid?.includes('github.com/beego/beego/v2/server/web.BConfig') &&
-      left.property?.name === 'RecoverFunc'
-    ) {
+    const bconfigQid = analyzer.processInstruction(scope, left.object, state)?._qid
+    if (left.property?.name === 'RecoverFunc' && isBeegoImportQid(bconfigQid, 'BConfig')) {
       processEntryPointAndTaintSource(analyzer, state, processedRouteRegistry, rvalue, '0', 'GO_INPUT')
     }
   }
@@ -480,3 +500,4 @@ class BeegoEntrypointCollectChecker extends Checker {
 }
 
 module.exports = BeegoEntrypointCollectChecker
+module.exports.isBeegoImportQid = isBeegoImportQid
