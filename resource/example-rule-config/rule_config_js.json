@@ -850,6 +850,76 @@
         },
         {
           "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.rm"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.rmSync"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.rmdir"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.rmdirSync"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.unlink"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.unlinkSync"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.rm"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.rmdir"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.promises.unlink"
+        },
+        {
+          "args": [
+            "0"
+          ],
+          "attribute": "NodejsPathTraversal",
+          "fsig": "fs.rimraf"
+        },
+        {
+          "args": [
             "*"
           ],
           "attribute": "NodejsSSRF",

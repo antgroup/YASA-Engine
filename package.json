@@ -87,6 +87,7 @@
   },
   "scripts": {
     "test-js": "npx mocha --require tsx/cjs test/javascript/test-js-benchmark.ts",
+    "test-js-filesystem-delete-sinks": "npx mocha --require tsx/cjs test/javascript/test-js-filesystem-delete-sinks.ts",
     "test-java": "npx mocha --require tsx/cjs test/java/test-java-benchmark.ts",
     "test-go": "npx mocha --require tsx/cjs test/go/test-go-benchmark.ts",
     "test-python": "npx mocha --require tsx/cjs test/python/test-python-benchmark.ts",
