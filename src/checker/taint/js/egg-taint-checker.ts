@@ -311,6 +311,7 @@ class EggTaintChecker extends TaintCheckerEgg {
         for (const ndResultWithMatchedSanitizerTags of ndResultWithMatchedSanitizerTagsArray) {
           const { nd } = ndResultWithMatchedSanitizerTags
           const { matchedSanitizerTags } = ndResultWithMatchedSanitizerTags
+          if (rule.sanitizerIds?.length > 0 && matchedSanitizerTags && matchedSanitizerTags.length > 0) continue
           let ruleName = rule.fsig
           if (typeof rule.attribute !== 'undefined') {
             const attrStr = Array.isArray(rule.attribute) ? rule.attribute.join(',') : rule.attribute
@@ -425,6 +426,7 @@ class EggTaintChecker extends TaintCheckerEgg {
           for (const ndResultWithMatchedSanitizerTags of ndResultWithMatchedSanitizerTagsArray) {
             const { nd } = ndResultWithMatchedSanitizerTags
             const { matchedSanitizerTags } = ndResultWithMatchedSanitizerTags
+            if (rule.sanitizerIds?.length > 0 && matchedSanitizerTags && matchedSanitizerTags.length > 0) continue
             let ruleName = rule.fsig
             if (typeof rule.attribute !== 'undefined') {
               const attrStr = Array.isArray(rule.attribute) ? rule.attribute.join(',') : rule.attribute
