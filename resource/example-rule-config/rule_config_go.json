@@ -465,6 +465,15 @@
           ],
           "scopeFile": "all",
           "scopeFunc": "all"
+        },
+        {
+          "calleeType": "httprouter.Params",
+          "fsig": "ByName",
+          "values": [
+            "0"
+          ],
+          "scopeFile": "all",
+          "scopeFunc": "all"
         }
       ],
       "FuncCallArgTaintSource": [
