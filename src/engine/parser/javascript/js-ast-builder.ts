@@ -4,6 +4,8 @@
 /* eslint-disable sonarjs/cognitive-complexity */
 /* eslint-disable sonarjs/max-switch-cases */
 /* eslint-disable max-lines */
+import UastSpec = require('@ant-yasa/uast-spec')
+
 const { Parser: UastParser } = require('@ant-yasa/uast-parser-java-js')
 const { Errors } = require('../../../util/error-code')
 
@@ -612,8 +614,48 @@ function appendBody(exprs: any, node: any) {
  * @param options - 解析选项
  * @returns {any} 解析后的 AST
  */
-function parseJS(code: any, options: any) {
-  return uastParser.parse(code, options)
+function parseJS(code: string, options: any) {
+  const ast = uastParser.parse(code, options)
+  if (!Array.isArray(ast?.body)) return ast
+
+  // UAST 将解构导出降为 Noop，但在 origin 中保留了原始的绑定模式。
+  // 只遮住对应的 export 关键字，保留注释、行列号及其他语句的源码。
+  const missing: Array<{ index: number; names: Set<string> }> = []
+  let source = ''
+  let offset = 0
+  for (const [index, node] of ast.body.entries()) {
+    if (node?.type !== 'Noop') continue
+    const origin = node._meta?.origin
+    if (origin?.type !== 'ExportNamedDeclaration' || origin.exportKind === 'type') continue
+    const { declaration } = origin
+    if (declaration?.type !== 'VariableDeclaration' || declaration.declare) continue
+    const pattern = declaration.declarations[0]?.id?.type
+    if (pattern !== 'ObjectPattern' && pattern !== 'ArrayPattern') continue
+    if (!Number.isInteger(origin.start) || !code.startsWith('export', origin.start)) continue
+
+    missing.push({ index, names: new Set(Object.keys(UastSpec.getBindingIdentifiers(declaration))) })
+    source += `${code.slice(offset, origin.start)}${' '.repeat('export'.length)}`
+    offset = origin.start + 'export'.length
+  }
+  if (!missing.length) return ast
+
+  // 整个文件只重解析一次，复用解析器的解构语义和文件级临时变量编号。
+  const parsed = uastParser.parse(source + code.slice(offset), options)
+  for (const { index, names } of missing) {
+    const declaration = parsed.body[index]
+    const { loc } = ast.body[index]
+    const bindings = declaration.type === 'Sequence' ? declaration.expressions : [declaration]
+    const statements = [declaration]
+    for (const binding of bindings) {
+      // 数组剩余项会降为赋值。生成的临时变量没有原始偏移，即使同名也不能导出。
+      const id = binding.type === 'AssignmentExpression' ? binding.left : binding.id
+      if (id?._meta?._extra?.start == null || !names.delete(id.name)) continue
+      const identifier = () => ({ ...UastSpec.identifier(id.name), loc: id.loc })
+      statements.push({ ...UastSpec.exportStatement(identifier(), identifier()), loc })
+    }
+    parsed.body[index] = { ...UastSpec.sequence(statements), loc }
+  }
+  return parsed
 }
 
 /**
