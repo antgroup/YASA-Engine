@@ -114,6 +114,31 @@ function getSourceCodeCache(): Map<string, string[]> {
 
 
 /**
+ * 仅在开启嵌套隔离且 clone 自带独立 ValueRefMap(COW _members) 时跳过 value 赋值。
+ * 若直接执行 target.value = source.value, EntityValue.value setter 会通过
+ * proxy._owner 把 clone 出来的 COW _members 覆盖回原共享对象，
+ * 导致后续隔离写入把 EP 局部 UUID 写入共享成员表并在下一入口退化为悬空引用。
+ * 未开启嵌套隔离时保留原有赋值语义，避免改变其他语言的成员别名行为。
+ *
+ * @param target 克隆后的目标符号值
+ * @param source 原始符号值
+ */
+function syncClonedValue(target: SourceLineValue, source: SourceLineValue): void {
+  if (globalAnalyzer?.enableNestedSourceLineIsolation) {
+    const sourceValue = source.value as { _owner?: unknown } | undefined
+    if (
+      source.members &&
+      target.members &&
+      target.members !== source.members &&
+      sourceValue?._owner === source.members
+    ) {
+      return
+    }
+  }
+  target.value = source.value
+}
+
+/**
  *
  * @param val
  * @param node
@@ -194,7 +219,7 @@ function addSrcLineInfo(
       newVal = val
     } else {
       newVal = buildNewCopiedWithTag(globalAnalyzer, val, sig)
-      newVal.value = val.value
+      syncClonedValue(newVal, val)
     }
     // 根值已有 trace 时先补当前 trace，子字段递归阶段只做去重合并。
     if (traceItem && newVal.taint?.hasTags()) {
@@ -205,7 +230,7 @@ function addSrcLineInfo(
     return newVal
   }
   const newVal = buildNewCopiedWithTag(globalAnalyzer, val, sig)
-  newVal.value = val.value
+  syncClonedValue(newVal, val)
 
   // traceItem 延迟交给递归传播，避免根值与子字段重复写入。
   processFieldAndArguments(newVal, newVal, 0, { ids: new Set(), buckets: new Map() }, node, traceItem, options)
@@ -238,8 +263,11 @@ function shouldPropagateTraceItemAtStack(traceItem: TraceItem, stack: number): b
 }
 
 function needsNestedSourceLineIsolation(val: unknown, traceItem?: unknown): boolean {
-  const candidate = val as { taint?: { hasTags?: () => boolean } } | null | undefined
-  return Boolean(globalAnalyzer?.enableNestedSourceLineIsolation && traceItem && candidate?.taint?.hasTags?.())
+  if (!globalAnalyzer?.enableNestedSourceLineIsolation || !traceItem) {
+    return false
+  }
+  const candidate = val as { taint?: { hasTags?: () => boolean; isTaintedRec?: boolean } } | null | undefined
+  return Boolean(candidate?.taint?.hasTags?.() || candidate?.taint?.isTaintedRec)
 }
 
 const NESTED_ISOLATION_QID_MARKER = '<nested_'
@@ -260,7 +288,7 @@ function isolateNestedSourceLineValue(val: SourceLineValue, traceItem?: TraceIte
   if (sourceVal._qid?.includes(NESTED_ISOLATION_QID_MARKER)) return val
 
   const isolatedVal = shallowCopyValue(val) as NestedIsolatedValue
-  isolatedVal.value = sourceVal.value
+  syncClonedValue(isolatedVal, sourceVal)
   // qid 后缀只用于嵌套 trace 隔离，避免子值与原值共享同一 symbolTable 项。
   isolatedVal._qid = `${isolatedVal._qid ?? ''}<nested_${++_nestedIsolationSeq}_endtag>`
   isolatedVal._logicalQid = undefined
@@ -275,6 +303,36 @@ type VisitState = {
   // 把昂贵的 getLastTraceVariantKey 留到桶内 live 状态比较，避免 snapshot 漏掉
   // 后续被加深的 trace 步（例如匿名函数 wrapper 的延迟传播）。
   buckets: Map<string, SourceLineValue[]>
+  // 单次传播内复用原值到隔离子值的映射，避免 request <-> request.data 这类环反复克隆至深度上限。
+  isolated?: Map<SourceLineValue, SourceLineValue>
+  // 仅用于 String.valueOf 深度门控（stack <= 2），记录已传播的最小深度，
+  // 避免深路径先占 visited.ids 导致后续浅路径漏写轨迹。
+  shallowMinStack?: Map<SourceLineValue, number>
+  // 记录因 stack >= 20 截断而未展开子节点的符号值，允许后续更浅路径补展开一次。
+  depthTruncated?: Set<SourceLineValue>
+}
+
+/**
+ * 在单次传播内缓存并复用原值对应的隔离子值，避免循环引用重复克隆。
+ *
+ * @param val 待隔离的原始符号值
+ * @param traceItem 当前传播步骤轨迹
+ * @param visited 单次传播访问状态
+ * @returns {SourceLineValue} 复用或新建的隔离子值
+ */
+function isolateNestedForVisit(
+  val: SourceLineValue,
+  traceItem: TraceItem | undefined,
+  visited: VisitState
+): SourceLineValue {
+  const cached = visited.isolated?.get(val)
+  if (cached) return cached
+  const nextVal = isolateNestedSourceLineValue(val, traceItem)
+  if (nextVal !== val) {
+    if (!visited.isolated) visited.isolated = new Map()
+    visited.isolated.set(val, nextVal)
+  }
+  return nextVal
 }
 
 // AST 节点标识符缓存：用于桶键拼接。原结构比对用 === 引用相等，这里用模块内单调 id 还原同一语义。
@@ -304,8 +362,24 @@ function processFieldAndArguments(
   traceItem?: TraceItem,
   options?: TraceWriteOptions
 ): void {
-  if (visited.ids.has(val)) {
+  const isRevisit = visited.ids.has(val)
+  const needsDepthRevisit = stack < 20 && Boolean(visited.depthTruncated?.has(val))
+  const needsShallowStringValueOf = Boolean(
+    traceItem &&
+      traceItem.tag !== 'Return Value: ' &&
+      isTerminalStringValueOfTrace(traceItem) &&
+      stack <= 2 &&
+      (visited.shallowMinStack?.get(val) ?? Infinity) > stack
+  )
+  if (isRevisit && !needsShallowStringValueOf && !needsDepthRevisit) {
     return
+  }
+  if (needsDepthRevisit) {
+    visited.depthTruncated?.delete(val)
+  }
+  if (needsShallowStringValueOf) {
+    if (!visited.shallowMinStack) visited.shallowMinStack = new Map()
+    visited.shallowMinStack.set(val, stack)
   }
   // 跨 addSrcLineInfo 调用 memo：本入口内同一污染子树（全 tag 末步指纹相同）已递归灌过 trace。
   // 命中时仍执行 propagateTraceFrom（保证 res 取得末步），仅跳过子树递归（buildNestedTraceCopy 风暴源）。
@@ -318,12 +392,12 @@ function processFieldAndArguments(
     if (crossCallKey !== null) {
       if (probeCrossCallVisited(crossCallKey)) {
         crossCallMemoSkipped = true
-      } else {
+      } else if (stack < 20) {
         markCrossCallVisited(crossCallKey)
       }
     }
   }
-  if (bucketKey !== null) {
+  if (!isRevisit && bucketKey !== null) {
     const bucket = visited.buckets.get(bucketKey)
     if (bucket && bucket.length > 0) {
       const valLastKey = getLastTraceVariantKey(val)
@@ -343,7 +417,12 @@ function processFieldAndArguments(
   if (traceItem && val?.taint?.hasTags()) {
     val.taint.propagateTraceFrom(res.taint, shouldPropagateTraceItemAtStack(traceItem, stack) ? traceItem : undefined, options)
   }
-  if (stack >= 20 || crossCallMemoSkipped) {
+  if (stack >= 20) {
+    if (!visited.depthTruncated) visited.depthTruncated = new Set()
+    visited.depthTruncated.add(val)
+    return
+  }
+  if (crossCallMemoSkipped) {
     return
   }
 
@@ -363,7 +442,7 @@ function processFieldAndArguments(
       const arg = val.getChild?.(key)
       if (arg == null) continue
       if (arg.taint?.isTaintedRec) {
-        const nextArg = isolateNestedSourceLineValue(arg, traceItem)
+        const nextArg = isolateNestedForVisit(arg, traceItem, visited)
         if (nextArg !== arg) childValue[key] = nextArg
         processFieldAndArguments(nextArg, res, stack + 1, visited, node, traceItem, options)
       }
@@ -377,7 +456,7 @@ function processFieldAndArguments(
       for (const argI in val._field) {
         const arg = val.getFieldValue?.(argI)
         if (arg?.taint?.isTaintedRec) {
-          const nextArg = isolateNestedSourceLineValue(arg, traceItem)
+          const nextArg = isolateNestedForVisit(arg, traceItem, visited)
           if (nextArg !== arg) val.setFieldValue?.(argI, nextArg)
           processFieldAndArguments(nextArg, res, stack + 1, visited, node, traceItem, options)
         }
@@ -389,7 +468,7 @@ function processFieldAndArguments(
           continue
         }
         if (arg.taint?.isTaintedRec) {
-          const nextArg = isolateNestedSourceLineValue(arg, traceItem)
+          const nextArg = isolateNestedForVisit(arg, traceItem, visited)
           if (nextArg !== arg) val.members.set(key, nextArg)
           processFieldAndArguments(nextArg, res, stack + 1, visited, node, traceItem, options)
         }
@@ -405,7 +484,7 @@ function processFieldAndArguments(
       }
       try {
         if (arg.taint?.isTaintedRec) {
-          const nextArg = isolateNestedSourceLineValue(arg, traceItem)
+          const nextArg = isolateNestedForVisit(arg, traceItem, visited)
           if (nextArg !== arg) argsSnapshot[argIdx] = nextArg
           processFieldAndArguments(nextArg, res, stack + 1, visited, node, traceItem, options)
         }
@@ -413,15 +492,15 @@ function processFieldAndArguments(
     }
   }
   if (val?.left?.taint?.isTaintedRec) {
-    val.left = isolateNestedSourceLineValue(val.left, traceItem)
+    val.left = isolateNestedForVisit(val.left, traceItem, visited)
     processFieldAndArguments(val.left, res, stack + 1, visited, node, traceItem, options)
   }
   if (val?.right?.taint?.isTaintedRec) {
-    val.right = isolateNestedSourceLineValue(val.right, traceItem)
+    val.right = isolateNestedForVisit(val.right, traceItem, visited)
     processFieldAndArguments(val.right, res, stack + 1, visited, node, traceItem, options)
   }
   if (val?.expression?.taint?.isTaintedRec) {
-    val.expression = isolateNestedSourceLineValue(val.expression, traceItem)
+    val.expression = isolateNestedForVisit(val.expression, traceItem, visited)
     processFieldAndArguments(val.expression, res, stack + 1, visited, node, traceItem, options)
   }
   if (val?.children && val.vtype !== 'BVT') {
@@ -432,7 +511,7 @@ function processFieldAndArguments(
           continue
         }
         if (children.taint?.isTaintedRec) {
-          const nextChildren = isolateNestedSourceLineValue(children, traceItem)
+          const nextChildren = isolateNestedForVisit(children, traceItem, visited)
           if (nextChildren !== children) val.children[key] = nextChildren
           processFieldAndArguments(nextChildren, res, stack + 1, visited, node, traceItem, options)
         }
@@ -449,7 +528,7 @@ function processFieldAndArguments(
         return
       }
 
-      const nextTarget = isolateNestedSourceLineValue(targetRef, traceItem)
+      const nextTarget = isolateNestedForVisit(targetRef, traceItem, visited)
       if (nextTarget !== targetRef) {
         if (target === 'object') {
           val.object = nextTarget
@@ -472,7 +551,7 @@ function processFieldAndArguments(
     for (const bufferI in val.misc_.buffer) {
       const buffer = val.misc_.buffer[bufferI]
       if (buffer.taint?.isTaintedRec) {
-        const nextBuffer = isolateNestedSourceLineValue(buffer, traceItem)
+        const nextBuffer = isolateNestedForVisit(buffer, traceItem, visited)
         if (nextBuffer !== buffer) val.misc_.buffer[bufferI] = nextBuffer
         processFieldAndArguments(nextBuffer, res, stack + 1, visited, node, traceItem, options)
       }
