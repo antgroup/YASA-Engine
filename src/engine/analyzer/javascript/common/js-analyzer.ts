@@ -815,6 +815,15 @@ class JsAnalyzer extends Analyzer {
    */
   override processObjectExpression(scope: Scope, node: ObjectExpression, state: State): SymbolValueType {
     const res = super.processObjectExpression(scope, node, state)
+    // Direct array literals bypass the variable declaration that installs array builtins.
+    const member = (node as any).parent
+    if (
+      (node as any)._meta?.isArray && member?.type === 'MemberAccess' && member.object === node &&
+      member.parent?.callee === member &&
+      ['forEach', 'some', 'every'].includes(member.computed ? member.property?.value : member.property?.name)
+    ) {
+      Initializer.initArrayBuiltin(res)
+    }
     if ((res as any).value) {
       for (const val in (res as any).value) {
         if (
