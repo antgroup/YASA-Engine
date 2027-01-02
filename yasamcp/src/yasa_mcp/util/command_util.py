@@ -2,6 +2,7 @@ import signal
 import subprocess
 import os
 import logging
+import sys
 from pathlib import Path
 from typing import NamedTuple
 
@@ -12,14 +13,54 @@ from yasa_mcp.util import log_util
 logger = logging.getLogger(__name__)
 
 
+def _kill_windows_process_tree(process: subprocess.Popen, timeout: float) -> None:
+    """Terminate a Windows process tree and reap the direct child."""
+    taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+    try:
+        result = subprocess.run(
+            [str(taskkill), "/PID", str(process.pid), "/T", "/F"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=timeout,
+            check=False,
+        )
+        if result.returncode != 0:
+            log_util.warning(
+                f"taskkill exited with status {result.returncode} for process {process.pid}",
+                logger=logger,
+            )
+        process.wait(timeout=timeout)
+        return
+    except (OSError, subprocess.SubprocessError) as error:
+        log_util.warning(
+            f"Windows process tree cleanup failed for {process.pid}: {error}",
+            logger=logger,
+        )
+
+    # Still reclaim the direct child if taskkill is unavailable or times out.
+    # Descendants may remain in this fallback case.
+    try:
+        process.kill()
+    except OSError:
+        pass
+    try:
+        process.wait(timeout=3)
+    except (OSError, subprocess.SubprocessError) as error:
+        log_util.error(
+            f"Failed to reap Windows process {process.pid}: {error}",
+            logger=logger,
+        )
+
+
 def _kill_process_tree(process: subprocess.Popen, timeout: float = 5) -> None:
     """
     安全地终止进程及其整个子进程树。
 
     策略：
-    1. 先尝试通过进程组 (PGID) 发送 SIGTERM，给进程优雅退出的机会
-    2. 等待短暂时间后，如果仍未退出，发送 SIGKILL 强制终止整个进程组
-    3. 最后调用 wait() 回收资源，防止僵尸进程
+    Windows 使用 taskkill /T /F 清理进程树，并等待直接子进程退出。
+    taskkill 不可用时回退到直接子进程清理，此时后代进程可能残留。
+    POSIX 先向进程组发送 SIGTERM，等待超时后发送 SIGKILL，最后 wait() 回收。
 
     这解决了 shell 脚本（如 uast_extractor.sh、run_rule.sh）内部启动的
     JVM/Node.js 子进程在父进程被 kill 后仍然残留的问题。
@@ -29,6 +70,10 @@ def _kill_process_tree(process: subprocess.Popen, timeout: float = 5) -> None:
 
     # 快速路径: 进程已正常退出（communicate() 成功后），无需任何清理
     if process.returncode is not None:
+        return
+
+    if sys.platform == "win32":
+        _kill_windows_process_tree(process, timeout)
         return
 
     pid = process.pid
@@ -113,8 +158,8 @@ def run_binary(binary_path: Path, args: list, timeout: int, errors: str = None,
     """
     执行外部二进制命令，获取 stdout/stderr 结果。
 
-    使用 start_new_session=True 将子进程放入独立的进程组，
-    确保超时或异常时能通过 os.killpg() 终止整个进程树
+    POSIX 使用 start_new_session=True 将子进程放入独立的进程组，
+    超时或异常时通过 os.killpg() 清理，Windows 使用 taskkill /T /F
     （包括 shell 脚本内部启动的 JVM/Node.js 子进程）。
 
     :param cwd: 子进程工作目录。默认 None（继承当前进程 CWD），向下兼容旧调用方。
@@ -145,7 +190,7 @@ def run_binary(binary_path: Path, args: list, timeout: int, errors: str = None,
             # 子进程工作目录；None 时继承当前进程 CWD（向下兼容旧调用方）
             cwd=str(cwd) if cwd is not None else None,
             env=env,
-            # 关键: 创建独立进程组，使 os.killpg() 能终止整个进程树
+            # POSIX 创建独立进程组，供 os.killpg() 清理进程树
             start_new_session=True,
         )
         stdout, stderr = process.communicate(timeout=timeout)
@@ -180,5 +225,5 @@ def run_binary(binary_path: Path, args: list, timeout: int, errors: str = None,
         # 无论正常返回、超时还是异常，都确保进程树被清理。
         # _kill_process_tree 内部会检查 process.returncode:
         #   - 正常退出 (returncode is not None): 直接跳过，零开销
-        #   - 未退出 (超时/异常): SIGTERM → wait → SIGKILL → wait，彻底清理
+        #   - 未退出 (超时/异常): 按平台执行进程树清理并回收直接子进程
         _kill_process_tree(process)
