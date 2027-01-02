@@ -9,6 +9,7 @@ const { processPromise } = require('./builtins/promise')
 const { processVisitArray, processArrayPush } = require('./builtins/array-builtins')
 const { processReflectGet, processReflectDelete, processReflectSet } = require('./builtins/reflect-builtins')
 const { processNewSet } = require('./builtins/set-builtins')
+const { processObjectAssign } = require('./builtins/object-builtins')
 const { processNewMap } = require('./builtins/map-builtins')
 
 /**
@@ -185,7 +186,14 @@ class JsInitializer {
    */
   static introduceGlobalBuiltin(scope: any): void {
     // TODO Global builtins modeling
-    scope.setFieldValue('Object', new ObjectValue('', { sid: 'Object', qid: `${scope.qid}.Object` }))
+    const object = new ObjectValue('', { sid: 'Object', qid: `${scope.qid}.Object` })
+    object.setFieldValue('assign', new FunctionValue('', {
+      sid: 'assign',
+      qid: 'Object.assign',
+      parent: object,
+      runtime: { execute: processObjectAssign },
+    }))
+    scope.setFieldValue('Object', object)
     scope.setFieldValue('Array', new ObjectValue('', { sid: 'Array', qid: `${scope.qid}.Array` }))
     scope.setFieldValue('Map', new ObjectValue('', { sid: 'Map', qid: `${scope.qid}.Map` }))
     scope.setFieldValue('JSON', new ObjectValue('', { sid: 'JSON', qid: `${scope.qid}.JSON` }))
