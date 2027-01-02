@@ -107,6 +107,15 @@
     "description": "Node.js CLI/script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-vercel-ai-js",
+    "checkerIds": [
+      "taint_flow_vercel_ai_js_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Node.js/TypeScript Vercel AI SDK (ai) 污点追踪规则包"
+  },
+  {
     "checkerPackId": "taint-flow-python-default",
     "checkerIds": [
       "taint_flow_python_input",
