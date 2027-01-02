@@ -23,7 +23,7 @@ let fileListCache: {
   normalizedFileSet: Set<string>
   fileListHash: string
   projectRoot: string
-  subDirs: Set<string>
+  subDirs: Map<string, Set<string>>
 } | null = null
 
 /**
@@ -89,7 +89,7 @@ function ensureFileListCache(fileList: string[], projectRoot: string): void {
 
   // 重建缓存
   const normalizedFileSet = new Set<string>()
-  const subDirs = new Set<string>()
+  const subDirs = new Map<string, Set<string>>()
   const normalizedProjectRoot = path.normalize(projectRoot.replace(/\/$/, ''))
   const normalizedProjectRootWithSep = normalizedProjectRoot + path.sep
 
@@ -104,7 +104,15 @@ function ensureFileListCache(fileList: string[], projectRoot: string): void {
       if (firstDirIndex > 0) {
         const firstDir = relativePath.substring(0, firstDirIndex)
         const subDirPath = path.normalize(path.join(normalizedProjectRoot, firstDir))
-        subDirs.add(subDirPath)
+        // 只索引每个搜索根下的第一段。没有 __init__.py 的目录也可能含有可导入的子模块。
+        let names = subDirs.get(subDirPath)
+        if (!names) {
+          names = new Set<string>()
+          subDirs.set(subDirPath, names)
+        }
+        const rest = relativePath.slice(firstDirIndex + 1)
+        const separator = rest.indexOf(path.sep)
+        names.add(separator < 0 ? rest.replace(/\.py$/, '') : rest.slice(0, separator))
       }
     }
   }
@@ -286,7 +294,7 @@ function buildSearchPaths(sourceFile: string, fileList: string[], projectRoot: s
     }
 
     // 4. 项目根目录的所有直接子目录（从缓存读取）
-    for (const subDir of fileListCache!.subDirs) {
+    for (const subDir of fileListCache!.subDirs.keys()) {
       if (!seenPaths.has(subDir)) {
         searchPaths.push(subDir)
         seenPaths.add(subDir)
@@ -416,7 +424,11 @@ function getAllAbsoluteImportCandidates(
     ensureFileListCache(fileList, root)
   }
 
+  // 仅跳过确定不匹配的项目子目录，保留原有的搜索顺序和候选展开规则。
+  const first = modulePath.includes('/') || modulePath.includes('\\') ? '' : modulePath.split('.', 1)[0]
   for (const searchPath of searchPaths) {
+    const names = fileListCache?.subDirs.get(searchPath)
+    if (first && names && !names.has(first)) continue
     candidates.push(...buildModuleCandidates(searchPath, modulePath, fileList, fieldName))
   }
 
