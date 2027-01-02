@@ -144,7 +144,7 @@ class CompletableFuture {
    * @constructor
    */
   static CompletableFuture(_this: any, argvalues: any[], state: any, node: any, scope: any) {
-    if (_this) {
+    if (!_this) {
       return _this
     }
 
@@ -165,28 +165,7 @@ class CompletableFuture {
    * @param scope
    */
   static join(fclos: any, argvalues: any[], state: any, node: any, scope: any) {
-    const _this = fclos.getThisObj()
-    if (!_this || !(this as any).executeCall) {
-      return new UndefinedValue()
-    }
-
-    const thenFuncsWithContext = _this.getMisc('thenFuncsWithContext') || []
-    let res = new UndefinedValue()
-    for (const element of thenFuncsWithContext) {
-      let elementArgvalues = element.argvalues
-      if (elementArgvalues?.length > 0) {
-        elementArgvalues = [res]
-      }
-      const callbackContext = this as unknown as CompletableFutureCallbackContext
-      res = callbackContext.executeCall(element.node, element.fclos, element.state, element.scope, {
-        callArgs: callbackContext.buildCallArgs(element.node, elementArgvalues, element.fclos),
-        callsiteNode: element.callsiteNode || element.node,
-      }) as UndefinedValue
-    }
-
-    _this.setMisc('thenFuncsWithContext', [])
-
-    return new UndefinedValue()
+    return CompletableFuture.get.call(this, fclos, argvalues, state, node, scope)
   }
 
   /**
@@ -616,7 +595,7 @@ class CompletableFuture {
 
     // 取 futureScope 中 runAsync/supplyAsync 执行 lambda 后合并回 scope 的变量
     const futureScope = _this.getMisc('futureScope')
-    if (futureScope && typeof futureScope.value === 'object') {
+    if (futureScope && typeof futureScope.value === 'object' && scope && typeof scope.value === 'object') {
       // 在 futureScope 中查找带 taint 的返回值候选
       // 典型模式：AtomicReference<String> resultRef; runAsync(() -> resultRef.set(X)); return resultRef.get();
       // futureScope.value 中 resultRef 携带了 callForCC 返回值的 taint
@@ -643,7 +622,7 @@ class CompletableFuture {
 
     // 优先返回 supplyAsync 存储的结果（supplyAsync 有返回值）
     const supplyResult = _this.getMisc('_supplyAsyncResult') || _this.value?._result
-    if (supplyResult && supplyResult.vtype !== 'undefined') {
+    if (supplyResult && supplyResult.vtype !== 'undefine') {
       return supplyResult
     }
 
