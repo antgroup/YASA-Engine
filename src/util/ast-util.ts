@@ -1,3 +1,5 @@
+import path = require('path')
+
 let sourcefile: string | null
 let skipSourcefile: boolean = false
 const _ = require('lodash')
@@ -216,6 +218,40 @@ function annotateAST(node: any, options?: AnnotateOptions): void {
 }
 
 /**
+ * 只统一节点标识使用的项目内路径，保留源码查找使用的原始文件名。
+ * @param file AST 节点的源文件路径
+ * @param root 当前分析的项目根目录
+ * @returns {string} 以 / 开头的项目相对路径，项目外文件保留原路径
+ */
+function nodeHashPath(file: string, root: string): string {
+  if (!file || !root) return file
+
+  // POSIX 文件名可以包含反斜杠，仅对 Windows 盘符和 UNC 路径转换分隔符。
+  const paths = /^(?:[a-z]:[\\/]|\\\\)/i.test(root) ? path.win32 : path.posix
+  if (paths.isAbsolute(file) !== paths.isAbsolute(root)) return file
+  const relative = paths.relative(root, file)
+  if (!relative) return ''
+  if (relative === '..' || relative.startsWith(`..${paths.sep}`) || paths.isAbsolute(relative)) return file
+  return `/${relative.split(paths.sep).join('/')}`
+}
+
+/**
+ * 仅在计算节点标识时统一换行，避免改动源码缓存和报告文本。
+ * @param node AST 节点
+ * @returns {string} 用于节点标识的源码片段
+ */
+function nodeHashContent(node: any): string {
+  const raw = getRawCode(node)
+  let content = typeof raw === 'string' ? raw : String(raw ?? '')
+  // 源码缓存按 \n 分行，CRLF 的 \r 也可能出现在片段末尾。
+  if (content.includes('\r')) content = content.replace(/\r(?=\n|$)/g, '')
+
+  // 长片段只保留首尾各 64 个字符。先统一换行，避免 CRLF 改变截断位置。
+  if (content.length > 128) return `${content.slice(0, 64)}...${content.slice(-64)}`
+  return content
+}
+
+/**
  * 给uast分配hash
  * 递归遍历 AST 节点树，为每个有 type 的节点计算并分配 nodehash
  * @param obj 根 AST 节点
@@ -228,23 +264,26 @@ function addNodeHash(obj: any, visited?: WeakSet<any>): void {
     visited = new WeakSet()
   }
 
-  addNodeHashInternal(obj, visited)
+  // 同一棵树中的节点通常共享源文件，避免逐节点重复处理路径。
+  const pathForHash = _.memoize((file: string) => nodeHashPath(file, config.maindirPrefix))
+  addNodeHashInternal(obj, visited, pathForHash)
 }
 
 /**
  * 内部递归函数，用于计算节点 hash
  * @param obj AST 节点
  * @param visited 已访问节点集合
+ * @param pathForHash 本次遍历使用的路径转换函数
  */
 // eslint-disable-next-line complexity
-function addNodeHashInternal(obj: any, visited: WeakSet<any>): void {
+function addNodeHashInternal(obj: any, visited: WeakSet<any>, pathForHash: (file: string) => string): void {
   if (Array.isArray(obj)) {
     const arrLen = obj.length
     // 使用传统 for 循环，避免 forEach 的函数调用开销
     for (let i = 0; i < arrLen; i++) {
       const item = obj[i]
       if (item && !visited.has(item)) {
-        addNodeHash(item, visited)
+        addNodeHashInternal(item, visited, pathForHash)
       }
     }
     return
@@ -258,24 +297,8 @@ function addNodeHashInternal(obj: any, visited: WeakSet<any>): void {
 
   if (obj.type) {
     const { loc } = obj
-    let content = getRawCode(obj)
-    // 防御：确保 content 为 string（getRawCode 可能返回非 string 值）
-    if (typeof content !== 'string') {
-      content = String(content ?? '')
-    }
-
-    // 非常重要的性能优化，尽量保留，对于特殊程序，如（content超过4000字符），可能快 10 倍
-    const MAX_CONTENT_LENGTH = 128
-    if (content?.length > MAX_CONTENT_LENGTH) {
-      const firstTen = content.substring(0, 64)
-      const lastTen = content.substring(content.length - 64)
-      content = `${firstTen}...${lastTen}`
-    }
-
-    let relateFilePath = obj.loc?.sourcefile
-    if (relateFilePath && config.maindirPrefix && relateFilePath.startsWith(config.maindirPrefix)) {
-      relateFilePath = relateFilePath.substring(config.maindirPrefix.length)
-    }
+    const content = nodeHashContent(obj)
+    const relateFilePath = loc?.sourcefile ? pathForHash(loc.sourcefile) : ''
 
     if (!obj._meta) {
       obj._meta = {}
@@ -330,16 +353,16 @@ function addNodeHashInternal(obj: any, visited: WeakSet<any>): void {
     ) {
       continue
     } else if (key === '_meta' && Array.isArray(obj._meta?.annotations) && obj._meta?.annotations?.length > 0) {
-      addNodeHashInternal(obj._meta?.annotations, visited)
+      addNodeHashInternal(obj._meta?.annotations, visited, pathForHash)
     } else if (key === '_meta' && Array.isArray(obj._meta?.decorators) && obj._meta?.decorators?.length > 0) {
-      addNodeHashInternal(obj._meta?.decorators, visited)
+      addNodeHashInternal(obj._meta?.decorators, visited, pathForHash)
     } else {
       if (!Object.prototype.hasOwnProperty.call(obj, key)) continue
 
       const subObj = obj[key]
       if (!subObj || typeof subObj !== 'object') continue
 
-      addNodeHashInternal(subObj, visited)
+      addNodeHashInternal(subObj, visited, pathForHash)
     }
   }
 }
