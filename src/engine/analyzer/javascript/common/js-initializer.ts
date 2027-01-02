@@ -4,7 +4,7 @@ const {
   },
 } = require('../../common')
 const { processRequire } = require('./builtins/require')
-const { processFunctionApply, processFunctionCall } = require('./builtins/function')
+const { processFunctionApply, processFunctionCall, processReflectApply } = require('./builtins/function')
 const { processPromise } = require('./builtins/promise')
 const { processVisitArray, processArrayPush } = require('./builtins/array-builtins')
 const { processReflectGet, processReflectDelete, processReflectSet } = require('./builtins/reflect-builtins')
@@ -22,6 +22,7 @@ class JsInitializer {
     Promise: processPromise,
     visitArray: processVisitArray,
     push: processArrayPush,
+    'Reflect.apply': processReflectApply,
     'Reflect.get': processReflectGet,
     'Reflect.set': processReflectSet,
     'Reflect.deleteProperty': processReflectDelete,
@@ -89,7 +90,7 @@ class JsInitializer {
       })
     )
 
-    const initBuiltinFuncList = ['get', 'set', 'deleteProperty', 'defineProperty']
+    const initBuiltinFuncList = ['get', 'set', 'deleteProperty', 'defineProperty', 'apply']
     for (let func of initBuiltinFuncList) {
       if (func === 'defineProperty') {
         func = 'set'
