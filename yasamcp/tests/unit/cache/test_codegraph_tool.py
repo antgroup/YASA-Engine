@@ -1,3 +1,4 @@
+import signal
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -101,10 +102,15 @@ def test_prepare_command_explicit_timeout_overrides_global_config(tmp_path):
     run_binary.assert_called_once_with(tool.binary, ["init", project_path], 42)
 
 
-def test_signal_termination_is_included_in_failure(tmp_path):
+@pytest.mark.parametrize("number, name", [
+    (signal.SIGTERM.value, "SIGTERM"),
+    (9, "SIGKILL" if hasattr(signal, "SIGKILL") else "UNKNOWN"),
+    (99999, "UNKNOWN"),
+])
+def test_signal_termination_is_included_in_failure(tmp_path, number, name):
     tool = _tool(tmp_path)
     result = SimpleNamespace(
-        returncode=-9,
+        returncode=-number,
         stdout="Scanning files...\nParsing code...\nResolving refs...\n",
         stderr="",
     )
@@ -117,8 +123,8 @@ def test_signal_termination_is_included_in_failure(tmp_path):
             tool.init_project(tmp_path / "project")
 
     message = str(exc_info.value)
-    assert "returncode=-9" in message
-    assert "termination_signal=SIGKILL(9)" in message
+    assert f"returncode=-{number}" in message
+    assert f"termination_signal={name}({number})" in message
     assert "Resolving refs" in message
 
 
