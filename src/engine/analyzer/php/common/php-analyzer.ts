@@ -459,13 +459,29 @@ class PhpAnalyzer extends Analyzer {
 
     if (!sourcefile) return null
 
+    // PHP UAST drops the '$' on variable names and can omit grouped use aliases.
+    // Check the original spelling and only infer an unqualified builtin in an unambiguous file.
+    const isFileDirname = (expr: any): boolean => {
+      if (expr.callee?.type !== 'Identifier' || !/^\\?dirname$/i.test(expr.callee.name)) return false
+      if (expr.arguments?.length !== 1 || expr.arguments[0]?.type !== 'Identifier') return false
+      const { start, end } = expr.loc || {}
+      const lines = this.sourceCodeCache?.get(sourcefile!)
+      if (!lines || !start || !end || start.line !== end.line) return false
+      const call = lines[start.line - 1]?.slice(start.column - 1, end.column - 1)
+      if (!call || !/^\\?dirname\s*\(\s*__FILE__\s*\)$/i.test(call)) return false
+      return call.startsWith('\\') || !lines.some(line => /\b(?:namespace|use)\b|\bfunction\s+dirname\b/i.test(line))
+    }
+
     // 递归求值动态路径表达式
     const evalPathExpr = (expr: any): string | null => {
       if (!expr) return null
       if (expr.type === 'Literal') {
         return expr.value != null ? String(expr.value) : null
       }
-      if (expr.type === 'Identifier' && expr.name === '__DIR__') {
+      if (
+        (expr.type === 'Identifier' && expr.name === '__DIR__') ||
+        (expr.type === 'CallExpression' && isFileDirname(expr))
+      ) {
         return path.dirname(path.resolve(sourcefile!))
       }
       // BinaryExpression：PHP 的 '.' 字符串拼接被 UAST 映射为 '+'
