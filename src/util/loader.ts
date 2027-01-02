@@ -33,7 +33,7 @@ function defaultCamelize(filepath: string, caseStyle: 'lower' | 'upper' | 'camel
   if (typeof filepath !== 'string') {
     return []
   }
-  const properties = filepath.substring(0, filepath.lastIndexOf('.')).split('/')
+  const properties = filepath.substring(0, filepath.lastIndexOf('.')).split(/[\\/]/)
   return properties.map((property) => {
     // if(property.includes(".")){ // 去掉.并使其后面一个字母大写，如test.controller.ts变为testController
     //     let parts = property.split('.');
