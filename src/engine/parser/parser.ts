@@ -609,6 +609,16 @@ class BaseParser {
    * 注册默认的语言解析器（Java, JavaScript, Python, Go）
    */
   protected registerDefaultParsers(): void {
+    this.registry.register({
+      language: 'kotlin',
+      unit: 'file',
+      filePatterns: ['**/*.kt'],
+      supportsIncremental: false,
+      parseAsFiles: false,
+      needsSourcefile: true,
+      parseSingleFile: (code, opts) => require('./kotlin/kotlin-ast-builder').parseSingleFile(code, opts),
+      parseProject: async (dir) => require('./kotlin/kotlin-ast-builder').parseProject(dir),
+    })
     // 注册 Java 解析器
     this.registry.register({
       language: 'java',

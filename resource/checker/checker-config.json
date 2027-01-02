@@ -1,5 +1,30 @@
 [
   {
+    "checkerId": "kotlin_infeasible_call",
+    "checkerPath": "checker/kotlin/kotlin-infeasible-call.ts",
+    "description": "Report calls excluded by normal-flow interval summaries"
+  },
+  {
+    "checkerId": "value_flow_summary",
+    "checkerPath": "checker/common/value-flow-checker.ts",
+    "description": "Summarize observed symbolic values and def-use edges across entrypoint paths"
+  },
+  {
+    "checkerId": "kotlin_recursive_cycle",
+    "checkerPath": "checker/kotlin/kotlin-recursive-cycle.ts",
+    "description": "Detect Kotlin recursive call cycles without a modeled exit"
+  },
+  {
+    "checkerId": "kotlin_unreachable_call",
+    "checkerPath": "checker/kotlin/kotlin-unreachable-call.ts",
+    "description": "Report unreachable Kotlin calls using compiler control flow"
+  },
+  {
+    "checkerId": "kotlin_reachability",
+    "checkerPath": "checker/kotlin/kotlin-reachability.ts",
+    "description": "Report direct Kotlin call edges and reachability from main"
+  },
+  {
     "checkerId": "antql_getbaseclass",
     "checkerPath": "checker/antql/rules/antql-getbaseclass.ts",
     "description": "antql_getbaseclass"

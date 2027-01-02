@@ -318,13 +318,13 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         setExitCode(ErrorCode.config_error)
       }
     })
-    .option('--language <lang>', '指定语言（支持: javascript/typescript/golang/python/java）', (lang: any) => {
-      const supported = ['javascript', 'typescript', 'js', 'ts', 'go', 'golang', 'python', 'java', 'php']
+    .option('--language <lang>', '指定语言（支持: javascript/typescript/golang/python/kotlin/java）', (lang: any) => {
+      const supported = ['javascript', 'typescript', 'js', 'ts', 'go', 'golang', 'python', 'java', 'kotlin', 'php']
       if (!supported.includes(lang)) {
         handleException(
           null,
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php',
-          'Unknown language!! Only support javascript/typescript/golang/python/java/php'
+          'Unknown language!! Only support javascript/typescript/golang/python/kotlin/java/php',
+          'Unknown language!! Only support javascript/typescript/golang/python/kotlin/java/php'
         )
         initError = true
         setExitCode(ErrorCode.config_error)
@@ -417,6 +417,18 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
       Config.dumpEntrypoint = true
     })
     .optionsGroup('解析器运行依赖')
+    .option('--kotlinBuild <layout>', '静态读取 Gradle 或 Maven 多模块依赖 (gradle/maven)', (v: string) => {
+      Config.kotlinBuild = v
+      return v
+    })
+    .option('--kotlinClasspath <paths>', 'Kotlin 依赖 JAR 和类目录，使用系统路径分隔符', (v: string) => {
+      Config.kotlinClasspath = v
+      return v
+    })
+    .option('--kotlinFrontend <mode>', 'Kotlin 前端 auto、k1、k2 或 fir', (v: string) => {
+      Config.kotlinFrontend = v
+      return v
+    })
     .option('--uastSDKPath <dir>', 'UAST二进制文件路径', (uastDir: any) => {
       Config.uastSDKPath = path.isAbsolute(uastDir) ? uastDir : path.resolve(path.join(process.cwd(), uastDir))
     })
@@ -686,7 +698,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
         Config.language = lang
       } else {
         logger.info(
-          'Unknown command or unknown language!! Note the command using -- , and language support javascript/typescript/golang/python/java.'
+          'Unknown command or unknown language!! Note the command using -- , and language support javascript/typescript/golang/python/kotlin/java.'
         )
         setExitCode(ErrorCode.config_error)
         return null
@@ -783,6 +795,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   const JavaScriptAnalyzer = require('../engine/analyzer/javascript/common/js-analyzer')
   const EggAnalyzer = require('../engine/analyzer/javascript/egg/egg-analyzer')
 
+  const KotlinAnalyzer = require('../engine/analyzer/kotlin/kotlin-analyzer')
   const JavaAnalyzer = require('../engine/analyzer/java/common/java-analyzer')
   const SpringAnalyzer = require('../engine/analyzer/java/spring/spring-analyzer')
 
@@ -795,6 +808,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   const analyzerEnum = {
     EggAnalyzer,
     JavaScriptAnalyzer,
+    KotlinAnalyzer,
     JavaAnalyzer,
     GoAnalyzer,
     SpringAnalyzer,
@@ -804,6 +818,7 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
   const analyzerLanguage = {
     EggAnalyzer: 'javascript',
     JavaScriptAnalyzer: 'javascript',
+    KotlinAnalyzer: 'kotlin',
     JavaAnalyzer: 'java',
     SpringAnalyzer: 'java',
     GoAnalyzer: 'golang',
@@ -818,8 +833,8 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
     if (!Analyzer || Analyzer === '') {
       handleException(
         null,
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
-        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
+        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|KotlinAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer',
+        'analyzer set failed,now YASA supported EggAnalyzer|JavaScriptAnalyzer|KotlinAnalyzer|JavaAnalyzer|SpringAnalyzer|GoAnalyzer|PythonAnalyzer|PhpAnalyzer'
       )
       return
     }
@@ -837,6 +852,9 @@ async function initAnalyzer(dir: any, args: any[] = [], printf?: any) {
           break
         case 'javascript':
           f = 'JavaScriptAnalyzer'
+          break
+        case 'kotlin':
+          f = 'KotlinAnalyzer'
           break
         case 'java':
           f = 'JavaAnalyzer'
@@ -935,6 +953,9 @@ function loadSource(absdirs: any) {
     case 'tsx':
       fext = ['js', 'ts', 'cjs', 'mjs', 'jsx', 'tsx']
       dirFilter.push('node_modules')
+      break
+    case 'kotlin':
+      fext = ['kt']
       break
     case 'java':
       fext = ['java']
@@ -1108,6 +1129,8 @@ function detectFileLanguage(filename: any) {
       return 'javascript'
     case 'go':
       return 'golang'
+    case 'kt':
+      return 'kotlin'
     case 'java':
       return 'java'
     case 'py':

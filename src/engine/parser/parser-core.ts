@@ -48,6 +48,8 @@ function getParser(language: string): ((code: string, options: Record<string, an
 
   let parser = null
   switch (language) {
+    case 'kotlin':
+      return require('./kotlin/kotlin-ast-builder').parseSingleFile
     case 'java': {
       const JavaAstBuilder = require('./java/java-ast-builder')
       parser = (c: string, opts: Record<string, any>) => JavaAstBuilder.parseSingleFile(c, opts)

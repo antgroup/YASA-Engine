@@ -1,3 +1,4 @@
+import JavaValueFlow from './java-value-flow'
 import { FindingsCheckpointWriter, combineFindingsFinalizationErrors } from '../../common/findings-checkpoint'
 import { describeEntryPointForLog } from '../../../../util/entrypoint-metrics'
 /* eslint-disable @typescript-eslint/naming-convention, @typescript-eslint/no-unused-vars, @typescript-eslint/no-use-before-define */
@@ -1045,6 +1046,13 @@ function javaSetterReceiverAcceptsInputTrace(receiver: JavaTraceCarrier): boolea
  * Java 代码分析器
  */
 class JavaAnalyzer extends Analyzer {
+  valueEvents?: JavaValueFlow
+
+  /** Request native call observations for diagnostic checkers. */
+  enableValueFlow() {
+    this.valueEvents = new JavaValueFlow()
+  }
+
   protected override readonly callSummaryLanguagePolicy: CallSummaryLanguagePolicy = javaCallSummaryPolicy
 
   // 同一 callsite 单入口内解释次数限流：避免 builder/fluent chain 重复进入导致路径爆炸
@@ -1499,6 +1507,7 @@ class JavaAnalyzer extends Analyzer {
    */
   override processVariableDeclaration(scope: Scope, node: VariableDeclaration, state: State): SymbolValueType {
     const initVal = super.processVariableDeclaration(scope, node, state)
+    if (node.init) this.valueEvents?.assign(node, node.id, initVal)
     if (initVal && node.varType !== null && node.varType !== undefined) {
       initVal.rtype = { type: undefined }
       const val = this.getMemberValueNoCreate(scope, node.varType.id, state)
@@ -1624,6 +1633,7 @@ class JavaAnalyzer extends Analyzer {
       }
     }
     if (this.checkerManager && this.checkerManager.checkAtMemberAccess) {
+      this.valueEvents?.member(node, defscope, res)
       this.checkerManager.checkAtMemberAccess(this, defscope, node, state, { res })
     }
 
@@ -1879,9 +1889,11 @@ class JavaAnalyzer extends Analyzer {
    */
   override processAssignmentExpression(scope: Scope, node: AssignmentExpression, state: State): SymbolValueType {
     const { left } = node
+    if (node.operator === '=') this.valueEvents?.targets.add(left)
     const oldVal = this.processInstruction(scope, left, state)
 
     const res = super.processAssignmentExpression(scope, node, state)
+    this.valueEvents?.assign(node, left, res)
 
     if (
       node.operator === '=' &&
@@ -3696,6 +3708,7 @@ class JavaAnalyzer extends Analyzer {
    */
   // eslint-disable-next-line complexity
   async symbolInterpret(): Promise<boolean> {
+    this.valueEvents?.collect(this)
     this.configureJavaCandidatePromoter()
     javaEntrypointFindingCollectors.beginRun()
     const entryPoints = (this as { entryPoints?: JavaEntryPointShape[] }).entryPoints ?? []
@@ -3871,7 +3884,7 @@ class JavaAnalyzer extends Analyzer {
                   state.entryPointClock = activeDeadlinePlan.now
                   state.entryPointTimeoutLatch = createTimeoutLatch()
                   this.globalState.entryPointTimeout = false
-                  this.checkerManager.checkAtSymbolInterpretOfEntryPointBefore(this, null, null, null, null)
+                  this.checkerManager.checkAtSymbolInterpretOfEntryPointBefore(this, null, null, null, this.valueEvents?.begin(entryPoint) ?? null)
                   beforeCalled = true
                   try {
                     this.callsiteInterpretCount.clear()
@@ -3954,7 +3967,7 @@ class JavaAnalyzer extends Analyzer {
                       attemptTimedOut = true
                     }
                   } finally {
-                    this.checkerManager.checkAtSymbolInterpretOfEntryPointAfter(this, null, null, null, null)
+                    this.checkerManager.checkAtSymbolInterpretOfEntryPointAfter(this, null, null, null, this.valueEvents?.finish(Boolean(this.globalState.entryPointTimeout)) ?? null)
                   }
                   if (attemptTimedOut) this.timeoutEntryPoints.push({ entryPoint, overloadFuncDef, argValues: completedArgValues })
                 },
@@ -4090,7 +4103,7 @@ class JavaAnalyzer extends Analyzer {
                       state.entryPointClock = activeDeadlinePlan.now
                       state.entryPointTimeoutLatch = createTimeoutLatch()
                       this.globalState.entryPointTimeout = false
-                      this.checkerManager.checkAtSymbolInterpretOfEntryPointBefore(this, null, null, null, null)
+                      this.checkerManager.checkAtSymbolInterpretOfEntryPointBefore(this, null, null, null, this.valueEvents?.begin(timeoutEntryPoint.entryPoint) ?? null)
                       beforeCalled = true
                       try {
                         this.currentFanoutOverloadIdentity = this.buildFanoutOverloadIdentity(
@@ -4147,7 +4160,7 @@ class JavaAnalyzer extends Analyzer {
                           )
                         }
                       } finally {
-                        this.checkerManager.checkAtSymbolInterpretOfEntryPointAfter(this, null, null, null, null)
+                        this.checkerManager.checkAtSymbolInterpretOfEntryPointAfter(this, null, null, null, this.valueEvents?.finish(Boolean(this.globalState.entryPointTimeout)) ?? null)
                       }
                     },
                   },
