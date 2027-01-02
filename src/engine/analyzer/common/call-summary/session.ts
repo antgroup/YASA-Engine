@@ -140,19 +140,25 @@ export function executeWithCallSummary<TValue extends CallSummaryReturnLike>(opt
     : undefined
   if (replaySnapshot) replaySession?.beginExecutionFrame()
 
-  const value = options.execute()
-  const replayValue = options.getReplayValue ? options.getReplayValue(value) : value
-  const replayResult = replaySnapshot && replaySession
-    ? buildReplayDelta(
-      replaySnapshot,
-      options.captureSideEffectSnapshot(),
-      replaySession.hasNestedSideEffectObserved(),
-      replayValue
-    )
-    : {}
-  if (replaySnapshot && replaySession) {
-    const observedSideEffect = Boolean(replayResult.disabledReason) || replaySession.hasNestedSideEffectObserved()
-    replaySession.endExecutionFrame(observedSideEffect)
+  let value: TValue
+  let replayResult: CallSummaryRecordOptions = {}
+  let observedSideEffect = true
+  try {
+    value = options.execute()
+    const replayValue = options.getReplayValue ? options.getReplayValue(value) : value
+    replayResult = replaySnapshot && replaySession
+      ? buildReplayDelta(
+        replaySnapshot,
+        options.captureSideEffectSnapshot(),
+        replaySession.hasNestedSideEffectObserved(),
+        replayValue
+      )
+      : {}
+    observedSideEffect = Boolean(replayResult.disabledReason) || Boolean(replaySession?.hasNestedSideEffectObserved())
+  } finally {
+    if (replaySnapshot && replaySession) {
+      replaySession.endExecutionFrame(observedSideEffect)
+    }
   }
 
   for (const session of options.sessions) {
@@ -245,6 +251,9 @@ export class CallSummaryStageSession {
     this.disabledReason = snapshot.disabledReason
     this.instructionTotal = snapshot.instructionTotal
     this.prunedInstructionsEstimated = snapshot.prunedInstructionsEstimated
+    this.executionStack = snapshot.executionStack
+      ? snapshot.executionStack.map((frame) => ({ nestedSideEffectObserved: frame.nestedSideEffectObserved }))
+      : []
     if (!snapshot.active && !snapshot.keys) {
       this.keys = undefined
     }
@@ -259,6 +268,7 @@ export class CallSummaryStageSession {
       disabledReason: this.disabledReason,
       instructionTotal: this.instructionTotal,
       prunedInstructionsEstimated: this.prunedInstructionsEstimated,
+      executionStack: this.executionStack.map((frame) => ({ nestedSideEffectObserved: frame.nestedSideEffectObserved })),
     }
   }
 
