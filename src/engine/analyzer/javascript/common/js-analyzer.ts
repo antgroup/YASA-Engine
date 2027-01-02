@@ -25,6 +25,7 @@ import type { CallSummaryLanguagePolicy } from '../../common/call-summary/langua
 import type { Scope, State, Value, SymbolValue as SymbolValueType, VoidValue as VoidValueType, SpreadValue, BinaryExprValue, UnaryExprValue } from '../../../../types/analyzer'
 import type {
   CallExpression,
+  ClassDefinition,
   TryStatement,
   AssignmentExpression,
   MemberAccess,
@@ -839,6 +840,21 @@ class JsAnalyzer extends Analyzer {
       }
     }
     return res
+  }
+
+  private readonly decoratedClasses = new WeakMap<SymbolValueType, ClassDefinition>()
+
+  override processClassDefinition(scope: Scope, node: ClassDefinition, state: State): SymbolValueType {
+    const cls = super.processClassDefinition(scope, node, state)
+    const decorators = node?._meta?.decorators
+    if (!decorators?.length || !/\.[cm]?tsx?$/i.test(node.loc?.sourcefile ?? '')) return cls
+
+    // A preprocessed class can be visited again through processPre. A fresh scope still needs its own evaluation.
+    if (this.decoratedClasses.get(cls) !== node) {
+      this.decoratedClasses.set(cls, node)
+      for (const expression of decorators) this.processInstruction(scope, expression, state)
+    }
+    return cls
   }
 
   /**
