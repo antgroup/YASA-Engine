@@ -452,16 +452,23 @@ class SpringAnalyzer extends JavaAnalyzer {
 
     Config.entryPointTimeoutMs = Config.entryPointTimeoutQuickMs
     const hasAnalysised = new Set<string>()
+    const firstBySymbol = pruneSupported ? new Map<SpringEntryPointSymValLike, SpringEntryPointLike>() : undefined
     // 自定义 source 入口方式，并根据入口自主加载 source。
     const concreteWorklist = buildSpringConcreteWorklist({
       entryPoints,
       getSymbol: (entryPoint) => entryPoint.entryPointSymVal,
       getOverloads: (symbol) => symbol.overloaded?.filter((item): item is FunctionDefinition => !!item) ?? [],
-      isSupported: (entryPoint) => entryPoint.type === constValue.ENGIN_START_FUNCALL && !!entryPoint.entryPointSymVal?.ast?.node,
+      isSupported: (entryPoint) => {
+        const symbol = entryPoint.entryPointSymVal
+        // Prune logs use the first entry with this symbol, including unsupported entries.
+        if (firstBySymbol && symbol && !firstBySymbol.has(symbol)) {
+          firstBySymbol.set(symbol, entryPoint)
+        }
+        return entryPoint.type === constValue.ENGIN_START_FUNCALL && !!symbol?.ast?.node
+      },
       mark: (entryPoint) => this.markEntryPointForAnalysis(entryPoint, hasAnalysised),
       canPrune: (symVal) => {
-        if (!pruneSupported) return false
-        const entryPoint = entryPoints.find((candidate) => candidate.entryPointSymVal === symVal)
+        const entryPoint = firstBySymbol?.get(symVal)
         if (!entryPoint) return false
         const entryPointLoc = symVal.ast?.node?.loc
         const anonymousEntryPointName = `<anonymousFunc_${entryPointLoc?.start?.line}_${entryPointLoc?.end?.line}>`
