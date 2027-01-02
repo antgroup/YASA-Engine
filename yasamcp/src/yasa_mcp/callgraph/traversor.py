@@ -186,12 +186,13 @@ class CallGraphTraversor:
 
     def build_python_dfs(self, root_node_id: str) -> List[models.Callee]:
         """使用旧版应用层 DFS 语义构建被调函数树。"""
-        return self._build_python_dfs_node(
+        callees, _, _ = self._build_python_dfs_node(
             current_node_id=root_node_id,
             depth=0,
             visited_nodes=set(),
             subtree_cache={},
         )
+        return callees
 
     def build_sql_recursive(self, root_node_id: str) -> List[models.Callee]:
         """基于递归 SQL 展开的边集合构建被调函数树。"""
@@ -205,18 +206,25 @@ class CallGraphTraversor:
         current_node_id: str,
         depth: int,
         visited_nodes: Set[str],
-        subtree_cache: Dict[tuple[str, int], List[models.Callee]],
-    ) -> List[models.Callee]:
-        if current_node_id in visited_nodes or (self.max_depth > 0 and depth >= self.max_depth):
-            return []
+        subtree_cache: Dict[tuple[str, int], tuple[List[models.Callee], frozenset[str]]],
+    ) -> tuple[List[models.Callee], Set[str], Set[str]]:
+        if current_node_id in visited_nodes:
+            return [], {current_node_id}, {current_node_id}
+        if self.max_depth > 0 and depth >= self.max_depth:
+            return [], {current_node_id}, set()
 
         remaining_depth = self.max_depth - depth if self.max_depth > 0 else -1
         cache_key = (current_node_id, remaining_depth)
-        if cache_key in subtree_cache:
-            return subtree_cache[cache_key]
+        cached = subtree_cache.get(cache_key)
+        if cached is not None:
+            cached_callees, cached_reachable = cached
+            if cached_reachable.isdisjoint(visited_nodes):
+                return cached_callees, set(cached_reachable), set()
 
         visited_nodes.add(current_node_id)
         callees: List[models.Callee] = []
+        reachable_ids: Set[str] = {current_node_id}
+        external_cycles: Set[str] = set()
         edges = self.accessor.get_outgoing_edges(self.language, current_node_id)
         node_defs = self.accessor.build_function_defs_from_cg_node_ids(
             self.language, list({edge["target_node_id"] for edge in edges})
@@ -227,14 +235,19 @@ class CallGraphTraversor:
                 break
             callee_id = edge["target_node_id"]
             has_cycle = callee_id in visited_nodes
+            reachable_ids.add(callee_id)
             sub_callees: List[models.Callee] = []
-            if not has_cycle:
-                sub_callees = self._build_python_dfs_node(
+            if has_cycle:
+                external_cycles.add(callee_id)
+            else:
+                sub_callees, sub_reachable, sub_external_cycles = self._build_python_dfs_node(
                     current_node_id=callee_id,
                     depth=depth + 1,
                     visited_nodes=visited_nodes,
                     subtree_cache=subtree_cache,
                 )
+                reachable_ids.update(sub_reachable)
+                external_cycles.update(sub_external_cycles)
             callee = self._build_callee(edge, node_defs.get(callee_id), has_cycle=has_cycle)
             if callee is None:
                 continue
@@ -242,45 +255,102 @@ class CallGraphTraversor:
             callees.append(callee)
 
         visited_nodes.remove(current_node_id)
-        subtree_cache[cache_key] = callees
-        return callees
+        external_cycles.discard(current_node_id)
+        if not external_cycles:
+            subtree_cache[cache_key] = (callees, frozenset(reachable_ids))
+        return callees, reachable_ids, external_cycles
+
+    @staticmethod
+    def _sql_edge_dedup_key(row: dict) -> tuple:
+        edge_id = row.get("edge_id")
+        if edge_id:
+            return ("edge_id", edge_id)
+        return (
+            row["source_node_id"],
+            row["target_node_id"],
+            row.get("call_site_id"),
+            row.get("call_site_sourcefile"),
+            int(row.get("call_site_start_line") or 0),
+            int(row.get("call_site_start_col") or 0),
+        )
 
     def _build_from_recursive_sql_rows(
         self, root_node_id: str, rows: list[dict]
     ) -> List[models.Callee]:
         children_index: Dict[str, list[dict]] = {}
+        seen_edges_by_source: Dict[str, set[tuple]] = {}
         for row in rows:
-            children_index.setdefault(row["source_node_id"], []).append(row)
+            source_id = row["source_node_id"]
+            dedup_key = self._sql_edge_dedup_key(row)
+            seen = seen_edges_by_source.setdefault(source_id, set())
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            children_index.setdefault(source_id, []).append(row)
         for children in children_index.values():
             children.sort(
                 key=lambda row: (
                     int(row["call_site_start_line"] or 0),
                     int(row["call_site_start_col"] or 0),
+                    row["target_node_id"],
                 )
             )
 
         node_defs = self.accessor.build_function_defs_from_cg_node_ids(
             self.language, list({row["target_node_id"] for row in rows})
         )
-        subtree_cache: Dict[str, List[models.Callee]] = {}
+        subtree_cache: Dict[tuple[str, int], tuple[List[models.Callee], frozenset[str]]] = {}
 
-        def build_for_parent(parent_id: str) -> List[models.Callee]:
-            if parent_id in subtree_cache:
-                return subtree_cache[parent_id]
+        def build_for_parent(
+            parent_id: str,
+            ancestors: frozenset[str],
+            depth: int,
+        ) -> tuple[List[models.Callee], Set[str], Set[str]]:
+            if parent_id in ancestors:
+                return [], {parent_id}, {parent_id}
+            if self.max_depth > 0 and depth >= self.max_depth:
+                return [], {parent_id}, set()
+
+            remaining_depth = self.max_depth - depth if self.max_depth > 0 else -1
+            cache_key = (parent_id, remaining_depth)
+            cached = subtree_cache.get(cache_key)
+            if cached is not None:
+                cached_callees, cached_reachable = cached
+                if cached_reachable.isdisjoint(ancestors):
+                    return cached_callees, set(cached_reachable), set()
+
+            next_path = ancestors | {parent_id}
             callees: List[models.Callee] = []
+            reachable_ids: Set[str] = {parent_id}
+            external_cycles: Set[str] = set()
             for edge in children_index.get(parent_id, []):
                 if self.max_callees_per_node and len(callees) >= self.max_callees_per_node:
                     break
                 callee_id = edge["target_node_id"]
-                callee = self._build_callee(edge, node_defs.get(callee_id), has_cycle=False)
+                has_cycle = callee_id in next_path
+                reachable_ids.add(callee_id)
+                sub_callees: List[models.Callee] = []
+                if has_cycle:
+                    external_cycles.add(callee_id)
+                elif self._can_expand_child(has_cycle=False, child_depth=depth + 1):
+                    sub_callees, sub_reachable, sub_external_cycles = build_for_parent(
+                        callee_id, next_path, depth + 1
+                    )
+                    reachable_ids.update(sub_reachable)
+                    external_cycles.update(sub_external_cycles)
+                callee = self._build_callee(edge, node_defs.get(callee_id), has_cycle=has_cycle)
                 if callee is None:
                     continue
-                callee.callees = build_for_parent(callee_id)
+                callee.callees = sub_callees
                 callees.append(callee)
-            subtree_cache[parent_id] = callees
-            return callees
 
-        return build_for_parent(root_node_id)
+            external_cycles.discard(parent_id)
+            if not external_cycles:
+                subtree_cache[cache_key] = (callees, frozenset(reachable_ids))
+            return callees, reachable_ids, external_cycles
+
+        callees, _, _ = build_for_parent(root_node_id, frozenset(), 0)
+        return callees
 
     def _build_callee(
         self,
