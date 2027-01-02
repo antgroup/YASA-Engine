@@ -107,6 +107,15 @@
     "description": "Node.js CLI/script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-trpc-js",
+    "checkerIds": [
+      "taint_flow_trpc_js_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Node.js/TypeScript tRPC (@trpc/server) 污点追踪规则包"
+  },
+  {
     "checkerPackId": "taint-flow-python-default",
     "checkerIds": [
       "taint_flow_python_input",
