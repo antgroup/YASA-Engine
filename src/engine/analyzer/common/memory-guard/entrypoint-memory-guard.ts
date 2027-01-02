@@ -164,7 +164,9 @@ export function flushFindingsToReport(
       const strategy = registry.getStrategy(strategyId)
       if (!strategy || typeof strategy.outputFindings !== 'function') continue
       try {
-        const results = strategy.outputFindings(resultManager, strategy.getOutputFilePath(), config, printf)
+        const results = typeof strategy.prepareSarifBatch === 'function'
+          ? strategy.prepareSarifBatch(resultManager, printf)
+          : strategy.outputFindings(resultManager, strategy.getOutputFilePath(), config, printf)
         if (results) {
           mergeSarifResults(resultManager.sarifResultsAccumulator, strategyId, results)
         }

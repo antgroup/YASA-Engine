@@ -7,6 +7,7 @@ import type { IConfig } from '../../../config'
 export interface IOutputStrategy {
   outputFilePath?: string
   getOutputFilePath?: () => string
+  prepareSarifBatch?: (resultManager: IResultManager, printf: any) => any
   outputFindings?: (resultManager: IResultManager, outputFilePath: string, config: IConfig, printf: any) => any
   [key: string]: any
 }
