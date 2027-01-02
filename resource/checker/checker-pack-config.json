@@ -142,6 +142,15 @@
     "description": "Python Skill Script 污点追踪规则包"
   },
   {
+    "checkerPackId": "taint-flow-python-pyramid",
+    "checkerIds": [
+      "taint_flow_python_pyramid_input",
+      "callgraph",
+      "sanitizer"
+    ],
+    "description": "Python Pyramid web framework taint analysis pack"
+  },
+  {
     "checkerPackId": "antql-dataflow-inner",
     "checkerIds": [
       "antql_getbaseclass",
