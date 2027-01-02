@@ -85,30 +85,27 @@ function matchFirstArgCalleePattern(
 /**
  * 构建 first-arg-callee 调用的 callInfo
  *
- * 把原调用的 args（除 callee arg 外）作为被调函数的参数。
- * 保留原 callInfo 的 spread/kwspread kind，使 bindCallArgs 能正确解包 *args / **kwargs。
+ * 仅保留 callee arg 之后的实参（跳过如 run_in_executor 的前置 executor 参数），
+ * 并保留原 callInfo 的 spread/kwspread/keyword 元数据，使 bindCallArgs 能正确绑定。
+ * 同时将 receiver 绑定为被调函数自身的 _this（而非外层调度对象 asyncio/loop/functools）。
  */
 function buildCalleeCallInfo(
   originalCallInfo: CallInfo,
-  argvalues: any[],
+  calleeFclos: any,
   calleeArgIndex: number,
   node: CallExpression
 ): CallInfo {
   const originalArgs = originalCallInfo?.callArgs?.args || []
-  // 过滤掉 callee arg，保留其余 args
   const remainingArgs = originalArgs
-    .filter((arg: any) => arg && arg.index !== calleeArgIndex)
+    .filter((arg: any) => arg && arg.index > calleeArgIndex)
     .map((arg: any, idx: number) => ({
       ...arg,
       index: idx,
     }))
-  const remainingArgvalues = argvalues
-    .slice(0, calleeArgIndex)
-    .concat(argvalues.slice(calleeArgIndex + 1))
   return {
     callArgs: {
       args: remainingArgs,
-      receiver: originalCallInfo?.callArgs?.receiver,
+      receiver: calleeFclos?._this ?? undefined,
       node,
     },
     callsiteNode: node,
@@ -143,7 +140,7 @@ export function tryExecuteFirstArgCallee(
   if (!calleeArg.ast?.fdef && !calleeArg.fdef) return false
 
   const calleeFclos = calleeArg
-  const calleeCallInfo = buildCalleeCallInfo(callInfo, argvalues, match.calleeArgIndex, node)
+  const calleeCallInfo = buildCalleeCallInfo(callInfo, calleeFclos, match.calleeArgIndex, node)
 
   try {
     analyzer.executeCall(node, calleeFclos, state, scope, calleeCallInfo)
