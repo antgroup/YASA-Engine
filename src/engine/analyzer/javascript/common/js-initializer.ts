@@ -4,7 +4,7 @@ const {
   },
 } = require('../../common')
 const { processRequire } = require('./builtins/require')
-const { processFunctionApply, processFunctionCall } = require('./builtins/function')
+const { processFunctionApply, processFunctionCall, processFunctionBind } = require('./builtins/function')
 const { processPromise } = require('./builtins/promise')
 const { processVisitArray, processArrayPush } = require('./builtins/array-builtins')
 const { processReflectGet, processReflectDelete, processReflectSet } = require('./builtins/reflect-builtins')
@@ -19,6 +19,7 @@ class JsInitializer {
     require: processRequire,
     'function.apply': processFunctionApply,
     'function.call': processFunctionCall,
+    'function.bind': processFunctionBind,
     Promise: processPromise,
     visitArray: processVisitArray,
     push: processArrayPush,

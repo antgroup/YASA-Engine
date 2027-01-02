@@ -866,7 +866,12 @@ class JsAnalyzer extends Analyzer {
         parent: null,
         runtime: { execute: Initializer.builtin['function.call'] },
       }),
-      //  TODO  function.bind
+      new FunctionValue(fclos.qid, {
+        sid: 'bind',
+        _this: (this as any).thisFClos,
+        parent: null,
+        runtime: { execute: Initializer.builtin['function.bind'] },
+      }),
     ]
 
     for (const builtin of builtins) {
