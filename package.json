@@ -201,6 +201,7 @@
       "resource/**/*",
       "deps/uast4go/uast4go",
       "deps/uast4py/uast4py",
+      "deps/uast4rs/uast4rs",
       "node_modules/tree-sitter-php/*.wasm",
       "node_modules/web-tree-sitter/web-tree-sitter.wasm"
     ],
