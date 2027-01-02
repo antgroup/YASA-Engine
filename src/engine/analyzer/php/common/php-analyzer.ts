@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
+import type { CallInfo } from '../../common/call-args'
 import { describeEntryPointForLog } from '../../../../util/entrypoint-metrics'
 const path = require('path')
 const fs = require('fs-extra')
@@ -736,6 +737,54 @@ class PhpAnalyzer extends Analyzer {
       return topVal
     }
     return null
+  }
+
+  override processLibArgToRet(node: any, fclos: any, args: any[], scope: any, state: any, callInfo: CallInfo) {
+    // Keep the built-in result and its taint links, regardless of what the predicate returns.
+    const result = super.processLibArgToRet(node, fclos, args, scope, state, callInfo)
+    if (node.callee?.type !== 'Identifier' || node.callee.name !== 'array_filter') return result
+    // The PHP parser also represents $array_filter as an Identifier without its dollar sign.
+    const loc = node.callee.loc
+    if (loc?.start && loc.end?.column - loc.start.column !== node.callee.name.length) return result
+    if (node.arguments?.length !== args.length) return result
+    const defaultMode = args.length === 2 || (args.length === 3 && node.arguments[2]?.value === 0)
+    if (!defaultMode) return result
+
+    const [array, callback] = args
+    const [input, callbackNode] = node.arguments
+    if (input?.type !== 'ObjectExpression' || !input._meta?.isArray || !input.properties?.length) return result
+    if (array?.vtype !== 'object' || !array.value) return result
+    if (callback?.vtype !== 'primitive' || typeof callback.value !== 'string') return result
+    const target = this.resolveVariableFunction(scope, callback.value, state)
+    if (!target) return result
+
+    // Visit only the literal's own elements, in PHP insertion order. The scope may contain other fields.
+    const elements = new Map<string, any>()
+    let nextIndex = 0
+    for (const prop of input.properties) {
+      if (prop?.type !== 'ObjectProperty' || !prop.value || prop.value.type === 'SpreadElement') return result
+      if (prop.key?.type !== 'Literal') return result
+      const key = String(prop.key.value)
+      // A synthesized index after an explicit key may not match PHP's next integer key.
+      const keyLoc = prop.key.loc
+      if (typeof prop.key.value === 'string') {
+        if (key.includes('\\')) return result
+      } else {
+        if (!Number.isSafeInteger(prop.key.value)) return result
+        if (!keyLoc?.start && prop.key.value !== nextIndex) return result
+        // Legacy octal 010 may be parsed as decimal 10, hiding a collision with key 8.
+        if (keyLoc?.start && keyLoc.end?.column - keyLoc.start.column !== key.length) return result
+      }
+      if (/^(0|[1-9]\d*)$/.test(key)) nextIndex = Math.max(nextIndex, Number(key) + 1)
+      if (!Object.prototype.hasOwnProperty.call(array.value, key)) return result
+      elements.set(key, prop.value)
+    }
+    for (const [key, valueNode] of elements) {
+      const callArgs = this.buildCallArgs(callbackNode, [array.value[key]], target)
+      callArgs.args[0].node = valueNode
+      this.executeCall(callbackNode, target, state, scope, { callArgs })
+    }
+    return result
   }
 
   /**
