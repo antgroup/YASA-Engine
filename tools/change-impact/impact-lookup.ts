@@ -1315,41 +1315,14 @@ export class ChangeImpactLookup {
       }
       enclosingFunctionDirtyRanges += Math.max(0, expandedChanges.length - 1)
 
-      const strongEpIds = new Set<number>()
-      for (const [name, ids] of perChange) {
-        if (name === 'edges_one_hop') continue
-        for (const id of ids) strongEpIds.add(id)
-      }
-      const normalizedChange = normalizedChangeFile(change)
-
+      // 一跳边本身就是直接证据，不要求入口与变更同文件或同时命中其他证据。
       for (const [name, epIds] of perChange) {
-        let filtered = epIds
-        if (name === 'edges_one_hop' && strongEpIds.size > 0) {
-          filtered = new Set()
-          for (const epId of epIds) {
-            const epRow = this.db
-              .prepare('SELECT file FROM entrypoints WHERE id = ?')
-              .get(epId) as { file: string | null } | undefined
-            const epFile = !epRow || epRow.file === null ? '' : normalizePath(String(epRow.file))
-            if (
-              strongEpIds.has(epId) ||
-              epFile.endsWith(normalizedChange) ||
-              normalizedChange.endsWith(epFile)
-            ) {
-              filtered.add(epId)
-            }
-          }
-          // edges-only 入口虽无 callgraph/body 结构证据，仍代表 EP 图内直接数据流依赖。
-          for (const id of epIds) {
-            if (!strongEpIds.has(id)) filtered.add(id)
-          }
-        }
         const bucket = candidateEpIds.get(name)
         if (bucket) {
-          for (const id of filtered) bucket.add(id)
+          for (const id of epIds) bucket.add(id)
         }
         const reason = `${name}: ${change.file}:${change.startLine}-${change.endLine}`
-        for (const epId of filtered) getOrCreateSet(epReasons, epId).add(reason)
+        for (const epId of epIds) getOrCreateSet(epReasons, epId).add(reason)
       }
 
       const detail = perChange.map(([n, s]) => `${n}=${s.size}`).join(', ')
