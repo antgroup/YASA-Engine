@@ -132,7 +132,7 @@ class ExecutorService extends Executor {
    * @param scope
    */
   static invokeAny(fclos: any, argvalues: any[], state: any, node: any, scope: any) {
-    return ExecutorService.invokeAll(fclos, argvalues, state, node, scope)
+    return ExecutorService.invokeAll.call(this, fclos, argvalues, state, node, scope)
   }
 }
 
