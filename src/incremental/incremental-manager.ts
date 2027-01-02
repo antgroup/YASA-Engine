@@ -12,6 +12,7 @@ export type EpChangeStatus = 'added' | 'deleted' | 'modified' | 'unknown' | 'no_
 export type FallbackLevel = 'L0' | 'L4'
 
 export interface IncrementalConfig {
+  onMergedSarif?: (report: SarifLog | null) => void
   cacheDir?: string
   diffFile?: string
   mode?: IncrementalMode
@@ -138,6 +139,7 @@ interface AllowlistFile {
 }
 
 interface IncrementalPlan {
+  onMergedSarif?: (report: SarifLog | null) => void
   enabled: boolean
   baselineOnly: boolean
   mode: IncrementalMode
@@ -221,6 +223,7 @@ export function getIncrementalPlan(config: IncrementalConfig, sourcePath: string
   const diffRanges = diffPath && !impactEntrypointInput ? parseUnifiedDiff(diffPath) : []
   return {
     enabled: true,
+    onMergedSarif: config.onMergedSarif,
     baselineOnly,
     mode,
     cacheDir,
@@ -1148,12 +1151,15 @@ function writePartialMergedOutputs(plan: IncrementalPlan): void {
 }
 
 function publishMergedSarifAsPublicReport(plan: IncrementalPlan): void {
-  if (!readValidSarifOrNull(plan.outputPaths.mergedSarif)) {
+  const merged = readValidSarifOrNull(plan.outputPaths.mergedSarif)
+  if (!merged) {
+    plan.onMergedSarif?.(null)
     writeAudit(plan, { event: 'public_report_sarif_missing_or_invalid', source: plan.outputPaths.mergedSarif })
     return
   }
   const publicReportPath = path.join(plan.reportDir, 'report.sarif')
   fs.copyFileSync(plan.outputPaths.mergedSarif, publicReportPath)
+  plan.onMergedSarif?.(merged)
   writeAudit(plan, { event: 'public_report_sarif_written', source: plan.outputPaths.mergedSarif, target: publicReportPath })
 }
 
