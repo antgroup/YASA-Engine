@@ -57,7 +57,12 @@ class ProjectConfig:
             return None
 
         # 以下为安全注释COSEC：外部缓存只经 JSON 与显式字段转换，不反序列化任意对象。
-        languages = [Language.from_string(language) for language in languages_raw]
+        languages = []
+        for language in languages_raw:
+            parsed = Language.try_parse(language)
+            if parsed is None:
+                return None
+            languages.append(parsed)
         return cls(
             project_path=Path(project_path_raw),
             project_hash=project_hash,
