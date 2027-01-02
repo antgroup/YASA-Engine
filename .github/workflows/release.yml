@@ -67,6 +67,23 @@ jobs:
           chmod +x uast_binaries/*
           ls -lh uast_binaries/
 
+      - name: Try Download Optional uast4rs Asset
+        env:
+          TAG: ${{ steps.get_latest_release.outputs.tag_name }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          REPO="antgroup/YASA-UAST"
+          if gh release download "$TAG" \
+            --repo "$REPO" \
+            --pattern "uast4rs-*" \
+            --dir uast_binaries/ 2>/dev/null; then
+            chmod +x uast_binaries/uast4rs-* 2>/dev/null || true
+            ls -lh uast_binaries/uast4rs-*
+            echo "✅ Found uast4rs release asset(s)"
+          else
+            echo "ℹ️ No uast4rs release asset published yet; skipping Rust parser packaging"
+          fi
+
       - name: Extract and Deploy Linux Binaries to deps/
         run: |
           # 创建目标目录
@@ -99,6 +116,17 @@ jobs:
           echo "✅ Deployed:"
           echo "   $GO_BINARY  --> deps/uast4go/uast4go"
           echo "   $PY_BINARY --> deps/uast4py/uast4py"
+
+          # 可选：Rust parser 尚未发布时自动跳过，不影响现有发布流程
+          RS_BINARY=$(find uast_binaries -name "uast4rs-*linux*-amd64" -o -name "uast4rs-*linux*-x86_64" | head -n1)
+          if [ -n "$RS_BINARY" ] && [ -f "$RS_BINARY" ]; then
+            mkdir -p deps/uast4rs
+            cp "$RS_BINARY" deps/uast4rs/uast4rs
+            chmod +x deps/uast4rs/uast4rs
+            echo "   $RS_BINARY --> deps/uast4rs/uast4rs"
+          else
+            echo "ℹ️ uast4rs Linux binary not published yet; skipping deps/uast4rs"
+          fi
 
       - name: Verify files in deps/
         run: |
@@ -237,6 +265,17 @@ jobs:
           echo "✅ Deployed:"
           echo "   $GO_BINARY  --> deps/uast4go/uast4go"
           echo "   $PY_BINARY --> deps/uast4py/uast4py"
+
+          # 可选：Rust parser 尚未发布时自动跳过，不影响现有发布流程
+          RS_BINARY=$(find uast_binaries -name "uast4rs-*linux*-amd64" -o -name "uast4rs-*linux*-x86_64" | head -n1)
+          if [ -n "$RS_BINARY" ] && [ -f "$RS_BINARY" ]; then
+            mkdir -p deps/uast4rs
+            cp "$RS_BINARY" deps/uast4rs/uast4rs
+            chmod +x deps/uast4rs/uast4rs
+            echo "   $RS_BINARY --> deps/uast4rs/uast4rs"
+          else
+            echo "ℹ️ uast4rs Linux binary not published yet; skipping deps/uast4rs"
+          fi
 
       - name: 🧪 Run Go Tests
         id: test_go
@@ -411,15 +450,15 @@ jobs:
           declare -A ARTIFACT_KEYS
           declare -A IS_WINDOWS
 
-          PLATFORMS["linux-x64"]="yasa-engine-linux-x64 uast4go-linux-amd64 uast4py-linux-amd64"
+          PLATFORMS["linux-x64"]="yasa-engine-linux-x64 uast4go-linux-amd64 uast4py-linux-amd64 uast4rs-linux-amd64"
           ARTIFACT_KEYS["linux-x64"]="engine-node18-linux-x64"
           IS_WINDOWS["linux-x64"]="false"
 
-          PLATFORMS["macos-x64"]="yasa-engine-macos-x64 uast4go-mac-amd64 uast4py-mac-amd64"
+          PLATFORMS["macos-x64"]="yasa-engine-macos-x64 uast4go-mac-amd64 uast4py-mac-amd64 uast4rs-mac-amd64"
           ARTIFACT_KEYS["macos-x64"]="engine-node18-macos-x64"
           IS_WINDOWS["macos-x64"]="false"
 
-          PLATFORMS["macos-arm64"]="yasa-engine-macos-arm64 uast4go-mac-arm64 uast4py-mac-arm64"
+          PLATFORMS["macos-arm64"]="yasa-engine-macos-arm64 uast4go-mac-arm64 uast4py-mac-arm64 uast4rs-mac-arm64"
           ARTIFACT_KEYS["macos-arm64"]="engine-node18-macos-arm64"
           IS_WINDOWS["macos-arm64"]="false"
 
@@ -464,6 +503,10 @@ jobs:
             for bin in "${files[@]:1}"; do
               src="uast_binaries/$bin"
               if [[ ! -f "$src" ]]; then
+                if [[ "$bin" == uast4rs-* ]]; then
+                  echo "⚠️ Optional UAST binary not available (skipping): $src"
+                  continue
+                fi
                 echo "❌ UAST binary not found: $src"
                 exit 1
               fi
@@ -546,6 +589,13 @@ jobs:
           fi
           if [ -f "bundle/${{ matrix.platform.uast_py }}" ]; then
             chmod +x "bundle/${{ matrix.platform.uast_py }}"
+          fi
+          if [ -f "bundle/uast4rs-linux-amd64" ]; then
+            chmod +x "bundle/uast4rs-linux-amd64"
+          elif [ -f "bundle/uast4rs-mac-amd64" ]; then
+            chmod +x "bundle/uast4rs-mac-amd64"
+          elif [ -f "bundle/uast4rs-mac-arm64" ]; then
+            chmod +x "bundle/uast4rs-mac-arm64"
           fi
         shell: bash
         if: ${{ matrix.platform.os != 'windows-latest' }}
